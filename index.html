@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surgery audit log</title>
+<meta name="claude:search" content="A mobile logbook for a surgical unit's monthly morbidity and audit. Residents add patients, tick procedures, scopies, morbidities and discharge times, and the app counts everything into month-end tables that match the department presentation. Works offline like a ward register or audit spreadsheet.">
+<meta name="theme-color" content="#101418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5a6470,#9aa4ae);--line:light-dark(#dde2e7,#2a3139);--card:light-dark(#f4f6f8,#182027);--acc:#ffd84a;--accink:#101418;--bad:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1d6b3a,#7fd69b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;padding-bottom:76px}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:44px}
+textarea{min-height:64px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button.pri{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+button.dan{color:var(--bad)}
+button.sm{min-height:36px;padding:4px 10px;font-size:14px}
+header{background:#101418;color:#fff;padding:14px 16px 12px}
+header h1{margin:0;font-size:22px;line-height:1.1;font-weight:800}
+header .sub{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:14px;color:#c9d0d6}
+header select{width:auto;min-height:36px;padding:4px 8px;background:#1c252d;color:#fff;border-color:#3a444e}
+main{max-width:900px;margin:0 auto;padding:12px 16px}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);z-index:5}
+nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:13px;color:var(--mut)}
+nav button[aria-current=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
+h2{font-size:20px;margin:18px 0 8px;line-height:1.2}
+h3{font-size:16px;margin:16px 0 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label.f{display:block;font-size:14px;color:var(--mut);font-weight:600}
+label.f>input,label.f>select,label.f>textarea{margin-top:4px;color:var(--ink);font-weight:400}
+.chk{display:flex;flex-wrap:wrap;gap:8px}
+.chk label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;min-height:40px;font-size:14px;cursor:pointer;user-select:none}
+.chk input{width:18px;height:18px;min-height:0;margin:0;accent-color:#101418}
+.chk label:has(input:checked){background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.pt{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;font-weight:400}
+.pt b{font-size:16px}
+.pt .m{font-size:14px;color:var(--mut)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--card);margin:4px 4px 0 0}
+.tag.w{background:light-dark(#fff3c4,#4a3f10)}
+.tag.ok{color:var(--ok)}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+legend{font-weight:800;padding:0 6px}
+.sub-item{background:var(--card);border-radius:8px;padding:10px;margin:8px 0}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:8px 0 4px}
+.stat div{background:var(--card);border-radius:10px;padding:10px}
+.stat b{display:block;font-size:28px;line-height:1.1}
+.stat .hl{background:var(--acc);color:var(--accink)}
+.stat span{font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--card)}
+td.n,th.n{text-align:right}
+pre,.scroll{overflow-x:auto}
+pre.txt{white-space:pre-wrap;background:var(--card);padding:10px;border-radius:8px;font:14px/1.45 Manrope,system-ui,sans-serif}
+.note{font-size:14px;color:var(--mut)}
+.warn{background:light-dark(#fff3c4,#3a3210);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
+dialog{border:0;border-radius:12px;padding:18px;max-width:420px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#101418;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;display:none;z-index:9}
+.sticky{position:sticky;bottom:64px;background:var(--bg);padding:8px 0;border-top:1px solid var(--line);z-index:3}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+@media print{nav,header .sub,.noprint,button{display:none!important}body{padding:0}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>Surgery audit log</h1>
+  <div class="sub">
+    <span>Unit</span><select id="unitSel" aria-label="Unit"></select>
+    <span>Month</span><select id="monthSel" aria-label="Month"></select>
+    <span id="demoTag"></span>
+  </div>
+</header>
+<main id="app"><p>Loading…</p></main>
+<nav>
+  <button data-v="ward">Patients</button>
+  <button data-v="opd">OPD &amp; scopies</button>
+  <button data-v="report">Month report</button>
+  <button data-v="more">Backup</button>
+</nav>
+<div id="toast" role="status"></div>
+<dialog id="dlg"><div id="dlgBody"></div></dialog>
+
+<script>
+{
+/* ---------- constants (match the department presentation) ---------- */
+const UNITS=['I','II','III','IV','V','VI'];
+const OT_CLASSES=['Head and neck','Thoracic','Breast','Upper GI','Colorectal','Small bowel','Perineal','HPB','Diabetic foot','Emergency','Arterial','Venous','Hernia','Minor surgeries','Amputations','Others'];
+const PACKAGES=['Not applicable','Robotic cholecystectomy','Laparoscopic cholecystectomy','Open hernioplasty – unilateral','Open hernioplasty – bilateral','Laparoscopic hernioplasty – unilateral','Laparoscopic hernioplasty – bilateral','Open ventral hernioplasty','Laparoscopic ventral hernioplasty','Appendicectomy','Fistulectomy','Modified radical mastectomy','Hemorrhoidectomy','Amputations','SSG','Other GI surgery','Revised surgery package list'];
+const ROOMS=['General Ward','Semi Special Ward','Special Ward','ICU','Other'];
+const RESOURCES=['RFA','EVLA','Hemarrhoidopexy','Fistula surgery','Video proctoscopy','Podiascan','Esophageal manometry','Anal manometry'];
+const SCOPIES=['UGI scopy','Colonoscopy','Sigmoidoscopy'];
+const MORB=['Superficial thrombophlebitis','Surgical site infection','Pulmonary embolism','Intra-op change of plan','Re-exploration','Readmission','Death','Other'];
+const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
+const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
+const ATLANTA=['','Mild','Moderate','Severe'];
+const KEY='sal.v1';
+
+/* ---------- storage ---------- */
+let S;
+const blank=()=>({v:1,unit:'III',patients:[],opd:[],scopies:[],lastBackup:null,demo:false});
+function load(){try{const r=localStorage.getItem(KEY);if(r)return Object.assign(blank(),JSON.parse(r))}catch(e){}return null}
+let storageOK=true;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const ym=d=>d?d.slice(0,7):'';
+const inM=d=>ym(d)===M;
+const fmtD=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(2,4):'';
+const fmtT=t=>{if(!t)return'';let[h,m]=t.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return h+':'+pad(m)+' '+ap};
+const MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const mLabel=m=>MN[+m.slice(5)-1]+' '+m.slice(0,4);
+const mins=t=>{if(!t)return null;const[h,m]=t.split(':').map(Number);return h*60+m};
+const delay=p=>p.t1&&p.t2?mins(p.t2)-mins(p.t1):null;
+const late=p=>{const d=delay(p);return d!==null&&d>20};
+function problems(p){
+  const e=[];
+  if(p.discharged){
+    if(p.doa&&p.dod&&p.dod<p.doa)e.push('Discharge date is before the admission date');
+    if(p.t1&&p.t2&&mins(p.t2)<=mins(p.t1))e.push('T2 must be later than T1');
+  }
+  return e;
+}
+const rupee=n=>n||n===0?'Rs. '+Number(n).toLocaleString('en-IN'):'';
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
+function dialog(html,onReady){$('#dlgBody').innerHTML=html;const d=$('#dlg');d.showModal();onReady&&onReady(d)}
+function confirmBox(msg,yes){dialog(`<p>${esc(msg)}</p><div class="row"><button class="pri" id="dy">Yes</button><button id="dn">Cancel</button></div>`,d=>{$('#dy').onclick=()=>{d.close();yes()};$('#dn').onclick=()=>d.close()})}
+
+let M=today().slice(0,7), view='ward', editing=null, filter='', wardTab='in';
+
+/* ---------- header selects ---------- */
+function fillHeader(){
+  $('#unitSel').innerHTML=UNITS.map(u=>`<option ${u===S.unit?'selected':''}>${u}</option>`).join('');
+  const ms=new Set([today().slice(0,7)]);
+  S.patients.forEach(p=>{[p.doa,p.dod,...(p.procs||[]).map(x=>x.date)].forEach(d=>d&&ms.add(ym(d)))});
+  S.opd.forEach(o=>ms.add(ym(o.date)));S.scopies.forEach(o=>ms.add(ym(o.date)));
+  ms.add(M);
+  $('#monthSel').innerHTML=[...ms].sort().reverse().map(m=>`<option value="${m}" ${m===M?'selected':''}>${mLabel(m).slice(0,3)} ${m.slice(0,4)}</option>`).join('');
+  $('#demoTag').innerHTML=S.demo?'<span class="tag w">Sample data</span>':'';
+}
+$('#unitSel').onchange=e=>{S.unit=e.target.value;save();render()};
+$('#monthSel').onchange=e=>{M=e.target.value;render()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;editing=null;render();scrollTo(0,0)});
+
+/* ---------- what is missing for a patient ---------- */
+function gaps(p){
+  const g=[];
+  if(!p.room&&p.type!=='OP')g.push('Ward type');
+  (p.procs||[]).forEach(x=>{
+    if(!x.minor&&!x.otClass)g.push('OT class');
+    if(!x.minor&&(!x.who||!x.inc))g.push('WHO/incision time');
+  });
+  if(p.discharged){
+    if(!p.dod)g.push('Discharge date');
+    if(!p.t1||!p.t2)g.push('T1/T2');
+    if(p.room==='General Ward'&&(p.procs||[]).some(x=>x.pkg&&x.pkg!=='Not applicable')&&!p.bill)g.push('Bill amount');
+  }
+  if(p.discharged&&late(p)&&!p.drem)g.push('reason for T2−T1 > 20 min');
+  problems(p).forEach(x=>g.push(x));
+  (p.morb||[]).forEach(m=>{if(m.type==='Surgical site infection'&&(!m.cd||!m.sh))g.push('SSI grades')});
+  return [...new Set(g)];
+}
+const relevant=p=>!p.discharged||inM(p.dod)||inM(p.doa)||(p.procs||[]).some(x=>inM(x.date));
+
+/* ---------- PATIENTS view ---------- */
+function vWard(){
+  const list=S.patients.filter(p=>wardTab==='in'?!p.discharged:wardTab==='all'?true:(p.discharged&&inM(p.dod)))
+    .filter(p=>!filter||(p.name+' '+p.ip+' '+p.dx).toLowerCase().includes(filter.toLowerCase()))
+    .sort((a,b)=>(b.doa||'').localeCompare(a.doa||''));
+  const inward=S.patients.filter(p=>!p.discharged).length;
+  const dis=S.patients.filter(p=>p.discharged&&inM(p.dod)).length;
+  const gapN=S.patients.filter(p=>relevant(p)&&gaps(p).length).length;
+  return `
+  <div class="stat">
+    <div><b>${inward}</b><span>in ward now</span></div>
+    <div><b>${dis}</b><span>discharged in ${MN[+M.slice(5)-1]}</span></div>
+    <div class="${gapN?'hl':''}"><b>${gapN}</b><span>with missing details</span></div>
+  </div>
+  <div class="row" style="margin:10px 0">
+    <button class="pri" id="add">+ Add patient</button>
+    <input id="q" class="grow" placeholder="Search name, IP no, diagnosis" value="${esc(filter)}" style="flex:1 1 180px">
+  </div>
+  <div class="chk" role="tablist">
+    ${[['in','In ward'],['dis','Discharged this month'],['all','All']].map(([k,l])=>`<label><input type="radio" name="wt" value="${k}" ${wardTab===k?'checked':''}>${l}</label>`).join('')}
+  </div>
+  ${list.length?list.map(card).join(''):`<p class="note">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}`;
+}
+function card(p){
+  const g=gaps(p);
+  const pr=(p.procs||[]).map(x=>x.name).filter(Boolean).join(', ');
+  return `<button class="pt" data-id="${p.id}">
+    <b>${esc(p.name)||'Unnamed'}</b> <span class="m">· IP ${esc(p.ip)} · ${p.type==='OP'?'OP':esc(p.room||'ward?')}</span><br>
+    <span class="m">${esc(p.dx)}${pr?' → '+esc(pr):''}</span><br>
+    <span class="tag">${p.discharged?'Discharged '+fmtD(p.dod):'Admitted '+fmtD(p.doa)}</span>
+    ${p.discharged&&late(p)?`<span class="tag w">T2−T1 ${delay(p)} min</span>`:''}
+    ${problems(p).map(x=>`<span class="tag w">${esc(x)}</span>`).join('')}
+    ${(p.morb||[]).length?`<span class="tag w">${p.morb.length} morbidity</span>`:''}
+    ${g.length?g.map(x=>`<span class="tag w">Needs ${esc(x)}</span>`).join(''):'<span class="tag ok">Complete</span>'}
+  </button>`;
+}
+function bindWard(){
+  $('#add').onclick=()=>{editing={id:uid(),type:'IP',unit:S.unit,doa:today(),room:'General Ward',procs:[],scopies:[],res:[],morb:[],discharged:false,_new:true};render()};
+  $('#q').oninput=e=>{filter=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(pos,pos)};
+  document.querySelectorAll('input[name=wt]').forEach(r=>r.onchange=()=>{wardTab=r.value;render()});
+  document.querySelectorAll('.pt').forEach(b=>b.onclick=()=>{editing=structuredClone(S.patients.find(p=>p.id===b.dataset.id));render();scrollTo(0,0)});
+}
+
+/* ---------- PATIENT FORM ---------- */
+const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${opts.map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(lbl(o))}</option>`).join('')}</select>`;
+const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
+const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
+function vForm(){
+  const p=editing;
+  return `
+  <div class="row"><button id="back">← Back</button><h2 class="grow" style="margin:0">${p._new?'New patient':esc(p.name||'Patient')}</h2></div>
+  <fieldset><legend>Admission</legend>
+    <div class="grid">
+      ${fld('IP / Reg no',inp('ip',p.ip,'text'))}
+      ${fld('Name',inp('name',p.name))}
+      ${fld('Inpatient or OPD',sel('type',['IP','OP'],p.type,x=>x==='IP'?'Inpatient':'OPD patient'))}
+      ${fld('Date of admission',inp('doa',p.doa,'date'))}
+      ${fld('Ward type',sel('room',['',...ROOMS],p.room))}
+      ${fld('MLC',sel('mlc',['','MLC'],p.mlc,x=>x||'No'))}
+    </div>
+    <div style="margin-top:10px">${fld('Diagnosis',`<textarea id="dx">${esc(p.dx)}</textarea>`)}</div>
+  </fieldset>
+
+  <fieldset><legend>Procedures</legend>
+    ${(p.procs||[]).map((x,i)=>`<div class="sub-item" data-proc="${i}">
+      <div class="grid">
+        ${fld('Procedure',inp('pn'+i,x.name))}
+        ${fld('Date',inp('pd'+i,x.date,'date'))}
+      </div>
+      <div class="chk" style="margin:8px 0">
+        <label><input type="checkbox" id="pm${i}" ${x.minor?'checked':''}>Minor procedure (not dressing)</label>
+        <label><input type="checkbox" id="pr${i}" ${x.robotic?'checked':''}>Robotic</label>
+        <label><input type="checkbox" id="pse${i}" ${x.srpE?'checked':''}>SRP eligible</label>
+        <label><input type="checkbox" id="psd${i}" ${x.srpD?'checked':''}>SRP done</label>
+      </div>
+      <div class="grid">
+        ${fld('OT classification',sel('pc'+i,['',...OT_CLASSES],x.otClass))}
+        ${fld('Package (cost slides)',sel('pk'+i,['',...PACKAGES],x.pkg))}
+        ${fld('WHO checklist time',inp('pw'+i,x.who,'time'))}
+        ${fld('Incision time',inp('pi'+i,x.inc,'time'))}
+      </div>
+      <div class="grid" style="margin-top:8px">${fld('WHO remark if not followed',inp('pwr'+i,x.whoRem,'text','e.g. Emergency'))}</div>
+      <button class="sm dan" data-delproc="${i}" style="margin-top:8px">Remove procedure</button>
+    </div>`).join('')}
+    <button id="addProc">+ Add procedure</button>
+  </fieldset>
+
+  <fieldset><legend>Scopies &amp; new resources</legend>
+    <div class="chk">${SCOPIES.map((s,i)=>`<label><input type="checkbox" id="sc${i}" ${(p.scopies||[]).includes(s)?'checked':''}>${s}</label>`).join('')}</div>
+    <p class="note" style="margin:6px 0">Scopy date (if different from admission)</p>
+    ${inp('scd',p.scopyDate,'date')}
+    <div class="chk" style="margin-top:10px">${RESOURCES.map((s,i)=>`<label><input type="checkbox" id="rs${i}" ${(p.res||[]).includes(s)?'checked':''}>${s}</label>`).join('')}</div>
+  </fieldset>
+
+  <fieldset><legend>Morbidity</legend>
+    ${(p.morb||[]).map((m,i)=>`<div class="sub-item">
+      <div class="grid">
+        ${fld('Type',sel('mt'+i,MORB,m.type))}
+        ${fld('Date',inp('md'+i,m.date,'date'))}
+        ${fld('Clavien-Dindo',sel('mc'+i,CD,m.cd))}
+        ${fld('Southampton (wounds)',sel('ms'+i,SOUTH,m.sh))}
+      </div>
+      <div style="margin-top:8px">${fld('Details',inp('mn'+i,m.note,'text','optional'))}</div>
+      <button class="sm dan" data-delmorb="${i}" style="margin-top:8px">Remove</button>
+    </div>`).join('')}
+    <button id="addMorb">+ Add morbidity</button>
+  </fieldset>
+
+  <fieldset><legend>Pancreatitis &amp; carcinoma (only if applicable)</legend>
+    <div class="chk"><label><input type="checkbox" id="pan" ${p.pan?'checked':''}>Acute pancreatitis</label><label><input type="checkbox" id="ca" ${p.ca?'checked':''}>Carcinoma resection (LN yield)</label></div>
+    ${p.pan?`<div class="grid" style="margin-top:8px">
+      ${fld('Type / cause',inp('panT',p.panT,'text','e.g. Gall stone induced'))}
+      ${fld('Revised Atlanta',sel('panA',ATLANTA,p.panA))}
+    </div><div style="margin-top:8px">${fld('Antibiotics used + reason (TC, CRP, collection…)',`<textarea id="panAb">${esc(p.panAb)}</textarea>`)}</div>`:''}
+    ${p.ca?`<div class="grid" style="margin-top:8px">
+      ${fld('Procedure',inp('caP',p.caP))}
+      ${fld('LN yield (positive/total)',inp('caY',p.caY,'text','e.g. 5/24'))}
+      ${fld('Standard yield',inp('caS',p.caS,'text','e.g. 12'))}
+    </div>`:''}
+  </fieldset>
+
+  <fieldset><legend>Discharge &amp; bill</legend>
+    <div class="chk"><label><input type="checkbox" id="dis" ${p.discharged?'checked':''}>Discharged</label></div>
+    ${p.discharged?`<div class="grid" style="margin-top:8px">
+      ${fld('Date of discharge',`<input id="dod" type="date" value="${esc(p.dod)}" min="${esc(p.doa)}">`)}
+      ${fld('T1',inp('t1',p.t1,'time'))}
+      ${fld('T2',inp('t2',p.t2,'time'))}
+      ${fld('Remarks',inp('drem',p.drem,'text','e.g. DAMA'))}
+    </div>
+    <p id="dhint" class="note" aria-live="polite">${dHint(p)}</p>
+    <div class="grid" style="margin-top:8px">
+      ${fld('Bill amount (Rs)',inp('bill',p.bill,'number'))}
+      ${fld('Bill note / scheme',inp('billN',p.billN,'text','e.g. ABARK, prolonged stay'))}
+    </div>
+    <p class="note">Bill is needed only for general ward patients with a package. You can fill it at month end.</p>`:''}
+  </fieldset>
+
+  <div class="row sticky">
+    <button class="pri grow" id="savePt">Save</button>
+    ${p._new?'':'<button class="dan" id="delPt">Delete</button>'}
+  </div>`;
+}
+function dHint(p){
+  const pb=problems(p);if(pb.length)return `<b style="color:var(--bad)">${pb.map(esc).join('. ')}</b>`;
+  const d=delay(p);if(d===null)return '';
+  return late(p)?`<b style="color:var(--bad)">T2 − T1 = ${d} min: more than 20 minutes, will be flagged. Add the reason in Remarks.</b>`:`T2 − T1 = ${d} min`;
+}
+function readForm(){
+  const p=editing,v=id=>{const e=document.getElementById(id);return e?e.value.trim():undefined},c=id=>!!document.getElementById(id)?.checked;
+  Object.assign(p,{ip:v('ip'),name:v('name'),type:v('type'),doa:v('doa'),room:v('room'),mlc:v('mlc'),dx:v('dx'),scopyDate:v('scd')});
+  p.procs=(p.procs||[]).map((x,i)=>({name:v('pn'+i),date:v('pd'+i),minor:c('pm'+i),robotic:c('pr'+i),srpE:c('pse'+i),srpD:c('psd'+i),otClass:v('pc'+i),pkg:v('pk'+i),who:v('pw'+i),inc:v('pi'+i),whoRem:v('pwr'+i)}));
+  p.scopies=SCOPIES.filter((s,i)=>c('sc'+i));
+  p.res=RESOURCES.filter((s,i)=>c('rs'+i));
+  p.morb=(p.morb||[]).map((m,i)=>({type:v('mt'+i),date:v('md'+i),cd:v('mc'+i),sh:v('ms'+i),note:v('mn'+i)}));
+  p.pan=c('pan');if(p.pan&&v('panT')!==undefined)Object.assign(p,{panT:v('panT'),panA:v('panA'),panAb:v('panAb')});
+  p.ca=c('ca');if(p.ca&&v('caP')!==undefined)Object.assign(p,{caP:v('caP'),caY:v('caY'),caS:v('caS')});
+  p.discharged=c('dis');if(p.discharged&&v('dod')!==undefined)Object.assign(p,{dod:v('dod'),t1:v('t1'),t2:v('t2'),drem:v('drem'),bill:v('bill'),billN:v('billN')});
+  if(p.discharged&&!p.dod)p.dod=today();
+}
+function bindForm(){
+  const rerender=()=>{readForm();render()};
+  $('#back').onclick=()=>{editing=null;render()};
+  $('#addProc').onclick=()=>{readForm();editing.procs.push({date:today()});render()};
+  $('#addMorb').onclick=()=>{readForm();editing.morb.push({type:MORB[0],date:today()});render()};
+  document.querySelectorAll('[data-delproc]').forEach(b=>b.onclick=()=>{readForm();editing.procs.splice(+b.dataset.delproc,1);render()});
+  document.querySelectorAll('[data-delmorb]').forEach(b=>b.onclick=()=>{readForm();editing.morb.splice(+b.dataset.delmorb,1);render()});
+  ['pan','ca','dis'].forEach(id=>$('#'+id).onchange=rerender);
+  ['dod','t1','t2','doa'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=()=>{readForm();const h=$('#dhint');if(h)h.innerHTML=dHint(editing);const dd=$('#dod');if(dd)dd.min=editing.doa||''}});
+  /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
+  $('#savePt').onclick=()=>{
+    readForm();const p=editing;
+    if(!p.name&&!p.ip){toast('Add at least a name or IP number');return}
+    const pb=problems(p);if(pb.length){dialog(`<p><b>Please fix before saving:</b></p><ul>${pb.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="pri" id="dok">OK</button>`,d=>$('#dok').onclick=()=>d.close());return}
+    delete p._new;
+    const i=S.patients.findIndex(x=>x.id===p.id);
+    if(i<0)S.patients.push(p);else S.patients[i]=p;
+    save();editing=null;render();toast(storageOK?'Saved':'Could not save on this device!');
+  };
+  const d=$('#delPt');if(d)d.onclick=()=>confirmBox('Delete this patient and all their data?',()=>{S.patients=S.patients.filter(x=>x.id!==editing.id);save();editing=null;render();toast('Deleted')});
+}
+
+/* ---------- OPD & SCOPIES view ---------- */
+function vOpd(){
+  const o=S.opd.filter(x=>inM(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
+  const s=S.scopies.filter(x=>inM(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
+  return `
+  <h2>OPD days</h2>
+  <p class="note">One entry per OPD day, with the number of patients seen.</p>
+  <div class="row"><input id="od" type="date" value="${today()}" style="flex:1 1 150px"><input id="on" type="number" placeholder="Patients" style="flex:1 1 100px"><button class="pri" id="oadd">Add</button></div>
+  <table><thead><tr><th>Date</th><th class="n">Patients</th><th></th></tr></thead><tbody>
+  ${o.map(x=>`<tr><td>${fmtD(x.date)}</td><td class="n">${x.n}</td><td><button class="sm dan" data-od="${x.id}">✕</button></td></tr>`).join('')}
+  <tr><th>${o.length} OPD days</th><th class="n">${o.reduce((a,x)=>a+(+x.n||0),0)}</th><th></th></tr></tbody></table>
+
+  <h2>OPD scopies &amp; minor procedures</h2>
+  <p class="note">For outpatients you don't want to add as full patients. Inpatient scopies go on the patient's page.</p>
+  <div class="grid">
+    ${fld('Date',inp('sd',today(),'date'))}
+    ${fld('Type',sel('st',[...SCOPIES,'Minor procedure'],SCOPIES[0]))}
+    ${fld('IP / OP no',inp('sip',''))}
+    ${fld('Name / procedure',inp('sn',''))}
+  </div>
+  <button class="pri" id="sadd" style="margin-top:8px">Add</button>
+  <table class="stack"><thead><tr><th>Date</th><th>Type</th><th>No</th><th>Name / procedure</th><th></th></tr></thead><tbody>
+  ${s.map(x=>`<tr><td>${fmtD(x.date)}</td><td>${esc(x.t)}</td><td>${esc(x.ip)}</td><td>${esc(x.n)}</td><td><button class="sm dan" data-sd="${x.id}">✕</button></td></tr>`).join('')}
+  </tbody></table>`;
+}
+function bindOpd(){
+  $('#oadd').onclick=()=>{const d=$('#od').value,n=$('#on').value;if(!d||!n){toast('Enter date and number');return}S.opd.push({id:uid(),date:d,n:+n});save();render()};
+  $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
+  document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render()});
+  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render()});
+}
+
+/* ---------- MONTH CALCULATIONS ---------- */
+function compute(m){
+  const inm=d=>ym(d)===m, P=S.patients;
+  const procs=P.flatMap(p=>(p.procs||[]).map(x=>({...x,p}))).filter(x=>inm(x.date));
+  const ot=procs.filter(x=>!x.minor), minor=procs.filter(x=>x.minor);
+  const R={m,unit:S.unit};
+  /* morbidity */
+  R.morb={};P.forEach(p=>(p.morb||[]).forEach(x=>{if(inm(x.date||p.doa)){(R.morb[x.type]=R.morb[x.type]||[]).push({...x,ip:p.ip,name:p.name})}}));
+  /* scopies: IP from patient pages, OP from OPD log */
+  const scDate=p=>p.scopyDate||(p.procs||[])[0]?.date||p.doa;
+  R.scopy={};SCOPIES.forEach(s=>{
+    const ipN=P.filter(p=>(p.scopies||[]).includes(s)&&inm(scDate(p))&&p.type!=='OP').length;
+    const opN=P.filter(p=>(p.scopies||[]).includes(s)&&inm(scDate(p))&&p.type==='OP').length+S.scopies.filter(x=>x.t===s&&inm(x.date)).length;
+    R.scopy[s]={ip:ipN,op:opN,total:ipN+opN};
+  });
+  /* OT classification */
+  R.ot={};OT_CLASSES.forEach(c=>R.ot[c]=ot.filter(x=>x.otClass===c).length);
+  R.otTotal=ot.length;R.otUnclassified=ot.filter(x=>!x.otClass).length;
+  /* minor cases */
+  R.minor={ip:minor.filter(x=>x.p.type!=='OP').length,op:minor.filter(x=>x.p.type==='OP').length+S.scopies.filter(x=>x.t==='Minor procedure'&&inm(x.date)).length};
+  /* GW / SRP */
+  const adm=P.filter(p=>p.type!=='OP'&&inm(p.doa));
+  R.adm=adm.length;R.gwAdm=adm.filter(p=>p.room==='General Ward').length;
+  const gwOt=ot.filter(x=>x.p.room==='General Ward');
+  R.gwOt=gwOt.length;R.srpE=gwOt.filter(x=>x.srpE).length;R.srpD=gwOt.filter(x=>x.srpD).length;
+  /* OPD */
+  const od=S.opd.filter(x=>inm(x.date));R.opdDays=od.length;R.opdPts=od.reduce((a,x)=>a+(+x.n||0),0);
+  /* pancreatitis & LN */
+  R.pan=P.filter(p=>p.pan&&(inm(p.doa)||inm(p.dod)));
+  R.ca=P.filter(p=>p.ca&&(p.procs||[]).some(x=>inm(x.date)));
+  /* packages: general-ward procedures this month with a package */
+  R.pkg={};PACKAGES.slice(1).forEach(k=>R.pkg[k]=[]);
+  P.filter(p=>p.room==='General Ward').forEach(p=>{
+    const seen=new Set();
+    (p.procs||[]).filter(x=>inm(x.date)&&x.pkg&&x.pkg!=='Not applicable').forEach(x=>{if(seen.has(x.pkg))return;seen.add(x.pkg);R.pkg[x.pkg].push({p,proc:x})});
+  });
+  /* new resources */
+  R.res={};RESOURCES.forEach(r=>R.res[r]=P.filter(p=>(p.res||[]).includes(r)&&(p.procs||[]).concat([{date:p.doa}]).some(x=>inm(x.date))).length);
+  /* discharge + WHO lists */
+  R.dis=P.filter(p=>p.discharged&&inm(p.dod)&&p.type!=='OP').sort((a,b)=>(a.dod+(a.t1||'')).localeCompare(b.dod+(b.t1||'')));
+  R.who=ot.sort((a,b)=>(a.date+(a.who||'')).localeCompare(b.date+(b.who||'')));
+  R.gaps=P.filter(p=>relevant(p)&&gaps(p).length);
+  return R;
+}
+
+/* ---------- REPORT view ---------- */
+function vReport(){
+  const R=compute(M),u=S.unit;
+  const morbTotal=Object.values(R.morb).reduce((a,x)=>a+x.length,0);
+  const morbLines=Object.entries(R.morb).map(([t,l])=>{
+    const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);
+    return `${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}`}).join('\n\n');
+  const morbText=`UNIT - ${u}\n\n${morbLines||'NIL'}\n\nTOTAL NUMBER OF MORBIDITIES: ${morbTotal}`;
+  const scT={ip:0,op:0,total:0};SCOPIES.forEach(s=>['ip','op','total'].forEach(k=>scT[k]+=R.scopy[s][k]));
+  const resTotal=Object.values(R.res).reduce((a,b)=>a+b,0);
+  const copyBtn=id=>`<button class="sm" data-copy="${id}">Copy</button>`;
+  return `
+  <h2>${mLabel(M)} · Unit ${u}</h2>
+  <div class="stat">
+    <div class="hl"><b>${morbTotal}</b><span>morbidities</span></div>
+    <div><b>${R.otTotal}</b><span>OT cases</span></div>
+    <div><b>${scT.total}</b><span>scopies</span></div>
+    <div><b>${R.dis.length}</b><span>discharges</span></div>
+  </div>
+  ${R.gaps.length?`<div class="warn"><b>${R.gaps.length} patient${R.gaps.length>1?'s are':' is'} missing details.</b> These numbers will be wrong until they are filled:<br>${R.gaps.map(p=>`<a href="#" data-open="${p.id}">${esc(p.name||p.ip)}</a> (${gaps(p).map(esc).join(', ')})`).join(' · ')}</div>`:''}
+  ${R.otUnclassified?`<div class="warn">${R.otUnclassified} OT case(s) have no OT classification and are not counted in the table below.</div>`:''}
+
+  <h3>Morbidity (slide for Unit ${u})</h3>
+  <pre class="txt" id="t-morb">${esc(morbText)}</pre>${copyBtn('t-morb')}
+
+  <h3>Endoscopies</h3>
+  <table><thead><tr><th></th><th class="n">IP</th><th class="n">OP</th><th class="n">Unit ${u}</th></tr></thead><tbody>
+  ${SCOPIES.map(s=>`<tr><td>${s}</td><td class="n">${R.scopy[s].ip}</td><td class="n">${R.scopy[s].op}</td><td class="n"><b>${R.scopy[s].total}</b></td></tr>`).join('')}
+  <tr><th>Total</th><th class="n">${scT.ip}</th><th class="n">${scT.op}</th><th class="n">${scT.total}</th></tr></tbody></table>
+
+  <h3>OT cases by classification</h3>
+  <table><tbody>${OT_CLASSES.map(c=>`<tr><td>${c}</td><td class="n">${R.ot[c]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${R.otTotal-R.otUnclassified}</th></tr></tbody></table>
+
+  <h3>Minor cases (excluding dressings)</h3>
+  <table><thead><tr><th class="n">IP patients</th><th class="n">OPD patients</th><th class="n">Total</th></tr></thead><tbody><tr><td class="n">${R.minor.ip}</td><td class="n">${R.minor.op}</td><td class="n"><b>${R.minor.ip+R.minor.op}</b></td></tr></tbody></table>
+
+  <h3>General ward &amp; SRP</h3>
+  <table class="stack"><thead><tr><th>General ward cases</th><th>OT cases (GW)</th><th>Eligible for SRP</th><th>SRP done</th></tr></thead><tbody><tr><td>${R.gwAdm}</td><td>${R.gwOt}</td><td>${R.srpE}</td><td>${R.srpD}</td></tr></tbody></table>
+
+  <h3>OPD &amp; admissions</h3>
+  <table class="stack"><thead><tr><th>OPD days</th><th>OPD patients</th><th>Total admissions</th><th>General ward admissions</th></tr></thead><tbody><tr><td>${R.opdDays}</td><td>${R.opdPts}</td><td>${R.adm}</td><td>${R.gwAdm}</td></tr></tbody></table>
+
+  <h3>Antibiotic use in acute pancreatitis</h3>
+  ${R.pan.length?`<table class="stack"><thead><tr><th>Case</th><th>Revised Atlanta</th><th>Antibiotics used</th></tr></thead><tbody>${R.pan.map(p=>`<tr><td>IP-${esc(p.ip)} ${esc(p.panT||p.dx)}</td><td>${esc(p.panA)}</td><td>${esc(p.panAb)||'Nil'}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
+
+  <h3>Lymph node yield in carcinoma</h3>
+  ${R.ca.length?`<table class="stack"><thead><tr><th>Case</th><th>Procedure</th><th>LN yield</th><th>Standard</th></tr></thead><tbody>${R.ca.map(p=>`<tr><td>${esc(p.dx)}</td><td>${esc(p.caP)}</td><td>${esc(p.caY)}</td><td>${esc(p.caS)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
+
+  <h3>Package costs (general ward)</h3>
+  <table class="stack"><thead><tr><th>Package</th><th>No.</th><th>Cost</th></tr></thead><tbody>
+  ${Object.entries(R.pkg).filter(([k,l])=>l.length).map(([k,l])=>`<tr><td>${esc(k)}</td><td>${l.length}</td><td>${l.map((x,i)=>`${i+1}) ${x.p.bill?rupee(x.p.bill):'<b>bill missing</b>'}${x.p.billN?' ('+esc(x.p.billN)+')':''}`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="3">Nil</td></tr>'}
+  </tbody></table>
+
+  <h3>Utilisation of new resources</h3>
+  <table><tbody>${RESOURCES.map(r=>`<tr><td>${r}</td><td class="n">${R.res[r]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${resTotal}</th></tr></tbody></table>
+
+  <h3>Discharge time data (copy to paper)</h3>
+  <div class="scroll"><table><thead><tr><th>Sl</th><th>Name</th><th>IP No</th><th>Diagnosis</th><th>Date of discharge</th><th>T1</th><th>T2</th><th>T2−T1</th><th>Remarks</th></tr></thead><tbody>
+  ${R.dis.map((p,i)=>`<tr${late(p)?' style="background:light-dark(#fff3c4,#3a3210)"':''}><td>${i+1}</td><td>${esc(p.name)}</td><td>${esc(p.ip)}</td><td>${esc(p.dx)}</td><td>${fmtD(p.dod)}</td><td>${fmtT(p.t1)}</td><td>${fmtT(p.t2)}</td><td>${delay(p)===null?'':delay(p)+' min'+(late(p)?' ⚑':'')}</td><td>${esc(p.drem)}</td></tr>`).join('')||'<tr><td colspan="9">None</td></tr>'}
+  </tbody></table></div>
+  ${R.dis.filter(late).length?`<p class="note"><b>${R.dis.filter(late).length}</b> discharge(s) took more than 20 minutes from T1 to T2 (highlighted).</p>`:''}
+
+  <h3>WHO checklist (copy to paper)</h3>
+  <div class="scroll"><table><thead><tr><th>Sl</th><th>Date</th><th>Name</th><th>IP Number</th><th>Procedure</th><th>WHO time</th><th>Incision time</th><th>Remarks</th></tr></thead><tbody>
+  ${R.who.map((x,i)=>`<tr><td>${i+1}</td><td>${fmtD(x.date)}</td><td>${esc(x.p.name)}</td><td>${esc(x.p.ip)}</td><td>${esc(x.name)}</td><td>${fmtT(x.who)}</td><td>${fmtT(x.inc)}</td><td>${esc(x.whoRem)}</td></tr>`).join('')||'<tr><td colspan="8">None</td></tr>'}
+  </tbody></table></div>
+
+  <div class="row noprint" style="margin:18px 0">
+    <button class="pri" id="expMonth">Export ${MN[+M.slice(5)-1]} file for presenter</button>
+    <button id="copyAll">Copy whole report as text</button>
+  </div>
+  <p class="note">The export file is what the presenter will load in presenter mode (coming next). It contains this unit's patients for the month.</p>`;
+}
+function reportText(){
+  const R=compute(M);const L=[];
+  L.push(`MORBIDITY & AUDIT – ${mLabel(M).toUpperCase()} – UNIT ${S.unit}`,'',$('#t-morb').textContent,'');
+  L.push('ENDOSCOPIES');SCOPIES.forEach(s=>L.push(`${s}: ${R.scopy[s].total}`));
+  L.push('','OT CASES');OT_CLASSES.forEach(c=>L.push(`${c}: ${R.ot[c]}`));L.push(`Total: ${R.otTotal}`);
+  L.push('',`MINOR CASES: IP ${R.minor.ip}, OPD ${R.minor.op}, Total ${R.minor.ip+R.minor.op}`);
+  L.push('',`GW CASES ${R.gwAdm} | OT CASES (GW) ${R.gwOt} | SRP ELIGIBLE ${R.srpE} | SRP DONE ${R.srpD}`);
+  L.push(`OPD DAYS ${R.opdDays} | OPD PATIENTS ${R.opdPts} | ADMISSIONS ${R.adm} | GW ADMISSIONS ${R.gwAdm}`);
+  L.push('','PANCREATITIS');R.pan.length?R.pan.forEach(p=>L.push(`IP-${p.ip} ${p.panT||p.dx} | ${p.panA||''} | ${p.panAb||'Nil'}`)):L.push('Nil');
+  L.push('','LN YIELD');R.ca.length?R.ca.forEach(p=>L.push(`${p.dx} | ${p.caP||''} | ${p.caY||''} | std ${p.caS||''}`)):L.push('Nil');
+  L.push('','PACKAGE COSTS (GW)');Object.entries(R.pkg).forEach(([k,l])=>{if(l.length)L.push(`${k}: ${l.length} – ${l.map(x=>(rupee(x.p.bill)||'bill missing')+(x.p.billN?' ('+x.p.billN+')':'')).join('; ')}`)});
+  L.push('','NEW RESOURCES');RESOURCES.forEach(r=>R.res[r]&&L.push(`${r}: ${R.res[r]}`));
+  return L.join('\n');
+}
+async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){dialog(`<p>Copy did not work here. Select the text below and copy it:</p><textarea style="min-height:200px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}}
+
+/* ---------- file export (works in hosted app and in Claude preview) ---------- */
+let dl=null;
+try{window.claude&&window.claude.use&&window.claude.use('downloads').then(x=>dl=x).catch(()=>{})}catch(e){}
+async function saveFile(filename,text){
+  if(dl){try{await dl.save({filename,data:text});toast('Saved '+filename);return}catch(e){}}
+  const file=new File([text],filename,{type:'application/json'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return}}catch(e){if(e.name==='AbortError')return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();a.remove();toast('Downloading '+filename)}catch(e){toast('This viewer blocks downloads')}
+}
+function monthExport(){
+  const R=compute(M);
+  const ids=new Set(S.patients.filter(p=>inM(p.doa)||inM(p.dod)||(p.procs||[]).some(x=>inM(x.date))||(p.morb||[]).some(x=>inM(x.date))).map(p=>p.id));
+  return {kind:'surgery-audit-month',v:1,unit:S.unit,month:M,exported:new Date().toISOString(),
+    patients:S.patients.filter(p=>ids.has(p.id)),opd:S.opd.filter(x=>inM(x.date)),scopies:S.scopies.filter(x=>inM(x.date)),
+    summary:{scopy:R.scopy,ot:R.ot,minor:R.minor,adm:R.adm,gwAdm:R.gwAdm,gwOt:R.gwOt,srpE:R.srpE,srpD:R.srpD,opdDays:R.opdDays,opdPts:R.opdPts,res:R.res}};
+}
+function bindReport(){
+  document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(document.getElementById(b.dataset.copy).textContent));
+  document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();editing=structuredClone(S.patients.find(p=>p.id===a.dataset.open));view='ward';render();scrollTo(0,0)});
+  $('#copyAll').onclick=()=>copyText(reportText());
+  $('#expMonth').onclick=()=>{
+    const go=()=>saveFile(`Unit_${S.unit}_${M}_audit.json`,JSON.stringify(monthExport()));
+    const g=compute(M).gaps.length;
+    g?confirmBox(`${g} patient(s) still have missing details. Export anyway?`,go):go();
+  };
+}
+
+/* ---------- BACKUP view ---------- */
+function vMore(){
+  const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
+  return `
+  <h2>Backup &amp; restore</h2>
+  <div class="warn">Your data lives only on this phone. If the phone is lost or the browser data is cleared, it is gone. <b>Back up at least once a week</b> and keep the file somewhere safe (for example, send it to yourself).</div>
+  <p>Last backup: <b>${days===null?'never':days===0?'today':days+' day(s) ago'}</b> · ${S.patients.length} patients stored</p>
+  <div class="row"><button class="pri" id="bk">Back up everything</button>
+  <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
+  ${storageOK?'':'<div class="warn"><b>This browser is not letting the app save data.</b> Anything you enter will be lost when you close it.</div>'}
+  <h2>Handing over to the next resident</h2>
+  <p class="note">Back up here, send the file to the next resident, and they restore it on their phone. Everything carries over, including patients still in the ward.</p>
+  <h2>Sample data</h2>
+  <div class="row">
+    ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
+  </div>
+  <p class="note" style="margin-top:24px">Surgery audit log · phase 1 (unit mode). Data is never sent anywhere by this app.</p>`;
+}
+function bindMore(){
+  $('#bk').onclick=()=>{S.lastBackup=new Date().toISOString();save();saveFile(`audit_backup_unit${S.unit}_${today()}.json`,JSON.stringify({...S,kind:'surgery-audit-backup'}));render()};
+  $('#rs').onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;
+    try{const d=JSON.parse(await f.text());
+      if(d.kind==='surgery-audit-backup'){confirmBox(`Replace everything on this phone with the backup (${d.patients.length} patients)?`,()=>{S=Object.assign(blank(),d);delete S.kind;save();fillHeader();render();toast('Restored')})}
+      else if(d.kind==='surgery-audit-month'){confirmBox(`Add ${d.patients.length} patients from Unit ${d.unit}, ${d.month}? Existing ones with the same record are updated.`,()=>{d.patients.forEach(p=>{const i=S.patients.findIndex(x=>x.id===p.id);i<0?S.patients.push(p):S.patients[i]=p});[['opd','opd'],['scopies','scopies']].forEach(([k])=>(d[k]||[]).forEach(x=>{if(!S[k].some(y=>y.id===x.id))S[k].push(x)}));save();fillHeader();render();toast('Imported')})}
+      else toast('That is not an audit file');
+    }catch(err){toast('Could not read that file')}
+  };
+  const dm=$('#demo');if(dm)dm.onclick=()=>{loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
+  const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{S=blank();S.unit=UNITS.includes(S.unit)?S.unit:'III';save();fillHeader();render()});
+}
+
+/* ---------- sample data (invented patients) ---------- */
+function loadDemo(){
+  const m=M,d=n=>m+'-'+pad(n);
+  const P=(o)=>Object.assign({id:uid(),type:'IP',unit:S.unit,room:'General Ward',procs:[],scopies:[],res:[],morb:[],discharged:false},o);
+  S.demo=true;
+  S.patients.push(
+    P({ip:'26140011',name:'Ravi K',doa:d(2),dx:'Acute appendicitis',procs:[{name:'Laparoscopic appendicectomy',date:d(2),otClass:'Emergency',pkg:'Appendicectomy',who:'22:10',inc:'22:16',whoRem:'Emergency'}],discharged:true,dod:d(5),t1:'07:00',t2:'07:30',bill:'19850'}),
+    P({ip:'26140452',name:'Sunita M',doa:d(3),dx:'Calculous cholecystitis',procs:[{name:'Robotic cholecystectomy',date:d(4),otClass:'HPB',pkg:'Robotic cholecystectomy',robotic:true,who:'09:20',inc:'09:31'}],scopies:['UGI scopy'],discharged:true,dod:d(6),t1:'08:15',t2:'08:20'}),
+    P({ip:'26141090',name:'Abdul R',doa:d(5),dx:'Right inguinal hernia',procs:[{name:'Right open inguinal hernioplasty',date:d(6),otClass:'Hernia',pkg:'Open hernioplasty – unilateral',srpE:true,srpD:true,who:'09:48',inc:'09:56'}],morb:[{type:'Superficial thrombophlebitis',date:d(7)}],discharged:true,dod:d(8),t1:'07:30',t2:'07:40',bill:'9500',billN:'SRP'}),
+    P({ip:'26141733',name:'Lakshmi P',doa:d(8),dx:'Carcinoma head of pancreas',room:'Semi Special Ward',procs:[{name:"Whipple's procedure",date:d(10),otClass:'HPB',who:'08:05',inc:'08:30'}],ca:true,caP:"Whipple's procedure",caY:'0/9',caS:'12',morb:[{type:'Surgical site infection',date:d(16),cd:'II',sh:'IIIB'}]}),
+    P({ip:'26142208',name:'Mohan S',doa:d(9),dx:'Acute pancreatitis',pan:true,panT:'Gall stone induced acute pancreatitis',panA:'Moderate',panAb:'Inj Piptaz 4.5 g (TC 16,620, CRP raised)',room:'General Ward'}),
+    P({ip:'26142560',name:'Geetha N',doa:d(11),dx:'Bilateral varicose veins',procs:[{name:'Left EVLA + foam sclerotherapy',date:d(12),otClass:'Venous',who:'10:15',inc:'10:18'}],res:['EVLA']}),
+    P({ip:'26142999',name:'Imran H',doa:d(12),dx:'Diabetic foot – right great toe gangrene',procs:[{name:'Ray amputation right great toe',date:d(13),otClass:'Amputations',pkg:'Amputations',who:'11:30',inc:'11:36'}]}),
+    P({ip:'OP-5521',name:'Kavya R',type:'OP',doa:d(14),dx:'Sebaceous cyst back',room:'',procs:[{name:'Excision',date:d(14),minor:true}]})
+  );
+  S.opd.push(...[4,8,15,18,22].map((x,i)=>({id:uid(),date:d(x),n:[30,55,50,17,36][i]})));
+  S.scopies.push({id:uid(),date:d(8),t:'UGI scopy',ip:'OP-5530',n:'Dyspepsia'},{id:uid(),date:d(15),t:'Colonoscopy',ip:'OP-5577',n:'Bleeding PR'});
+}
+
+/* ---------- render ---------- */
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view&&!editing));
+  const app=$('#app');
+  if(editing){app.innerHTML=vForm();bindForm();return}
+  ({ward:()=>{app.innerHTML=vWard();bindWard()},opd:()=>{app.innerHTML=vOpd();bindOpd()},report:()=>{app.innerHTML=vReport();bindReport()},more:()=>{app.innerHTML=vMore();bindMore()}})[view]();
+}
+
+S=load();
+if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
+fillHeader();render();
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
