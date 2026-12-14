@@ -120,7 +120,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='2.4';
+const VERSION='2.5';
 
 /* ---------- storage ---------- */
 let S;
@@ -130,7 +130,8 @@ let storageOK=true;
 const IN_APK=!!window.AndroidBridge;
 const APK_URL='https://github.com/gensurshema/surgery-audit-log/releases/latest/download/SurgeryAuditLog.apk';
 function save(changed=true){if(changed&&!S.demo)S.lastChange=new Date().toISOString();
-  if(IN_APK&&changed&&!S.demo){clearTimeout(save.ab);save.ab=setTimeout(()=>{try{window.AndroidBridge.autoBackup(JSON.stringify({...S,kind:'surgery-audit-backup'}))}catch(e){}},1500)}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
+  if(IN_APK&&changed&&!S.demo){clearTimeout(save.ab);save.ab=setTimeout(()=>{try{window.AndroidBridge.autoBackup(JSON.stringify({...S,kind:'surgery-audit-backup'}))}catch(e){}},1500)}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}
+  if(changed&&!S.demo&&cloudOn()){clearTimeout(save.cs);save.cs=setTimeout(()=>{save.cs=0;syncNow()},30000)}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 /* ---------- helpers ---------- */
@@ -570,11 +571,13 @@ async function saveFile(filename,text){
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return true}}catch(e){if(e.name==='AbortError')return false}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();a.remove();toast('Saved to Downloads: '+filename);return true}catch(e){toast('This viewer blocks downloads');return false}
 }
-function monthExport(){
-  const R=compute(M);
-  const ids=new Set(S.patients.filter(p=>inM(p.doa)||inM(p.dod)||(p.procs||[]).some(x=>inM(x.date))||(p.morb||[]).some(x=>inM(x.date))).map(p=>p.id));
-  return {kind:'surgery-audit-month',v:1,unit:S.unit,month:M,exported:new Date().toISOString(),signedBy:S.resident||'',appVersion:VERSION,
-    patients:S.patients.filter(p=>ids.has(p.id)),opd:S.opd.filter(x=>inM(x.date)),scopies:S.scopies.filter(x=>inM(x.date)),
+function monthExport(){return monthExportFrom(S,M,new Date().toISOString(),S.resident||'')}
+function monthExportFrom(D,m,exported,signedBy){
+  const R=compute(m,D),inM=d=>ym(d)===m;
+  if(signedBy===undefined)signedBy=((D.signoffs||{})[m]||{}).by||'';
+  const ids=new Set(D.patients.filter(p=>inM(p.doa)||inM(p.dod)||(p.procs||[]).some(x=>inM(x.date))||(p.morb||[]).some(x=>inM(x.date))).map(p=>p.id));
+  return {kind:'surgery-audit-month',v:1,unit:D.unit,month:m,exported,signedBy,appVersion:D.appVersion||VERSION,
+    patients:D.patients.filter(p=>ids.has(p.id)),opd:(D.opd||[]).filter(x=>inM(x.date)),scopies:(D.scopies||[]).filter(x=>inM(x.date)),
     summary:{scopy:R.scopy,ot:R.ot,minor:R.minor,adm:R.adm,gwAdm:R.gwAdm,gwOt:R.gwOt,srpE:R.srpE,srpD:R.srpD,opdDays:R.opdDays,opdPts:R.opdPts,res:R.res}};
 }
 function bindReport(){
@@ -593,7 +596,7 @@ function bindReport(){
       <div class="row"><button class="pri" id="sgOk">Export</button><button id="sgX">Cancel</button></div>`,d=>{
       $('#sgX').onclick=()=>d.close();
       $('#sgOk').onclick=()=>{const n=$('#sgN').value.trim();if(!n){toast('Enter your name');return}if(!$('#sgC').checked){toast('Tick the box to confirm');return}
-        S.resident=n;save(false);d.close();go()};
+        S.resident=n;S.signoffs={...S.signoffs,[M]:{by:n,at:new Date().toISOString()}};save();d.close();go();if(cloudOn())syncNow()};
     });
   };
 }
@@ -644,33 +647,218 @@ async function restoreFile(f){
 function needsBackup(){
   if(S.demo||!S.patients.length||!S.lastChange)return false;
   if(S.lastBackup&&S.lastBackup>=S.lastChange)return false;
+  if(cloudOn())return !C.last||Date.now()-new Date(C.last)>864e5;
   return !S.lastBackup||Date.now()-new Date(S.lastBackup)>(IN_APK?7:1)*864e5;
 }
 function banner(){
   if(!needsBackup())return '';
   const d=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
-  return `<div class="warn row" style="justify-content:space-between"><span><b>${d===null?'Not backed up yet.':'Last backup '+d+' day'+(d===1?'':'s')+' ago.'}</b> Save a copy so your patients survive if the app is deleted.</span><button class="pri sm" id="bnBk">Back up now</button></div>`;
+  if(cloudOn())return `<div class="warn row" style="justify-content:space-between"><span><b>Not synced to Drive ${C.last?'since '+esc(new Date(C.last).toLocaleDateString('en-IN')):'yet'}.</b> ${esc(C.conflict?'Drive has another copy of your unit: choose which to keep.':C.err||'')}</span><button class="pri sm" id="bnSync">${C.conflict?'Choose':'Sync now'}</button></div>`;
+  return `<div class="warn row" style="justify-content:space-between"><span><b>${d===null?'Not backed up yet.':'Last backup '+d+' day'+(d===1?'':'s')+' ago.'}</b> Your entries are lost if the app is uninstalled or browser data is cleared. Save a backup, or sign in to Drive sync (optional; only your email is recorded).</span><span class="row"><button class="pri sm" id="bnBk">Back up now</button><button class="sm" id="ndgGo">Sign in</button></span></div>`;
+}
+/* optional sign-in: a gentle reminder that the entries live only on this phone */
+function nudge(){
+  if(cloudOn()||S.demo||!S.patients.length)return '';
+  try{if(Date.now()-(+localStorage.getItem('sal.nudge')||0)<14*864e5)return ''}catch(e){return ''}
+  return `<div class="warn" id="ndg"><b>Your entries are saved only on this phone.</b> They will be lost if the app is uninstalled, the browser data is cleared, or the phone is lost. We suggest signing in to Drive sync (optional): it keeps an encrypted copy safe. Only your email address is recorded; no other personal details are taken.
+    <div class="row" style="margin-top:8px"><button class="pri sm" id="ndgGo">Sign in to keep them safe</button><button class="sm" id="ndgX">Not now</button></div></div>`;
 }
 function emptyState(){
   return `<div class="warn" style="padding:16px">
     <h2 style="margin-top:0">Starting fresh?</h2>
     <p>If you reinstalled the app or changed phones, restore your latest backup file (from Downloads, Files or WhatsApp) and everything comes back.</p>
     <label class="f">Restore from backup<input type="file" id="rsE" accept=".json,application/json"></label>
+    ${cloudOn()?'<button class="pri" id="cGetE">Get my unit\'s data from Drive</button>':''}
     ${IN_APK?'<p>Reinstalled this app? Your automatic backup is in <b>Documents → AuditLog → audit_autobackup.json</b>.</p>':''}
     <p class="note" style="margin-bottom:0">New here? Tap “Add patient” below, or load sample patients from the Backup tab to see how it works.</p>
   </div>`;
 }
+
+/* ---------- Drive sync (encrypted on the phone before sending) ---------- */
+const CK='sal.cloud',ITER=250000;
+let C=(()=>{try{return JSON.parse(localStorage.getItem(CK))||{}}catch(e){return {}}})();
+const saveC=()=>{try{localStorage.setItem(CK,JSON.stringify(C))}catch(e){}};
+const cloudOn=()=>!!(C.url&&C.key&&C.token&&C.pass);
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const kdf={};
+async function deriveKey(pass,salt,iter){const id=pass+'|'+salt+'|'+iter;
+  return kdf[id]||(kdf[id]=(async()=>{const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(salt),iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])})())}
+async function seal(obj,pass=C.pass){
+  if(!C.salt){C.salt=b64(crypto.getRandomValues(new Uint8Array(16)));saveC()}
+  const iv=crypto.getRandomValues(new Uint8Array(12)),k=await deriveKey(pass,C.salt,ITER);
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj)));
+  return {v:1,alg:'AES-256-GCM',kdf:'PBKDF2-SHA256',iter:ITER,salt:C.salt,iv:b64(iv),ct:b64(ct)};
+}
+async function unseal(e,pass=C.pass){
+  const k=await deriveKey(pass,e.salt,e.iter);
+  try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(e.iv)},k,unb64(e.ct))))}
+  catch(err){throw new Error('The department passphrase does not match the one this data was locked with.')}
+}
+async function api(body,o=C){
+  let r;
+  try{r=await fetch(o.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,key:o.key,token:o.token}),redirect:'follow',cache:'no-store'})}
+  catch(e){throw new Error(navigator.onLine===false?'No internet right now. It will sync when you are back online.':'Could not reach the Drive script. Check the internet, or the setup link.')}
+  let j;try{j=JSON.parse(await r.text())}catch(e){throw new Error('That address did not answer like the audit script. Check the setup link (the script must be deployed as a web app for "Anyone").')}
+  if(!j.ok){if(j.auth==='login'&&o===C){C.token=null;saveC()}
+    const e=new Error(j.auth==='key'?'The access key is wrong. Ask for a fresh setup link.':j.error||'Drive sync failed');e.data=j;throw e}
+  return j;
+}
+/* setup link: the web app address and access key, never the passphrase */
+function setupLink(){return location.origin+location.pathname+'#connect='+encodeURIComponent(btoa(JSON.stringify({u:C.url,k:C.key})))}
+function parseSetup(t){t=String(t||'').trim();const m=/#?connect=([^&\s]+)/.exec(t);
+  if(m){try{const o=JSON.parse(atob(decodeURIComponent(m[1])));if(o.u&&o.k)return {url:o.u,key:o.k}}catch(e){}}return null}
+const okURL=u=>/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u);
+async function cloudLink(url,key){
+  if(!okURL(url))throw new Error('The web app address should look like https://script.google.com/macros/s/…/exec');
+  if(!key||key.length<16)throw new Error('Enter the access key from the script.');
+  await api({action:'ping'},{url,key});
+  if(C.url!==url){C.base={};delete C.token;delete C.email}
+  Object.assign(C,{url,key});saveC();
+}
+async function cloudConnect(pass){
+  if(pass.length<10)throw new Error('The department passphrase must be at least 10 characters.');
+  const o=C;
+  const ck=await api({action:'get',unit:'_check'},o);
+  if(ck.missing){const prev=C.salt;C.salt=C.salt||b64(crypto.getRandomValues(new Uint8Array(16)));await api({action:'put',unit:'_check',base:null,data:await seal({check:'surgery-audit'},pass)},o);if(!prev)saveC()}
+  else{try{await unseal(ck.data,pass)}catch(e){throw new Error('This passphrase is different from the one your department already uses. Check it with the PG who set up Drive sync.')}}
+  const w=await api({action:'whoami'},o);
+  Object.assign(C,{pass,role:w.role,email:w.email,err:'',conflict:null});saveC();
+}
+const mayWrite=u=>!C.role||/\ball\b/.test(C.role)||C.role.split(/[\s,;]+/).includes(u);
+let syncing=null;
+const needsSync=()=>cloudOn()&&!S.demo&&S.lastChange&&(!C.last||S.lastChange>C.last);
+function syncNow(force=false){
+  if(!cloudOn()||S.demo)return Promise.resolve();
+  if(syncing){syncing.again=true;return syncing}
+  const p=syncing=(async()=>{
+    const u=S.unit,stamp=new Date().toISOString();
+    if(!mayWrite(u)){C.err=`Your email is approved for Unit ${C.role}, not Unit ${u}. Check the unit at the top.`;C.errAt=stamp;saveC();return}
+    try{
+      const j=await api({action:'put',unit:u,base:(C.base||{})[u]||null,force,data:await seal({...S,kind:'surgery-audit-backup'})});
+      C.base={...C.base,[u]:j.updated};C.last=stamp;C.err='';C.conflict=null;
+    }catch(e){if(e.data&&e.data.conflict)C.conflict={unit:u,updated:e.data.updated,by:e.data.by};else C.err=e.message;C.errAt=stamp}
+    saveC();
+  })().finally(()=>{syncing=null;cloudUI();if(p.again&&needsSync())syncNow()});
+  return p;
+}
+async function cloudRestore(){
+  const u=S.unit,j=await api({action:'get',unit:u});
+  if(j.missing){toast('Drive has nothing for Unit '+u+' yet');return}
+  const d=await unseal(j.data);
+  confirmBox(`Replace everything on this phone with Unit ${u}'s Drive copy (${d.patients.length} patients, saved ${new Date(j.updated).toLocaleString('en-IN')})?`,()=>{
+    S=Object.assign(blank(),d);delete S.kind;S.unit=u;
+    C.base={...C.base,[u]:j.updated};C.last=new Date().toISOString();C.conflict=null;C.err='';saveC();
+    save(false);fillHeader();render();toast('Restored '+d.patients.length+' patients from Drive')});
+}
+/* the presenter reads every unit's locked copy and makes a month file from each */
+async function cloudMonth(month){
+  const l=await api({action:'list'}),out={},bad=[];
+  for(const it of l.units.filter(x=>UNITS.includes(x.unit))){
+    try{const j=await api({action:'get',unit:it.unit,why:'presenter'});out[it.unit]=monthExportFrom(await unseal(j.data),month,j.updated)}
+    catch(e){bad.push(`Unit ${it.unit}: ${e.message}`)}}
+  return {units:out,bad};
+}
+let conflictShown='';
+function cloudUI(){
+  const st=$('#cloudSt');if(st)st.innerHTML=cloudStatus();
+  if(C.conflict&&!editing&&conflictShown!==C.conflict.updated&&!document.querySelector('dialog[open]')){conflictShown=C.conflict.updated;conflictBox()}
+  else if(view==='more'&&!editing&&!document.activeElement.closest('#app'))render();
+}
+function cloudStatus(){
+  if(!cloudOn())return '';
+  const t=C.last?new Date(C.last).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'never';
+  return C.conflict?`<span class="tag w">Waiting for you: Drive has a newer copy of Unit ${esc(C.conflict.unit)}</span>`:
+    C.err?`<span class="tag w">Not synced: ${esc(C.err)}</span> <span class="note">Last good sync: ${esc(t)}</span>`:
+    syncing?'Syncing…':`<span class="tag ok">Synced</span> Last sync: <b>${esc(t)}</b>`;
+}
+function conflictBox(){
+  const c=C.conflict;
+  dialog(`<h3 style="margin-top:0">Drive has another copy of Unit ${esc(c.unit)}</h3>
+    <p>It was saved ${esc(new Date(c.updated).toLocaleString('en-IN'))}${c.by?' by '+esc(c.by):''}, from another phone or before this phone was set up. Which one is right?</p>
+    <div class="row" style="flex-direction:column;align-items:stretch">
+    <button class="pri" id="cfGet">Use the Drive copy on this phone</button>
+    <button id="cfPut">Keep this phone's data (${S.patients.length} patients) and replace the Drive copy</button>
+    <button id="cfX">Decide later</button></div>
+    <p class="note">Only one phone per unit should log patients. A replaced Drive copy is kept in the Drive history folder.</p>`,d=>{
+    $('#cfGet').onclick=()=>{d.close();cloudRestore().catch(e=>toast(e.message))};
+    $('#cfPut').onclick=()=>confirmBox(`Replace Unit ${c.unit}'s Drive copy with this phone's data?`,()=>{d.close();syncNow(true).then(()=>toast(C.err||'Drive copy replaced'))});
+    $('#cfX').onclick=()=>d.close()});
+}
+function cloudHTML(){
+  const step=!(C.url&&C.key)?1:!C.token?2:!C.pass?3:4;
+  const who=C.email?`<p>Signed in as <b>${esc(C.email)}</b></p>`:'';
+  if(step===4)return `<h2 id="cloudH">Drive sync (encrypted, optional)</h2>${who}<p id="cloudSt">${cloudStatus()}</p>
+    <p class="note">Every change is locked with the department passphrase on this phone and sent to the department's Google Drive about 30 seconds later, whenever there is internet. The presenter can then load all units from Drive.</p>
+    <div class="row"><button class="pri" id="cSync">Sync now</button><button id="cGet">Get Unit ${esc(S.unit)}'s data from Drive</button><button id="cShare">Share setup link</button><button class="dan" id="cOff">Sign out</button></div>`;
+  return `<h2 id="cloudH">Drive sync (encrypted, optional)</h2>
+  <p class="note">Keeps a locked copy of your unit's data in the department's Google Drive, and lets the presenter load every unit without files. Data is encrypted on this phone with the department passphrase before it is sent: Google, and anyone who opens the Drive folder, see only scrambled text. Each PG signs in with an approved email; only the email address is recorded.</p>
+  <ol class="note" style="padding-left:20px"><li ${step===1?'style="font-weight:700"':''}>Open the setup link</li><li ${step===2?'style="font-weight:700"':''}>Sign in with your email (a code is emailed to you)</li><li ${step===3?'style="font-weight:700"':''}>Enter the department passphrase</li></ol>
+  ${step===1?`<label class="f">Setup link (from the PG who manages the audit)<input id="cLink" autocomplete="off" placeholder="Paste the link here"></label>
+    <details><summary>Setting it up for the first time?</summary>
+      <p class="note">Follow the <a href="https://github.com/gensurshema/surgery-audit-log/blob/main/cloud/SETUP.md" target="_blank" rel="noopener">Drive sync setup guide</a>, then paste the web app address and access key here.</p>
+      <label class="f">Web app address<input id="cUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <label class="f">Access key<input id="cKey" autocomplete="off"></label></details>
+    <button class="pri" id="cL">Next</button>`:
+  step===2?`<label class="f">Your email (must be on the approved list)<input id="cEm" type="email" autocomplete="email" inputmode="email" value="${esc(C.codeFor||C.email||'')}"></label>
+    <p class="note"><b>Privacy:</b> only this email address is recorded, to know who is signing in. No other personal details are taken, no Google account access is asked for, and your patients' data is encrypted on this phone before it leaves.</p>
+    ${C.codeFor?`<label class="f">6-digit code sent to ${esc(C.codeFor)}<input id="cCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      <p class="note">Check spam too. The code works for 10 minutes.</p>
+      <div class="row"><button class="pri" id="cV">Sign in</button><button id="cSend">Send a new code</button></div>`:
+      `<button class="pri" id="cSend">Email me a code</button>`}
+    <p><button class="sm" id="cRe">Use a different setup link</button></p>`:
+  `${who}<label class="f">Department passphrase<input id="cPass" type="password" autocomplete="off" placeholder="At least 10 characters"></label>
+    <p class="note">The passphrase is shared in person, never on WhatsApp. If it is lost, nobody can open the Drive copies.</p>
+    <div class="row"><button class="pri" id="cGo">Turn on Drive sync</button><button class="sm" id="cRe">Start again</button></div>`}`;
+}
+function bindCloud(){
+  const g=id=>document.getElementById(id);
+  const busy=async(b,label,fn)=>{const t=b.textContent;b.disabled=true;b.textContent=label;
+    try{await fn()}catch(e){dialog(`<p>${esc(e.message)}</p><button id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close())}
+    finally{if(b.isConnected){b.disabled=false;b.textContent=t}}};
+  if(g('cL'))g('cL').onclick=()=>busy(g('cL'),'Checking…',async()=>{
+    let url,key;const s=parseSetup(g('cLink').value);
+    if(s)({url,key}=s);else{url=(g('cUrl').value||g('cLink').value).trim();key=g('cKey').value.trim()}
+    await cloudLink(url,key);render()});
+  if(g('cSend'))g('cSend').onclick=()=>busy(g('cSend'),'Sending…',async()=>{
+    const em=g('cEm').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))throw new Error('Enter a valid email address.');
+    await api({action:'login',email:em});C.codeFor=em;saveC();render();toast('Code sent to '+em)});
+  if(g('cV'))g('cV').onclick=()=>busy(g('cV'),'Checking…',async()=>{
+    const j=await api({action:'verify',email:C.codeFor,code:g('cCode').value});
+    Object.assign(C,{token:j.token,email:j.email,role:j.role});delete C.codeFor;saveC();render();toast('Signed in')});
+  if(g('cGo'))g('cGo').onclick=()=>busy(g('cGo'),'Connecting…',async()=>{
+    await cloudConnect(g('cPass').value);toast('Drive sync is on');render();
+    if(!mayWrite(S.unit))return;
+    const j=await api({action:'get',unit:S.unit,why:'peek'}).catch(()=>({missing:true}));if(!j.missing&&(S.demo||!S.patients.length))cloudRestore();else if(!S.demo)syncNow().then(()=>{if(C.conflict)cloudUI()})});
+  if(g('cRe'))g('cRe').onclick=()=>{C={salt:C.salt};saveC();render()};
+  if(g('cSync'))g('cSync').onclick=()=>{if(S.demo){toast('Remove the sample patients first');return}conflictShown='';syncNow().then(()=>toast(C.conflict?'Drive has another copy':C.err?'Not synced':'Synced'))};
+  if(g('cGet'))g('cGet').onclick=()=>cloudRestore().catch(e=>toast(e.message));
+  if(g('cShare'))g('cShare').onclick=async()=>{const l=setupLink(),t='Surgery audit log – Drive sync setup link. Open it on your phone, sign in with your approved email, then enter the department passphrase (ask in person):\n'+l;
+    try{if(navigator.share){await navigator.share({text:t});return}}catch(e){if(e.name==='AbortError')return}
+    try{await navigator.clipboard.writeText(t);toast('Link copied')}catch(e){dialog(`<textarea style="min-height:160px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
+  if(g('cOff'))g('cOff').onclick=()=>confirmBox('Sign out of Drive sync on this phone? Nothing is deleted from Drive or from this phone.',()=>{C={salt:C.salt,url:C.url,key:C.key};saveC();render()});
+}
+/* a setup link opened on this phone */
+(()=>{const s=parseSetup(location.hash);if(!s)return;history.replaceState(null,'',location.pathname+location.search);
+  if(C.url!==s.url){C={salt:C.salt,base:{}}}Object.assign(C,s);saveC();try{sessionStorage.setItem('sal.go',Date.now())}catch(e){}})();
+/* survives the one-time reload when the app first installs its offline copy */
+(()=>{let go=false;try{go=Date.now()-(+sessionStorage.getItem('sal.go')||0)<20000}catch(e){}
+  if(go)setTimeout(()=>{view='more';render();const h=$('#cloudH');h&&h.scrollIntoView({block:'start'});if(!C.token)toast('Setup link received: now sign in with your email')},300)})();
+addEventListener('online',()=>{if(needsSync())syncNow()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&save.cs&&needsSync()){clearTimeout(save.cs);save.cs=0;syncNow()}});
 
 /* ---------- BACKUP view ---------- */
 function vMore(){
   const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
   return `
   <h2>Backup &amp; restore</h2>
-  <div class="warn">Your data lives only on this phone. If the phone is lost or the browser data is cleared, it is gone. <b>Back up at least once a week</b> and keep the file somewhere safe (for example, send it to yourself).</div>
+  ${cloudOn()?'<p class="tag ok" style="font-size:14px">Drive sync is on: an encrypted copy is kept in the department Drive. A backup file now and then is still a good idea.</p>':'<div class="warn"><b>Your entries live only on this phone.</b> Uninstalling the app, clearing browser data or losing the phone deletes them. Sign in to Drive sync below (optional), or back up at least once a week and keep the file somewhere safe (for example, send it to yourself).</div>'}
   <p>Last backup: <b>${days===null?'never':days===0?'today':days+' day(s) ago'}</b> · ${S.patients.length} patients stored</p>
   <div class="row"><button class="pri" id="bk">Back up everything</button>
   <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
   ${storageOK?'':'<div class="warn"><b>This browser is not letting the app save data.</b> Anything you enter will be lost when you close it.</div>'}
+  ${cloudHTML()}
   ${IN_APK?'<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>':
   `<h2>Android app (optional)</h2><p class="note">An Android app version adds automatic backups that survive uninstalling. Your data in this browser does not move across by itself: back up here first, then restore the file in the app.</p><p><a href="${APK_URL}">Download the Android app (APK)</a></p>`}
   <h2>How to use</h2>
@@ -681,11 +869,12 @@ function vMore(){
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
   </div>
-  <p class="note" style="margin-top:24px">Surgery audit log · version ${VERSION} · phase 1 (unit mode). Data is never sent anywhere by this app.</p>`;
+  <p class="note" style="margin-top:24px">Surgery audit log · version ${VERSION} · ${cloudOn()?'Drive sync is on: only encrypted copies leave this phone.':'Data stays on this phone unless you turn on Drive sync.'}</p>`;
 }
 function bindMore(){
   $('#bk').onclick=doBackup;
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
+  bindCloud();
   $('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
   const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{S=blank();S.unit=UNITS.includes(S.unit)?S.unit:'III';save();fillHeader();render()});
@@ -732,7 +921,7 @@ const TOURS={
 let TS=null;
 function tourSeen(k,v){try{const o=JSON.parse(localStorage.getItem('sal.tour')||'{}');if(v){o[k]=1;localStorage.setItem('sal.tour',JSON.stringify(o))}return !!o[k]}catch(e){return true}}
 function tour(k){TS={k,i:0};editing=null;tourStep()}
-function tourEnd(){TS=null;$('#tourBox')?.remove();$('#tourCard')?.remove();document.removeEventListener('keydown',tourKey)}
+function tourEnd(){TS=null;setTimeout(apkHint,400);$('#tourBox')?.remove();$('#tourCard')?.remove();document.removeEventListener('keydown',tourKey)}
 function tourKey(e){if(e.key==='Escape')tourEnd();if(e.key==='ArrowRight')tourMove(1);if(e.key==='ArrowLeft')tourMove(-1)}
 function tourMove(d){if(!TS)return;TS.i+=d;if(TS.i>=TOURS[TS.k].length){tourSeen(TS.k,1);tourEnd();return}if(TS.i<0)TS.i=0;tourStep()}
 function tourStep(){
@@ -763,17 +952,34 @@ function render(){
   if(editing){app.innerHTML=vForm();bindForm();return}
   if(view==='pres'){if(window.PRES){app.innerHTML=window.PRES.view();window.PRES.bind()}else app.innerHTML='<p>Loading presenter…</p>';return}
   const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore],bills:[vBills,bindBills]}[view];
-  app.innerHTML=(view==='more'?'':banner())+V[0]();V[1]();
+  const bn=view==='more'?'':banner();
+  app.innerHTML=bn+(view==='ward'&&!bn?nudge():'')+V[0]();V[1]();
+  const ng=$('#ndgGo');if(ng)ng.onclick=()=>{view='more';render();setTimeout(()=>{const c=$('#cloudH');c&&c.scrollIntoView({block:'start'})},50)};
+  const nx=$('#ndgX');if(nx)nx.onclick=()=>{try{localStorage.setItem('sal.nudge',Date.now())}catch(e){}$('#ndg').remove()};
   const bb=$('#bnBk');if(bb)bb.onclick=doBackup;
   const re=$('#rsE');if(re)re.onchange=e=>restoreFile(e.target.files[0]);
+  const bs=$('#bnSync');if(bs)bs.onclick=()=>{if(C.conflict){conflictShown='';conflictBox()}else syncNow().then(()=>{toast(C.err||(C.conflict?'Drive has another copy':'Synced'));render()})};
+  const ge=$('#cGetE');if(ge)ge.onclick=()=>cloudRestore().catch(e=>toast(e.message));
 }
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION};
+window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 fillHeader();render();
-if(!tourSeen('unit'))setTimeout(()=>tour('unit'),400);
+if(!tourSeen('unit')&&!location.hash.includes('connect='))setTimeout(()=>tour('unit'),400);
+if(needsSync())setTimeout(()=>syncNow(),3000);
+/* on Android in a browser: suggest the app every time the web app is opened */
+function apkHint(){
+  if(IN_APK||!/Android/i.test(navigator.userAgent)||TS||editing||document.querySelector('dialog[open]'))return;
+  try{if(window.top!==window||sessionStorage.getItem('sal.apk'))return;sessionStorage.setItem('sal.apk','1')}catch(e){return}
+  dialog(`<h3 style="margin-top:0">Get the Android app</h3>
+    <p>You are using the web version. The free Android app works the same and also saves an automatic backup on the phone that survives uninstalling.</p>
+    <p class="note">Already have entries here? Back up first (Backup tab), then restore the file in the app. Your data does not move across by itself.</p>
+    <div class="row"><a class="btn pri" id="apkGo" href="${APK_URL}" style="display:inline-flex;align-items:center;padding:8px 14px;border-radius:8px;background:var(--acc);color:var(--accink);font-weight:600;text-decoration:none;min-height:44px">Download the app</a><button id="apkX">Not now</button></div>`,d=>{
+    $('#apkX').onclick=()=>d.close();$('#apkGo').onclick=()=>setTimeout(()=>d.close(),300)});
+}
+setTimeout(()=>{if(!TS)apkHint()},900);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||editing)return;rl=true;location.reload()})}
 }
 </script>
