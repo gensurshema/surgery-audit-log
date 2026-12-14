@@ -116,7 +116,7 @@ let S;
 const blank=()=>({v:1,unit:'III',patients:[],opd:[],scopies:[],lastBackup:null,demo:false});
 function load(){try{const r=localStorage.getItem(KEY);if(r)return Object.assign(blank(),JSON.parse(r))}catch(e){}return null}
 let storageOK=true;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
+function save(changed=true){if(changed&&!S.demo)S.lastChange=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 /* ---------- helpers ---------- */
@@ -191,7 +191,7 @@ function vWard(){
   const inward=S.patients.filter(p=>!p.discharged).length;
   const dis=S.patients.filter(p=>p.discharged&&inM(p.dod)).length;
   const gapN=S.patients.filter(p=>relevant(p)&&gaps(p).length).length;
-  return `
+  return `${!S.patients.length&&!S.demo?emptyState():''}
   <div class="stat">
     <div><b>${inward}</b><span>in ward now</span></div>
     <div><b>${dis}</b><span>discharged in ${MN[+M.slice(5)-1]}</span></div>
@@ -534,10 +534,10 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Cop
 let dl=null;
 try{window.claude&&window.claude.use&&window.claude.use('downloads').then(x=>dl=x).catch(()=>{})}catch(e){}
 async function saveFile(filename,text){
-  if(dl){try{await dl.save({filename,data:text});toast('Saved '+filename);return}catch(e){}}
+  if(dl){try{await dl.save({filename,data:text});toast('Saved '+filename);return true}catch(e){}}
   const file=new File([text],filename,{type:'application/json'});
-  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return}}catch(e){if(e.name==='AbortError')return}
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();a.remove();toast('Downloading '+filename)}catch(e){toast('This viewer blocks downloads')}
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return true}}catch(e){if(e.name==='AbortError')return false}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();a.remove();toast('Saved to Downloads: '+filename);return true}catch(e){toast('This viewer blocks downloads');return false}
 }
 function monthExport(){
   const R=compute(M);
@@ -551,10 +551,45 @@ function bindReport(){
   document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();editing=structuredClone(S.patients.find(p=>p.id===a.dataset.open));view='ward';render();scrollTo(0,0)});
   $('#copyAll').onclick=()=>copyText(reportText());
   $('#expMonth').onclick=()=>{
-    const go=()=>saveFile(`Unit_${S.unit}_${M}_audit.json`,JSON.stringify(monthExport()));
+    const go=async()=>{const ok=await saveFile(`Unit_${S.unit}_${M}_audit.json`,JSON.stringify(monthExport()));
+      if(ok&&!S.demo)dialog(`<p><b>Month file saved.</b> Save a full backup too? It keeps all your patients safe if the app is ever deleted.</p><div class="row"><button class="pri" id="dbk">Back up now</button><button id="dno">Not now</button></div>`,d=>{$('#dbk').onclick=()=>{d.close();doBackup()};$('#dno').onclick=()=>d.close()})};
     const g=compute(M).gaps.length;
     g?confirmBox(`${g} patient(s) still have missing details. Export anyway?`,go):go();
   };
+}
+
+/* ---------- backup & restore ---------- */
+async function doBackup(){
+  const prev=S.lastBackup,now=new Date().toISOString();
+  const ok=await saveFile(`audit_backup_unit${S.unit}_${today()}.json`,JSON.stringify({...S,lastBackup:now,kind:'surgery-audit-backup'}));
+  S.lastBackup=ok?now:prev;save(false);if(!editing)render()
+}
+async function restoreFile(f){
+  if(!f)return;
+  try{const d=JSON.parse(await f.text());
+    if(d.kind==='surgery-audit-backup'){confirmBox(`Replace everything on this phone with the backup (${d.patients.length} patients)?`,()=>{S=Object.assign(blank(),d);delete S.kind;save(false);fillHeader();render();toast('Restored '+d.patients.length+' patients')})}
+    else if(d.kind==='surgery-audit-month'){confirmBox(`Add ${d.patients.length} patients from Unit ${d.unit}, ${d.month}? Existing ones with the same record are updated.`,()=>{d.patients.forEach(p=>{const i=S.patients.findIndex(x=>x.id===p.id);i<0?S.patients.push(p):S.patients[i]=p});['opd','scopies'].forEach(k=>(d[k]||[]).forEach(x=>{if(!S[k].some(y=>y.id===x.id))S[k].push(x)}));save();fillHeader();render();toast('Imported')})}
+    else toast('That is not an audit file');
+  }catch(err){toast('Could not read that file')}
+}
+/* reminder: unsaved changes and no backup in the last 24 h */
+function needsBackup(){
+  if(S.demo||!S.patients.length||!S.lastChange)return false;
+  if(S.lastBackup&&S.lastBackup>=S.lastChange)return false;
+  return !S.lastBackup||Date.now()-new Date(S.lastBackup)>864e5;
+}
+function banner(){
+  if(!needsBackup())return '';
+  const d=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
+  return `<div class="warn row" style="justify-content:space-between"><span><b>${d===null?'Not backed up yet.':'Last backup '+d+' day'+(d===1?'':'s')+' ago.'}</b> Save a copy so your patients survive if the app is deleted.</span><button class="pri sm" id="bnBk">Back up now</button></div>`;
+}
+function emptyState(){
+  return `<div class="warn" style="padding:16px">
+    <h2 style="margin-top:0">Starting fresh?</h2>
+    <p>If you reinstalled the app or changed phones, restore your latest backup file (from Downloads, Files or WhatsApp) and everything comes back.</p>
+    <label class="f">Restore from backup<input type="file" id="rsE" accept=".json,application/json"></label>
+    <p class="note" style="margin-bottom:0">New here? Tap “Add patient” below, or load sample patients from the Backup tab to see how it works.</p>
+  </div>`;
 }
 
 /* ---------- BACKUP view ---------- */
@@ -576,15 +611,8 @@ function vMore(){
   <p class="note" style="margin-top:24px">Surgery audit log · phase 1 (unit mode). Data is never sent anywhere by this app.</p>`;
 }
 function bindMore(){
-  $('#bk').onclick=()=>{S.lastBackup=new Date().toISOString();save();saveFile(`audit_backup_unit${S.unit}_${today()}.json`,JSON.stringify({...S,kind:'surgery-audit-backup'}));render()};
-  $('#rs').onchange=async e=>{
-    const f=e.target.files[0];if(!f)return;
-    try{const d=JSON.parse(await f.text());
-      if(d.kind==='surgery-audit-backup'){confirmBox(`Replace everything on this phone with the backup (${d.patients.length} patients)?`,()=>{S=Object.assign(blank(),d);delete S.kind;save();fillHeader();render();toast('Restored')})}
-      else if(d.kind==='surgery-audit-month'){confirmBox(`Add ${d.patients.length} patients from Unit ${d.unit}, ${d.month}? Existing ones with the same record are updated.`,()=>{d.patients.forEach(p=>{const i=S.patients.findIndex(x=>x.id===p.id);i<0?S.patients.push(p):S.patients[i]=p});[['opd','opd'],['scopies','scopies']].forEach(([k])=>(d[k]||[]).forEach(x=>{if(!S[k].some(y=>y.id===x.id))S[k].push(x)}));save();fillHeader();render();toast('Imported')})}
-      else toast('That is not an audit file');
-    }catch(err){toast('Could not read that file')}
-  };
+  $('#bk').onclick=doBackup;
+  $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   const dm=$('#demo');if(dm)dm.onclick=()=>{loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
   const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{S=blank();S.unit=UNITS.includes(S.unit)?S.unit:'III';save();fillHeader();render()});
 }
@@ -613,7 +641,10 @@ function render(){
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view&&!editing));
   const app=$('#app');
   if(editing){app.innerHTML=vForm();bindForm();return}
-  ({ward:()=>{app.innerHTML=vWard();bindWard()},opd:()=>{app.innerHTML=vOpd();bindOpd()},report:()=>{app.innerHTML=vReport();bindReport()},more:()=>{app.innerHTML=vMore();bindMore()}})[view]();
+  const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore]}[view];
+  app.innerHTML=(view==='more'?'':banner())+V[0]();V[1]();
+  const bb=$('#bnBk');if(bb)bb.onclick=doBackup;
+  const re=$('#rsE');if(re)re.onchange=e=>restoreFile(e.target.files[0]);
 }
 
 S=load();
