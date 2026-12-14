@@ -11,12 +11,64 @@ let tpl=null,tplFile=null,tplInfo=null,photos={},result=null,busy='';
 UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
 /* ---------- numbers per unit ---------- */
-const RU=u=>P.units[u]?compute(P.month,P.units[u]):null;
+P.manual=P.manual||{};
+let manualU=null;const openSecs=new Set(['Morbidity']);
+const RU=u=>P.units[u]?compute(P.month,P.units[u]):P.manual[u]?manualR(P.manual[u]):null;
+const has=u=>!!(P.units[u]||P.manual[u]);
+
+/* ---------- manual entry (for units that don't use the app) ---------- */
+const MORB_T=A.MORB;
+const blankM=()=>({scopy:{},ot:{},minor:{},gw:{},opd:{},res:{},morb:[],pan:[],ca:[],pkg:{}});
+const nv=v=>+v||0;
+function manualR(m){
+  const r={manual:true,morb:{},morbNote:{},scopy:{},ot:{},res:{},pkg:{},pan:[],ca:[],dis:[],gaps:[]};
+  (m.morb||[]).filter(x=>x.t&&nv(x.n)).forEach(x=>{r.morb[x.t]=Array(nv(x.n)).fill({});if(x.g)r.morbNote[x.t]=x.g});
+  SCOPIES.forEach(k=>r.scopy[k]={ip:0,op:0,total:nv(m.scopy[k])});
+  OT_CLASSES.forEach(k=>r.ot[k]=nv(m.ot[k]));r.otTotal=OT_CLASSES.reduce((a,k)=>a+r.ot[k],0);r.otUnclassified=0;
+  r.minor={ip:nv(m.minor.ip),op:nv(m.minor.op)};
+  r.gwAdm=nv(m.gw.adm);r.gwOt=nv(m.gw.ot);r.srpE=nv(m.gw.srpE);r.srpD=nv(m.gw.srpD);
+  r.opdDays=nv(m.opd.days);r.opdPts=nv(m.opd.pts);r.adm=nv(m.opd.adm);
+  RESOURCES.forEach(k=>r.res[k]=nv(m.res[k]));
+  r.pan=(m.pan||[]).filter(x=>x.ip||x.dx).map(x=>({ip:x.ip,panT:x.dx,dx:x.dx,panA:x.a,panAb:x.ab}));
+  r.ca=(m.ca||[]).filter(x=>x.dx||x.p).map(x=>({dx:x.dx,caP:x.p,caY:x.y,caS:x.s}));
+  A.PACKAGES.slice(1).forEach(k=>{r.pkg[k]=String(m.pkg[k]||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+    const amt=(l.match(/^[^(]*?([\d,]+)/)||[])[1],note=(l.match(/\((.*)\)/)||[])[1]||l.replace(/^[^(]*?[\d,]+/,'').replace(/^[\s\-–:]+/,'').trim();
+    return {p:{bill:amt?amt.replace(/,/g,''):'',billN:note||''}}})});
+  return r;
+}
+function manualView(u){
+  const m=P.manual[u]=P.manual[u]||blankM();
+  const num=(path,label)=>{const [a,b]=path.split('.');return `<label class="f">${esc(label)}<input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" value="${esc(m[a][b]??'')}"></label>`};
+  const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
+  const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="grid" style="margin:6px 0">${fields.map(([f,l,opts])=>opts?`<label class="f">${l}<select data-r="${key}.${i}.${f}">${opts.map(o=>`<option ${o===(x[f]||'')?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`:`<label class="f">${l}<input data-r="${key}.${i}.${f}" value="${esc(x[f]||'')}"></label>`).join('')}<button class="sm dan" style="align-self:end;justify-self:start" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add</button>`;
+  return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
+  <p class="note">For a unit that gave paper sheets instead of an app file. Type the counts from their sheet; leave blank for zero. Saves as you type. For morbidity grades, write them as they should appear, e.g. (Clavien Dindo Grade II, Southampton Grade IIIB).</p>
+  ${sec('Morbidity',rows('morb',[['t','Type',['',...MORB_T]],['n','Number'],['g','Grades / details (optional)']]),true)}
+  ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
+  ${sec('OT cases by classification',`<div class="grid">${OT_CLASSES.map(k=>num('ot.'+k,k)).join('')}</div>`)}
+  ${sec('Minor cases, general ward &amp; OPD',`<div class="grid">${num('minor.ip','Minor – IP patients')}${num('minor.op','Minor – OPD patients')}${num('gw.adm','General ward cases (admissions)')}${num('gw.ot','OT cases (general ward)')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP done')}${num('opd.days','OPD days')}${num('opd.pts','OPD patients')}${num('opd.adm','Total admissions')}</div>`)}
+  ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
+  ${sec('Pancreatitis',rows('pan',[['ip','IP number'],['dx','Diagnosis'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['ab','Antibiotics used + reason']]))}
+  ${sec('Lymph node yield',rows('ca',[['dx','Case'],['p','Procedure'],['y','LN yield, e.g. 5/24'],['s','Standard']]))}
+  ${sec('Package costs (general ward)',`<p class="note">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="none">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
+  <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
+}
+function bindManual(u){
+  const m=P.manual[u],re=()=>A.render(),touch=()=>{m.updated=new Date().toISOString();saveP();result=null};
+  document.querySelectorAll('[data-sec]').forEach(d=>d.ontoggle=()=>{d.open?openSecs.add(d.dataset.sec):openSecs.delete(d.dataset.sec)});
+  $('#mBack').onclick=$('#mDone').onclick=()=>{manualU=null;re()};
+  $('#mDel').onclick=()=>A.confirmBox(`Delete everything entered manually for Unit ${u}?`,()=>{delete P.manual[u];saveP();manualU=null;re()});
+  document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch()});
+  document.querySelectorAll('[data-pk]').forEach(i=>i.oninput=()=>{m.pkg[i.dataset.pk]=i.value;touch()});
+  document.querySelectorAll('[data-r]').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.');m[k][+n][f]=i.value;touch()});
+  document.querySelectorAll('[data-radd]').forEach(b=>b.onclick=()=>{m[b.dataset.radd].push({});touch();re()});
+  document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{const[k,n]=b.dataset.rdel.split('.');m[k].splice(+n,1);touch();re()});
+}
 const prevMonth=m=>{let[y,mm]=m.split('-').map(Number);mm--;if(!mm){mm=12;y--}return y+'-'+String(mm).padStart(2,'0')};
 
 /* ---------- checks ---------- */
 function checks(u){
-  const D=P.units[u];if(!D)return null;
+  const D=P.units[u];if(!D)return P.manual[u]?{r:manualR(P.manual[u]),L:[['info','Entered manually by the presenter from the unit\'s sheets (no automatic checks)']]}:null;
   const m=P.month,im=d=>ym(d)===m,r=compute(m,D),L=[];
   const who=p=>`${p.name||'?'} (${p.ip||'no IP'})`;
   if(D.month!==m)L.push(['bad',`This file is for ${mLabel(D.month)}, not ${mLabel(m)}`]);
@@ -44,7 +96,8 @@ const lvlTag={bad:'Error',warn:'Check',info:'Info'};
 
 /* ---------- view ---------- */
 function view(){
-  const loaded=UNITS.filter(u=>P.units[u]);
+  if(manualU)return manualView(manualU);
+  const loaded=UNITS.filter(has);
   const C={};loaded.forEach(u=>C[u]=checks(u));
   const nIssues=u=>C[u]?C[u].L.filter(x=>x[0]!=='info').length:0;
   const sum=(f)=>loaded.reduce((a,u)=>a+f(C[u].r),0);
@@ -58,9 +111,9 @@ function view(){
   <h3>1 · Unit files (${loaded.length} of 6)</h3>
   <label class="f">Add unit files<input type="file" id="pF" multiple accept=".json,application/json"></label>
   <table class="stack"><thead><tr><th>Unit</th><th>Status</th><th>Checks</th><th></th></tr></thead><tbody>
-  ${UNITS.map(u=>{const D=P.units[u];return `<tr><td><b>${u}</b></td><td>${D?`${D.patients.length} patients · exported ${esc(new Date(D.exported).toLocaleDateString('en-IN'))}${D.signedBy?' · signed: '+esc(D.signedBy):''}`:'<span class="tag w">Not loaded</span>'}</td>
-    <td>${D?(nIssues(u)?`<span class="tag w">${nIssues(u)} to check</span>`:'<span class="tag ok">OK</span>'):''}</td>
-    <td>${D?`<button class="sm dan" data-rmu="${u}">Remove</button>`:''}</td></tr>`}).join('')}
+  ${UNITS.map(u=>{const D=P.units[u];return `<tr><td><b>${u}</b></td><td>${D?`${D.patients.length} patients · exported ${esc(new Date(D.exported).toLocaleDateString('en-IN'))}${D.signedBy?' · signed: '+esc(D.signedBy):''}`:P.manual[u]?'<span class="tag">Entered manually</span>':'<span class="tag w">Not loaded</span>'}</td>
+    <td>${C[u]?(nIssues(u)?`<span class="tag w">${nIssues(u)} to check</span>`:'<span class="tag ok">OK</span>'):''}</td>
+    <td>${D?`<button class="sm dan" data-rmu="${u}">Remove</button>`:`<button class="sm" data-man="${u}">${P.manual[u]?'Edit':'Enter manually'}</button>`}</td></tr>`}).join('')}
   </tbody></table>
 
   ${loaded.length?`<h3>2 · Checks</h3>
@@ -87,14 +140,16 @@ function view(){
   </tbody></table>
 
   <h3>6 · Make the presentation</h3>
-  ${loaded.length<6?`<div class="warn">Only ${loaded.length} of 6 units are loaded. Missing units show “?” in the tables.</div>`:''}
+  ${loaded.length<6?`<div class="warn">Only ${loaded.length} of 6 units have data. Missing units show “?” in the tables.</div>`:''}
   <button class="pri" id="pGo" ${tpl&&loaded.length&&!busy?'':'disabled'}>${busy?esc(busy):`Make ${esc(MN[+P.month.slice(5)-1])} presentation`}</button>
   ${result?`<div class="sub-item"><b>Done.</b> ${result.changed} slides updated.${result.warn.length?`<ul>${result.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}<button id="pSave" class="pri">Save presentation</button></div>`:''}
   <p class="note" style="margin-top:24px">Always open the result and look through it before presenting.</p>`;
 }
 
 function bind(){
+  if(manualU){bindManual(manualU);return}
   const re=()=>A.render();
+  document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
   $('#pM').onchange=e=>{if(e.target.value){P.month=e.target.value;saveP();result=null;re()}};
   $('#pF').onchange=async e=>{
     let n=0;const bad=[];
@@ -193,7 +248,7 @@ const numbered=a=>a.length>1?a.map((x,i)=>`${i+1}) ${x}`).join('\n'):(a[0]||'Nil
 async function build(){
   const zip=await JSZip.loadAsync(tplFile),deck=await openDeck(zip),warn=[];
   const R={};UNITS.forEach(u=>R[u]=RU(u));
-  const missing=UNITS.filter(u=>!R[u]);if(missing.length)warn.push(`No file for Unit ${missing.join(', ')}: shown as “?”.`);
+  const missing=UNITS.filter(u=>!R[u]);if(missing.length)warn.push(`No data for Unit ${missing.join(', ')}: shown as “?”.`);
   const val=(u,f)=>R[u]?f(R[u]):'?';
   const tot=f=>UNITS.reduce((a,u)=>a+(R[u]?f(R[u]):0),0);
   const mark=sl=>sl.changed=true;
@@ -214,7 +269,7 @@ async function build(){
     let lines;
     if(!R[u])lines=['?'];
     else{const mo=R[u].morb,tot=Object.values(mo).reduce((a,x)=>a+x.length,0);lines=[];
-      Object.entries(mo).forEach(([t,l])=>{const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);lines.push(`${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}`,'')});
+      Object.entries(mo).forEach(([t,l])=>{const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);const note=R[u].morbNote&&R[u].morbNote[t];lines.push(`${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}${note?' '+note:''}`,'')});
       if(!lines.length)lines.push('NIL','');lines.push(`TOTAL NUMBER OF MORBIDITIES: ${tot}`)}
     setParas(Pn(body,'txBody')[0],lines);mark(sl);
   });
@@ -267,7 +322,7 @@ async function build(){
           if(r[1])setCell(r[1],n||'Nil');
           if(ncol>=4&&keys.length===2){setCell(r[2],costLines(lists[0]));setCell(r[3],costLines(lists[1]))}
           else if(r[2])setCell(r[2],costLines(lists.flat()));
-          lists.flat().filter(x=>!x.p.bill).forEach(x=>warn.push(`Unit ${u}: bill missing for ${x.p.name} (${x.p.ip}), ${keys[0].replace(/ –.*/,'')}`));
+          lists.flat().filter(x=>!x.p.bill).forEach(x=>warn.push(`Unit ${u}: bill missing for ${x.p.name?x.p.name+' ('+x.p.ip+')':'a patient'}, ${keys[0].replace(/ –.*/,'')}`));
         });
       }
     });
