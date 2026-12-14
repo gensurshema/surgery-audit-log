@@ -6,6 +6,7 @@ With it:
 - Every unit's entries are kept as an encrypted copy in one Google Drive folder that you own.
 - The presenter can load all units in one tap.
 - A PG who changes or resets their phone can get their unit's data back.
+- Several people on one unit (PGs and interns) can log patients at the same time on their own phones. Their entries are joined record by record.
 
 **Who can see what**
 - Data is encrypted on the phone with a department passphrase before it is sent. Google, and anyone who opens the Drive folder, see only scrambled text.
@@ -15,7 +16,7 @@ The setup takes about 10 minutes, on a computer.
 
 ## 1. Create the script
 
-1. Sign in to Google with the account that will own the data (your hospital account for now; see "Moving to the department account" below).
+1. Sign in to Google with the account that will own the data. **Use a personal Gmail account made for the department** (for example, surgery.audit.yourdept@gmail.com), in an incognito window. Hospital (Workspace) accounts usually cannot publish the script to "Anyone" (see step 3).
 2. Go to **script.google.com** and click **New project**.
 3. Delete everything in the editor. Paste the whole of [`Code.gs`](Code.gs) from this folder. Click the **Save** icon.
 4. Click the project name at the top and rename it to **Audit log sync**.
@@ -49,9 +50,11 @@ Open the Sheet in the Drive folder. Add one row per PG:
 |---|---|---|
 | pg.unit1@… | I | |
 | pg.unit3@… | III | |
+| intern.a@… | III intern | |
 | presenter@… | presenter | |
 
-- **A unit (I to VI)**: the PG can sync and restore that unit only.
+- **A unit (I to VI)**: a PG of that unit. They can add, change and delete entries, join duplicates, sign off the month and reopen it.
+- **A unit followed by `intern`** (for example `III intern`): an intern of that unit. They can add and update patients, OPD days and scopies. They cannot delete anything, sign off a month or change a month that a PG has signed off.
 - **presenter**: the PG can load every unit in presenter mode. Use `III, presenter` for a PG who does both.
 - **all**: full access, for you.
 
@@ -75,12 +78,20 @@ To remove someone, delete their row. Their phone stops syncing at its next attem
 
 After that, the phone syncs about 30 seconds after each change, whenever it has internet.
 
+## Several people on one unit
+
+- Everyone signs in with their own email, so each entry shows who added it and who last changed it.
+- Each phone sends its changes about 30 seconds after an edit, and picks up the others' changes when the app is opened.
+- If two people change the same patient before syncing, the newer change is kept. The other version goes to **Check team entries** (on the Patients tab) for a PG to look at.
+- The same IP number entered twice, or the same OPD day logged twice, shows as a **possible duplicate**. A PG joins them in one tap. Details from both are kept.
+- The Backup tab lists each person's devices and when each last synced. A device that has not synced for 2 days is flagged, because its entries are not in the unit's copy yet.
+- Intern limits are kept by the app. The server cannot read the encrypted data, so it cannot check them. Only approve people you trust with the unit's data.
+
 ## If something goes wrong
 
-- **"Drive has another copy"**: two phones are logging the same unit. Keep one phone per unit. Choose which data is right. A replaced copy is kept in the `history` folder.
 - **A setup link was shared with the wrong people**: in the script, run **newKey**, then share the new link with your PGs. To also sign every phone out, run **signOutEveryone**.
 - **Old copies**: the `history` folder keeps a daily copy of each unit for 180 days.
-- **Changed `Code.gs`** (an app update): paste the new code, then go to **Deploy**, then **Manage deployments**, click the pencil icon, choose **Version: New version**, and click **Deploy**. The URL stays the same.
+- **Changed `Code.gs`** (an app update, such as team sync in version 3.1): paste the new code, then go to **Deploy**, then **Manage deployments**, click the pencil icon, choose **Version: New version**, and click **Deploy**. The URL stays the same.
 
 ## Moving to the department account
 

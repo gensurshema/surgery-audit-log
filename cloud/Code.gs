@@ -15,6 +15,13 @@
  *   2. Copy the access key from the Execution log.
  *   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *   4. Add the PGs' emails to the "Approved PGs" sheet in the Drive folder.
+ *      Access column: III = a PG of Unit III, "III intern" = an intern of Unit III
+ *      (can add and update, cannot delete, sign off or change a signed-off month),
+ *      presenter = can load all units, all = everything.
+ *
+ * Updating this script: paste the new version over the old one, save, then
+ * Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * The web app address stays the same, so phones need nothing new.
  */
 
 var FOLDER_NAME = 'Surgery audit log sync';
@@ -52,7 +59,7 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
     if (b.key !== P.getProperty('KEY')) return out_({ ok: false, auth: 'key', error: 'Wrong access key.' });
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 2 });
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 3 });
 
     /* ----- sign-in ----- */
     if (b.action === 'login') {
@@ -115,10 +122,10 @@ function doPost(e) {
     if (b.action === 'get') {
       if (!canRead(unit)) return out_({ ok: false, error: 'Your email is not approved for Unit ' + unit + '.' });
       var g = file_(root, name);
-      if (!g) return out_({ ok: true, missing: true });
+      if (!g) return out_({ ok: true, missing: true, devs: seen_(unit, who, b.dev, role) });
       var d = JSON.parse(g.getBlob().getDataAsString());
       if (unit !== '_check' && !b.why) log_(who, 'downloaded', unit);
-      return out_({ ok: true, updated: d.updated, by: d.by || '', data: d.data });
+      return out_({ ok: true, updated: d.updated, by: d.by || '', data: d.data, devs: seen_(unit, who, b.dev, role) });
     }
 
     if (b.action === 'put') {
@@ -140,7 +147,7 @@ function doPost(e) {
           if (!cc.get(dk)) { cc.put(dk, '1', 21600); log_(who, 'synced', unit); }
         }
         put_(root, name, txt);
-        return out_({ ok: true, updated: now });
+        return out_({ ok: true, updated: now, devs: seen_(unit, who, b.dev, role) });
       } finally { lock.releaseLock(); }
     }
 
@@ -150,6 +157,23 @@ function doPost(e) {
   }
 }
 
+/* ---------- which phones of a unit have synced, and when (shown to the unit in the app) ----------
+   Kept per unit: email, a random device number made by the app, "Android app" / "Computer" and so on,
+   the time of the last sync, and how many changes the device still had to send. Nothing else. */
+function seen_(unit, who, dev, role) {
+  if (!dev || !dev.id || unit === '_check') return [];
+  var P = PropertiesService.getScriptProperties(), k = 'D_' + unit, lock = LockService.getScriptLock();
+  var got = lock.tryLock(5000);
+  try {
+    var m = JSON.parse(P.getProperty(k) || '{}'), cut = Date.now() - 60 * 864e5;
+    m[who + '|' + String(dev.id).slice(0, 20)] = { email: who, id: String(dev.id).slice(0, 20), label: String(dev.label || '').slice(0, 30),
+      pend: Math.max(0, Math.min(99999, +dev.pend || 0)), at: new Date().toISOString(), intern: /intern/i.test(role) && !has_(role.replace(/\b\w+ intern\b/gi, ''), unit) };
+    Object.keys(m).forEach(function (x) { if (new Date(m[x].at).getTime() < cut) delete m[x]; });
+    if (got) P.setProperty(k, JSON.stringify(m));
+    return Object.keys(m).map(function (x) { return m[x]; });
+  } finally { if (got) lock.releaseLock(); }
+}
+
 /* ---------- approved list and log (a Google Sheet in the folder) ---------- */
 function sheet_() {
   var p = PropertiesService.getScriptProperties(), id = p.getProperty('SHEET');
@@ -157,7 +181,7 @@ function sheet_() {
   var s = SpreadsheetApp.create('Audit sync – approved PGs and sign-in log');
   var a = s.getSheets()[0];
   a.setName('Approved PGs');
-  a.appendRow(['Email', 'Access (a unit such as III, or "presenter", or "all")', 'Note']);
+  a.appendRow(['Email', 'Access: a unit such as III (PG), "III intern", "presenter" or "all"', 'Note']);
   a.setFrozenRows(1);
   var l = s.insertSheet('Log');
   l.appendRow(['Time', 'Email', 'What', 'Unit']);

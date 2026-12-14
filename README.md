@@ -8,6 +8,6 @@ Open https://gensurshema.github.io/surgery-audit-log/ and install it:
 - **iPhone:** Safari → Share → Add to Home Screen.
 - **Windows, Mac, Linux:** Chrome or Edge → the install icon in the address bar (or the Install button in the app). Safari on Mac: File → Add to Dock.
 
-Patient data stays on the phone unless a unit turns on **Drive sync** (optional). Drive sync sends only encrypted copies (AES-256-GCM, locked with a department passphrase on the phone) to a Google Drive folder owned by the department. PGs sign in with an approved email address and a one-time code. No other personal details are taken. Setup: [cloud/SETUP.md](cloud/SETUP.md).
+Patient data stays on the phone unless a unit turns on **Drive sync** (optional). Drive sync sends only encrypted copies (AES-256-GCM, locked with a department passphrase on the phone) to a Google Drive folder owned by the department. PGs and interns sign in with an approved email address and a one-time code, so several people on a unit can log patients at once; entries are joined record by record and duplicates are flagged. No other personal details are taken. Setup: [cloud/SETUP.md](cloud/SETUP.md).
 
 Nothing is ever sent to this repository.

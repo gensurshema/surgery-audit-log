@@ -121,16 +121,32 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.0';
+const VERSION='3.1';
 
 /* ---------- storage ---------- */
 let S;
-const blank=()=>({v:1,unit:'III',patients:[],opd:[],scopies:[],lastBackup:null,demo:false});
+const blank=()=>({v:1,unit:'III',patients:[],opd:[],scopies:[],conflicts:[],tomb:{},signoffs:{},lastBackup:null,demo:false});
 function load(){try{const r=localStorage.getItem(KEY);if(r)return Object.assign(blank(),JSON.parse(r))}catch(e){}return null}
 let storageOK=true;
 const IN_APK=!!window.AndroidBridge;
 const APK_URL='https://github.com/gensurshema/surgery-audit-log/releases/latest/download/SurgeryAuditLog.apk';
-function save(changed=true){if(changed&&!S.demo)S.lastChange=new Date().toISOString();
+/* team sync: every record carries who added it and who last changed it (_by, _mod, _modBy).
+   save() finds what changed by comparing with a snapshot, so no screen has to remember to do it.
+   A deleted record leaves a small marker (S.tomb) so other phones delete it too. */
+const KINDS=['patients','opd','scopies','conflicts'];
+let snap=null;
+const me=()=>(typeof C!=='undefined'&&C.email)||S.resident||'';
+function snapTake(){snap={};KINDS.forEach(k=>(S[k]||[]).forEach(r=>snap[r.id]=JSON.stringify(r)))}
+function stamp(){
+  if(!snap||S.demo){snapTake();return}
+  const now=new Date().toISOString(),who=me(),seen=new Set();S.tomb=S.tomb||{};
+  KINDS.forEach(k=>(S[k]=S[k]||[]).forEach(r=>{seen.add(r.id);if(snap[r.id]===JSON.stringify(r))return;
+    if(!(r.id in snap)&&!r._by){r._by=who;r._at=now}r._mod=now;r._modBy=who}));
+  Object.keys(snap).forEach(id=>{if(!seen.has(id))S.tomb[id]={at:now,by:who}});
+  const cut=new Date(Date.now()-180*864e5).toISOString();Object.keys(S.tomb).forEach(id=>{if(S.tomb[id].at<cut)delete S.tomb[id]});
+  snapTake();
+}
+function save(changed=true){if(changed)stamp();else snapTake();if(changed&&!S.demo)S.lastChange=new Date().toISOString();
   if(IN_APK&&changed&&!S.demo){clearTimeout(save.ab);save.ab=setTimeout(()=>{try{window.AndroidBridge.autoBackup(JSON.stringify({...S,kind:'surgery-audit-backup'}))}catch(e){}},1500)}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}
   if(changed&&!S.demo&&cloudOn()){clearTimeout(save.cs);save.cs=setTimeout(()=>{save.cs=0;syncNow()},30000)}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
@@ -175,7 +191,7 @@ function fillHeader(){
   $('#monthSel').innerHTML=[...ms].sort().reverse().map(m=>`<option value="${m}" ${m===M?'selected':''}>${mLabel(m).slice(0,3)} ${m.slice(0,4)}</option>`).join('');
   $('#demoTag').innerHTML=S.demo?'<span class="tag w">Sample data</span>':'';
 }
-$('#unitSel').onchange=e=>{S.unit=e.target.value;save();render()};
+$('#unitSel').onchange=e=>{if(typeof cloudOn==='function'&&cloudOn()&&!S.demo&&(S.patients.length||S.opd.length)){e.target.value=S.unit;dialog(`<p>This phone holds Unit ${esc(S.unit)}'s patients and syncs them with Unit ${esc(S.unit)} on Drive. Changing the unit here would mix two units.</p><p class="note">To log for another unit, use another phone or browser, or sign out of Drive sync (Backup tab), back up, and start fresh.</p><button class="pri" id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());return}S.unit=e.target.value;save();render()};
 $('#monthSel').onchange=e=>{M=e.target.value;render()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.held){delete b.dataset.held;return}view=b.dataset.v;editing=null;render();scrollTo(0,0)});
 /* hold "Month report" to reveal presenter mode */
@@ -218,7 +234,7 @@ function vWard(){
   const inward=S.patients.filter(p=>!p.discharged).length;
   const dis=S.patients.filter(p=>p.discharged&&inM(p.dod)).length;
   const gapN=S.patients.filter(p=>relevant(p)&&gaps(p).length).length;
-  return `${!S.patients.length&&!S.demo?emptyState():''}
+  return `${!S.patients.length&&!S.demo?emptyState():''}${syncLine()}
   <div class="stat">
     <div><b>${inward}</b><span>in ward now</span></div>
     <div><b>${dis}</b><span>discharged in ${MN[+M.slice(5)-1]}</span></div>
@@ -244,7 +260,16 @@ function card(p){
     ${problems(p).map(x=>`<span class="tag w">${esc(x)}</span>`).join('')}
     ${(p.morb||[]).length?`<span class="tag w">${p.morb.length} morbidity</span>`:''}
     ${g.length?g.map(x=>`<span class="tag w">Needs ${esc(x)}</span>`).join(''):'<span class="tag ok">Complete</span>'}
+    ${byLine(p)?`<br><span class="m" style="font-size:12px">${byLine(p)}</span>`:''}
   </button>`;
+}
+/* "added by … · last changed by …" (shown once more than one person is on the unit, or a name was recorded) */
+function byLine(r){
+  if(!r||(!r._by&&!r._modBy))return '';
+  const d=x=>x?new Date(x).toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'';
+  const a=r._by?`Added by ${esc(short(r._by))}${r._at?' '+d(r._at):''}`:'';
+  const c=r._modBy&&(r._modBy!==r._by||(r._mod&&r._at&&r._mod.slice(0,10)!==r._at.slice(0,10)))?`changed by ${esc(short(r._modBy))} ${d(r._mod)}`:'';
+  return [a,c].filter(Boolean).join(' · ');
 }
 function bindWard(){
   $('#add').onclick=()=>{editing={id:uid(),type:'IP',unit:S.unit,doa:today(),room:'General Ward',procs:[],scopies:[],res:[],morb:[],discharged:false,_new:true};render()};
@@ -261,6 +286,8 @@ function vForm(){
   const p=editing;
   return `
   <div class="row"><button id="back">← Back</button><h2 class="grow" style="margin:0">${p._new?'New patient':esc(p.name||'Patient')}</h2></div>
+  ${byLine(p)?`<p class="note" style="margin:4px 0">${byLine(p)}</p>`:''}
+  ${lockedFor(p)?`<div class="warn"><b>${esc(mLabel(ym(p.dod)))} is signed off.</b> Interns can look but not change it. Ask a PG of the unit to reopen the month if something is wrong.</div>`:''}
   <fieldset><legend>Admission</legend>
     <div class="grid">
       ${fld('IP number',`<input id="ip" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 digits" value="${esc(p.ip)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)">`)}
@@ -348,8 +375,8 @@ function vForm(){
   </fieldset>
 
   <div class="row sticky">
-    <button class="pri grow" id="savePt">Save</button>
-    ${p._new?'':'<button class="dan" id="delPt">Delete</button>'}
+    ${lockedFor(p)?'':'<button class="pri grow" id="savePt">Save</button>'}
+    ${p._new||isIntern()?'':'<button class="dan" id="delPt">Delete</button>'}
   </div>`;
 }
 function dHint(p){
@@ -379,10 +406,22 @@ function bindForm(){
   ['pan','ca','dis'].forEach(id=>$('#'+id).onchange=rerender);
   ['dod','t1','t2','doa'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=()=>{readForm();const h=$('#dhint');if(h)h.innerHTML=dHint(editing);const dd=$('#dod');if(dd)dd.min=editing.doa||''}});
   /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
+  if(lockedFor(editing)){document.querySelectorAll('#app input,#app select,#app textarea,#app button:not(#back)').forEach(e=>e.disabled=true);return}
   $('#savePt').onclick=()=>{
     readForm();const p=editing;
     if(!/^\d{8}$/.test(p.ip||'')){toast('IP number must be exactly 8 digits');$('#ip').focus();return}
     const pb=problems(p);if(pb.length){dialog(`<p><b>Please fix before saving:</b></p><ul>${pb.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="pri" id="dok">OK</button>`,d=>$('#dok').onclick=()=>d.close());return}
+    /* the same IP number already in the list: probably someone else on the unit added this patient */
+    const old=S.patients.find(x=>x.id===p.id),twin=S.patients.find(x=>x.id!==p.id&&x.ip===p.ip);
+    if(twin&&(!old||old.ip!==p.ip)&&!bindForm.ok){
+      dialog(`<h3 style="margin-top:0">IP ${esc(p.ip)} is already in the list</h3>
+        <p><b>${esc(twin.name||'Unnamed')}</b>, ${esc(twin.dx||'')}, admitted ${fmtD(twin.doa)}${twin._by?', added by '+esc(short(twin._by)):''}.</p>
+        <p>Someone on the unit has probably added this patient already. Open that record and add your details there, so the patient is not counted twice.</p>
+        <div class="row" style="flex-direction:column;align-items:stretch"><button class="pri" id="twO">Open that record</button><button id="twS">It is a different admission: save anyway</button><button id="twX">Cancel</button></div>`,d=>{
+        $('#twO').onclick=()=>{d.close();editing=structuredClone(twin);render();scrollTo(0,0);toast('Add your details here, then Save')};
+        $('#twS').onclick=()=>{d.close();bindForm.ok=1;$('#savePt').click();bindForm.ok=0};
+        $('#twX').onclick=()=>d.close()});
+      return}
     delete p._new;const nowIso=new Date().toISOString();if(!p.createdAt)p.createdAt=nowIso;p.updatedAt=nowIso;
     const i=S.patients.findIndex(x=>x.id===p.id);
     if(i<0)S.patients.push(p);else S.patients[i]=p;
@@ -400,7 +439,7 @@ function vOpd(){
   <p class="note">One entry per OPD day, with the number of patients seen.</p>
   <div class="row"><input id="od" type="date" value="${today()}" style="flex:1 1 150px"><input id="on" type="number" placeholder="Patients" style="flex:1 1 100px"><button class="pri" id="oadd">Add</button></div>
   <table><thead><tr><th>Date</th><th class="n">Patients</th><th></th></tr></thead><tbody>
-  ${o.map(x=>`<tr><td>${fmtD(x.date)}</td><td class="n">${x.n}</td><td><button class="sm dan" data-od="${x.id}">✕</button></td></tr>`).join('')}
+  ${o.map(x=>`<tr><td>${fmtD(x.date)}${x._by?`<br><span class="note" style="font-size:12px">${esc(short(x._by))}</span>`:''}</td><td class="n">${x.n}</td><td>${isIntern()?'':`<button class="sm dan" data-od="${x.id}" aria-label="Delete">✕</button>`}</td></tr>`).join('')}
   <tr><th>${o.length} OPD days</th><th class="n">${o.reduce((a,x)=>a+(+x.n||0),0)}</th><th></th></tr></tbody></table>
 
   <h2>OPD scopies &amp; minor procedures</h2>
@@ -413,12 +452,19 @@ function vOpd(){
   </div>
   <button class="pri" id="sadd" style="margin-top:8px">Add</button>
   <table class="stack"><thead><tr><th>Date</th><th>Type</th><th>No</th><th>Name / procedure</th><th></th></tr></thead><tbody>
-  ${s.map(x=>`<tr><td>${fmtD(x.date)}</td><td>${esc(x.t)}</td><td>${esc(x.ip)}</td><td>${esc(x.n)}</td><td><button class="sm dan" data-sd="${x.id}">✕</button></td></tr>`).join('')}
+  ${s.map(x=>`<tr><td>${fmtD(x.date)}</td><td>${esc(x.t)}</td><td>${esc(x.ip)}</td><td>${esc(x.n)}${x._by?` <span class="note" style="font-size:12px">· ${esc(short(x._by))}</span>`:''}</td><td>${isIntern()?'':`<button class="sm dan" data-sd="${x.id}" aria-label="Delete">✕</button>`}</td></tr>`).join('')}
   </tbody></table>`;
 }
 function bindOpd(){
-  $('#oadd').onclick=()=>{const d=$('#od').value,n=$('#on').value;if(!d||!n){toast('Enter date and number');return}S.opd.push({id:uid(),date:d,n:+n});save();render()};
-  $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
+  const shut=d=>{if(isIntern()&&signedOff(ym(d))){toast(mLabel(ym(d))+' is signed off: ask a PG to reopen it');return true}};
+  $('#oadd').onclick=()=>{const d=$('#od').value,n=$('#on').value;if(!d||!n){toast('Enter date and number');return}if(shut(d))return;
+    const had=S.opd.find(x=>x.date===d);
+    if(had){dialog(`<p><b>${fmtD(d)} is already logged: ${had.n} patients${had._by?', by '+esc(short(had._by)):''}.</b></p><p>Each OPD day is entered once. Change it to ${+n}?</p><div class="row"><button class="pri" id="oR">Change to ${+n}</button><button id="oX">Keep ${had.n}</button></div>`,dl=>{
+      $('#oR').onclick=()=>{had.n=+n;save();dl.close();render();toast('Updated')};$('#oX').onclick=()=>dl.close()});return}
+    S.opd.push({id:uid(),date:d,n:+n});save();render()};
+  $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}if(shut(d))return;
+    if(S.scopies.some(x=>x.ip===ipv&&x.date===d&&x.t===$('#st').value)&&!bindOpd.ok){confirmBox(`${$('#st').value} for IP ${ipv} on ${fmtD(d)} is already in the list. Add it again?`,()=>{bindOpd.ok=1;$('#sadd').click();bindOpd.ok=0});return}
+    S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
   document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render()});
   document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render()});
 }
@@ -536,10 +582,13 @@ function vReport(){
   ${R.who.map((x,i)=>`<tr><td>${i+1}</td><td>${fmtD(x.date)}</td><td>${esc(x.p.name)}</td><td>${esc(x.p.ip)}</td><td>${esc(x.name)}</td><td>${fmtT(x.who)}</td><td>${fmtT(x.inc)}</td><td>${esc(x.whoRem)}</td></tr>`).join('')||'<tr><td colspan="8">None</td></tr>'}
   </tbody></table></div>
 
+  ${(()=>{const so=(S.signoffs||{})[M];return so?`<p class="${so.reopened?'warn':'tag ok'}" style="font-size:14px">${so.reopened?`Reopened by ${esc(short(so.by))} on ${fmtD(so.at.slice(0,10))}: sign off again when it is checked.`:`Signed off by ${esc(so.by)} on ${fmtD(so.at.slice(0,10))}.${cloudOn()?' Interns can no longer change this month.':''}`}</p>`:''})()}
   <div class="row noprint" style="margin:18px 0">
-    <button class="pri" id="expMonth">Export ${MN[+M.slice(5)-1]} file for presenter</button>
+    ${isIntern()?'':`<button class="pri" id="expMonth">${signedOff(M)?'Export':'Sign off and export'} ${MN[+M.slice(5)-1]} file for presenter</button>`}
+    ${!isIntern()&&signedOff(M)&&cloudOn()?'<button id="reopen">Reopen the month</button>':''}
     <button id="copyAll">Copy whole report as text</button>
   </div>
+  ${isIntern()?'<p class="note">A PG of the unit checks the month and signs it off.</p>':''}
   <p class="note">The export file is what the presenter will load in presenter mode (coming next). It contains this unit's patients for the month.</p>`;
 }
 function reportText(){
@@ -575,7 +624,7 @@ async function saveFile(filename,text){
 function monthExport(){return monthExportFrom(S,M,new Date().toISOString(),S.resident||'')}
 function monthExportFrom(D,m,exported,signedBy){
   const R=compute(m,D),inM=d=>ym(d)===m;
-  if(signedBy===undefined)signedBy=((D.signoffs||{})[m]||{}).by||'';
+  if(signedBy===undefined){const so=(D.signoffs||{})[m];signedBy=so&&!so.reopened?so.by||'':''}
   const ids=new Set(D.patients.filter(p=>inM(p.doa)||inM(p.dod)||(p.procs||[]).some(x=>inM(x.date))||(p.morb||[]).some(x=>inM(x.date))).map(p=>p.id));
   return {kind:'surgery-audit-month',v:1,unit:D.unit,month:m,exported,signedBy,appVersion:D.appVersion||VERSION,
     patients:D.patients.filter(p=>ids.has(p.id)),opd:(D.opd||[]).filter(x=>inM(x.date)),scopies:(D.scopies||[]).filter(x=>inM(x.date)),
@@ -586,7 +635,8 @@ function bindReport(){
   document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();editing=structuredClone(S.patients.find(p=>p.id===a.dataset.open));view='ward';render();scrollTo(0,0)});
   $('#copyAll').onclick=()=>copyText(reportText());
   $('#goBills').onclick=()=>{view='bills';render();scrollTo(0,0)};
-  $('#expMonth').onclick=()=>{
+  const ro=$('#reopen');if(ro)ro.onclick=()=>confirmBox(`Reopen ${mLabel(M)} so interns can change it again?`,()=>{S.signoffs={...S.signoffs,[M]:{by:me()||S.resident||'',at:new Date().toISOString(),reopened:true}};save();render();toast('Reopened')});
+  if($('#expMonth'))$('#expMonth').onclick=()=>{
     const go=async()=>{const ok=await saveFile(`Unit_${S.unit}_${M}_audit.json`,JSON.stringify(monthExport()));
       if(ok&&!S.demo)dialog(`<p><b>Month file saved.</b> Save a full backup too? It keeps all your patients safe if the app is ever deleted.</p><div class="row"><button class="pri" id="dbk">Back up now</button><button id="dno">Not now</button></div>`,d=>{$('#dbk').onclick=()=>{d.close();doBackup()};$('#dno').onclick=()=>d.close()})};
     const g=compute(M).gaps.length;
@@ -600,6 +650,65 @@ function bindReport(){
         S.resident=n;S.signoffs={...S.signoffs,[M]:{by:n,at:new Date().toISOString()}};save();d.close();go();if(cloudOn())syncNow()};
     });
   };
+}
+
+/* ---------- DUPLICATES & EDITS TO REVIEW (team sync) ---------- */
+function dupGroups(){
+  const by=(L,key)=>{const m={};(L||[]).forEach(x=>{const k=key(x);if(k)(m[k]=m[k]||[]).push(x)});return Object.values(m).filter(g=>g.length>1)};
+  return [...by(S.patients,p=>p.ip&&'p'+p.ip).map(g=>({k:'patients',g})),...by(S.opd,x=>x.date&&'o'+x.date).map(g=>({k:'opd',g})),
+    ...by(S.scopies,x=>x.ip&&'s'+x.ip+x.date+x.t).map(g=>({k:'scopies',g}))];
+}
+const filled=v=>v!==undefined&&v!==null&&v!==''&&v!==false&&!(Array.isArray(v)&&!v.length);
+/* join two records of the same patient into one: the newer one is kept, its empty fields are
+   filled from the other, and procedures, morbidity, scopies and resources from both are kept */
+function mergeTwo(a,b){
+  const [keep,other]=modOf(b)>modOf(a)?[b,a]:[a,b],out=structuredClone(keep);
+  Object.keys(other).forEach(k=>{if(k[0]==='_'||k==='id')return;if(!filled(out[k])&&filled(other[k]))out[k]=structuredClone(other[k])});
+  const uni=(x,y,key)=>{const seen=new Set((x||[]).map(key));return [...(x||[]),...(y||[]).filter(i=>!seen.has(key(i)))]};
+  out.procs=uni(keep.procs,other.procs,x=>(x.name||'').toLowerCase().trim()+'|'+x.date);
+  out.morb=uni(keep.morb,other.morb,x=>x.type+'|'+x.date);
+  out.scopies=[...new Set([...(keep.scopies||[]),...(other.scopies||[])])];
+  out.res=[...new Set([...(keep.res||[]),...(other.res||[])])];
+  if(other._at&&(!out._at||other._at<out._at)){out._at=other._at;out._by=other._by}
+  return out;
+}
+const fieldName={ip:'IP number',name:'Name',type:'IP/OPD',doa:'Admission',room:'Ward',mlc:'MLC',dx:'Diagnosis',procs:'Procedures',scopies:'Scopies',res:'Resources',morb:'Morbidity',pan:'Pancreatitis',panT:'Pancreatitis type',panA:'Atlanta',panAb:'Antibiotics',ca:'Carcinoma',caP:'Ca procedure',caY:'LN yield',caS:'Standard yield',discharged:'Discharged',dod:'Discharge date',t1:'T1',t2:'T2',drem:'Remarks',bill:'Bill',billN:'Bill note',scopyDate:'Scopy date'};
+const showVal=(k,v)=>!filled(v)?'—':v===true?'Yes':Array.isArray(v)?v.map(x=>typeof x==='string'?x:[x.name||x.type,x.date&&fmtD(x.date),x.cd&&'CD '+x.cd,x.otClass].filter(Boolean).join(' ')).join('; '):/^(doa|dod)$/.test(k)?fmtD(v):String(v);
+function diffRows(a,b){
+  return Object.keys(fieldName).filter(k=>JSON.stringify(a[k]??'')!==JSON.stringify(b[k]??'')&&(filled(a[k])||filled(b[k])))
+    .map(k=>`<tr><td>${fieldName[k]}</td><td>${esc(showVal(k,a[k]))}</td><td>${esc(showVal(k,b[k]))}</td></tr>`).join('');
+}
+function vDups(){
+  const G=dupGroups(),R=(S.conflicts||[]).filter(c=>c.lost),pg=isPG();
+  const lbl={patients:'Patient entered twice',opd:'OPD day entered twice',scopies:'Scopy entered twice'};
+  const row=(k,x)=>k==='patients'?`<b>${esc(x.name||'Unnamed')}</b> · `+['IP '+esc(x.ip),esc(x.dx||''),'admitted '+fmtD(x.doa),(x.procs||[]).length?x.procs.length+' procedure(s)':''].filter(Boolean).join(' · '):
+    k==='opd'?`${fmtD(x.date)}: <b>${x.n}</b> patients`:`${fmtD(x.date)} · ${esc(x.t)} · IP ${esc(x.ip)} · ${esc(x.n||'')}`;
+  return `<div class="row"><button id="dBack">← Patients</button><h2 class="grow" style="margin:0">Check team entries</h2></div>
+  ${pg?'':'<p class="warn">Only a PG of the unit can join or remove entries. Tell them what you see here.</p>'}
+  <h3>Possible duplicates</h3>
+  ${G.length?G.map((x,i)=>`<div class="sub-item"><b>${lbl[x.k]}</b>${x.g.map(r=>`<div style="margin:6px 0">${row(x.k,r)}<br><span class="note">${byLine(r)||'No name recorded'}</span></div>`).join('')}
+    ${pg?(x.k==='patients'?`<button class="pri sm" data-mg="${i}">Join into one patient</button> `:`<button class="pri sm" data-mg="${i}">Keep the newest, remove the other${x.g.length>2?'s':''}</button> `):''}
+    ${x.k==='patients'?x.g.map(r=>`<button class="sm" data-op="${r.id}">Open ${esc(short(r._by)||'')}'s</button>`).join(' '):''}</div>`).join(''):'<p class="note">None. Every IP number and OPD day appears once.</p>'}
+  <h3>Edits to review</h3>
+  <p class="note">When two people change the same patient before syncing, the newer change is kept and the other is saved here so nothing is lost.</p>
+  ${R.length?R.map(c=>{const cur=S.patients.find(p=>p.id===c.pid);return `<div class="sub-item"><b>${esc((cur||c.lost).name||'Patient')}</b> · IP ${esc((cur||c.lost).ip)}
+    <div class="scroll"><table><thead><tr><th></th><th>Kept${cur&&cur._modBy?' ('+esc(short(cur._modBy))+')':''}</th><th>Other version${c.lost._modBy?' ('+esc(short(c.lost._modBy))+')':''}</th></tr></thead><tbody>${cur?diffRows(cur,c.lost)||'<tr><td colspan="3">Now the same</td></tr>':'<tr><td colspan="3">The patient was deleted since.</td></tr>'}</tbody></table></div>
+    ${pg?`<div class="row"><button class="sm" data-ck="${c.id}">Kept version is right</button>${cur?`<button class="sm" data-cu="${c.id}">Use the other version</button><button class="sm" data-cm="${c.id}">Combine both</button>`:''}</div>`:''}</div>`}).join(''):'<p class="note">Nothing to review.</p>'}`;
+}
+function bindDups(){
+  $('#dBack').onclick=()=>{view='ward';render()};
+  const G=dupGroups(),done=t=>{save();render();toast(t)};
+  document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{editing=structuredClone(S.patients.find(p=>p.id===b.dataset.op));render();scrollTo(0,0)});
+  document.querySelectorAll('[data-mg]').forEach(b=>b.onclick=()=>{const x=G[+b.dataset.mg];
+    if(x.k==='patients')confirmBox(`Join these ${x.g.length} records of IP ${x.g[0].ip} into one? Details from all of them are kept.`,()=>{
+      const one=x.g.reduce((a,c)=>mergeTwo(a,c)),ids=new Set(x.g.map(r=>r.id));S.patients=S.patients.filter(p=>!ids.has(p.id)||p.id===one.id).map(p=>p.id===one.id?one:p);done('Joined into one')});
+    else{const keep=x.g.reduce((a,c)=>modOf(c)>modOf(a)?c:a),ids=new Set(x.g.map(r=>r.id));S[x.k]=S[x.k].filter(r=>!ids.has(r.id)||r===keep);done('Removed the extra entry')}});
+  const C1=id=>S.conflicts.find(c=>c.id===id),drop=id=>{S.conflicts=S.conflicts.filter(c=>c.id!==id)};
+  document.querySelectorAll('[data-ck]').forEach(b=>b.onclick=()=>{drop(b.dataset.ck);done('Done')});
+  document.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>{const c=C1(b.dataset.cu),i=S.patients.findIndex(p=>p.id===c.pid);
+    const o=structuredClone(c.lost);['_mod','_modBy'].forEach(k=>delete o[k]);S.patients[i]=o;drop(c.id);done('Other version used')});
+  document.querySelectorAll('[data-cm]').forEach(b=>b.onclick=()=>{const c=C1(b.dataset.cm),i=S.patients.findIndex(p=>p.id===c.pid);
+    const o=mergeTwo(S.patients[i],c.lost);o.id=c.pid;S.patients[i]=o;drop(c.id);done('Combined')});
 }
 
 /* ---------- BULK BILLS view ---------- */
@@ -624,6 +733,7 @@ function vBills(){
 function bindBills(){
   $('#bBack').onclick=()=>{view='report';render()};
   $('#bq').oninput=e=>{billQ=e.target.value;const pos=e.target.selectionStart;render();const q=$('#bq');q.focus();q.setSelectionRange(pos,pos)};
+  if(isIntern()&&signedOff(M)){document.querySelectorAll('[data-bill],[data-billn]').forEach(e=>e.disabled=true);$('#bBack').insertAdjacentHTML('afterend','<p class="note">This month is signed off: ask a PG to reopen it to change bills.</p>');return}
   const put=(id,k,v)=>{const p=S.patients.find(x=>x.id===id);if(!p)return;p[k]=v;p.updatedAt=new Date().toISOString();save();
     const L=billList(M);$('.stat b').textContent=L.filter(x=>x.p.bill).length+' / '+L.length};
   document.querySelectorAll('[data-bill]').forEach(e=>{e.oninput=()=>put(e.dataset.bill,'bill',e.value.trim());e.onkeydown=ev=>{if(ev.key==='Enter'){const all=[...document.querySelectorAll('[data-bill]')];const n=all[all.indexOf(e)+1];n&&n.focus()}}});
@@ -648,13 +758,13 @@ async function restoreFile(f){
 function needsBackup(){
   if(S.demo||!S.patients.length||!S.lastChange)return false;
   if(S.lastBackup&&S.lastBackup>=S.lastChange)return false;
-  if(cloudOn())return !C.last||Date.now()-new Date(C.last)>864e5;
+  if(cloudOn())return pendingCount()>0&&(!C.last||Date.now()-new Date(C.last)>864e5);
   return !S.lastBackup||Date.now()-new Date(S.lastBackup)>(IN_APK?7:1)*864e5;
 }
 function banner(){
   if(!needsBackup())return '';
   const d=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
-  if(cloudOn())return `<div class="warn row" style="justify-content:space-between"><span><b>Not synced to Drive ${C.last?'since '+esc(new Date(C.last).toLocaleDateString('en-IN')):'yet'}.</b> ${esc(C.conflict?'Drive has another copy of your unit: choose which to keep.':C.err||'')}</span><button class="pri sm" id="bnSync">${C.conflict?'Choose':'Sync now'}</button></div>`;
+  if(cloudOn()){const n=pendingCount();return `<div class="warn row" style="justify-content:space-between"><span><b>${n?n+' change'+(n>1?'s':'')+' on this phone not':'Not'} synced to Drive ${C.last?'since '+esc(new Date(C.last).toLocaleDateString('en-IN')):'yet'}.</b> The rest of the unit cannot see ${n>1?'them':'it'} until it syncs. ${esc(C.err||'')}</span><button class="pri sm" id="bnSync">Sync now</button></div>`}
   return `<div class="warn row" style="justify-content:space-between"><span><b>${d===null?'Not backed up yet.':'Last backup '+d+' day'+(d===1?'':'s')+' ago.'}</b> Your entries are lost if the app is uninstalled or browser data is cleared. Save a backup, or sign in to Drive sync (optional; only your email is recorded).</span><span class="row"><button class="pri sm" id="bnBk">Back up now</button><button class="sm" id="ndgGo">Sign in</button></span></div>`;
 }
 /* optional sign-in: a gentle reminder that the entries live only on this phone */
@@ -735,33 +845,91 @@ async function cloudConnect(pass){
   if(ck.missing){const prev=C.salt;C.salt=C.salt||b64(crypto.getRandomValues(new Uint8Array(16)));await api({action:'put',unit:'_check',base:null,data:await seal({check:'surgery-audit'},pass)},o);if(!prev)saveC()}
   else{try{await unseal(ck.data,pass)}catch(e){throw new Error('This passphrase is different from the one your department already uses. Check it with the PG who set up Drive sync.')}}
   const w=await api({action:'whoami'},o);
-  Object.assign(C,{pass,role:w.role,email:w.email,err:'',conflict:null});saveC();
+  Object.assign(C,{pass,role:w.role,email:w.email,err:''});saveC();
 }
 const mayWrite=u=>!C.role||/\ball\b/.test(C.role)||C.role.split(/[\s,;]+/).includes(u);
+/* roles from the approved sheet: "III" = PG of Unit III, "III intern" = intern of Unit III, "all", "presenter" */
+const roleParts=()=>String(C.role||'').toLowerCase().split(/[,;]+/).map(x=>x.trim().split(/\s+/)).filter(x=>x[0]);
+function isIntern(){
+  if(!cloudOn()||!C.role)return false;
+  const u=S.unit.toLowerCase(),P=roleParts();
+  if(P.some(t=>t.includes('all')||(t.includes(u)&&!t.includes('intern'))))return false;
+  return P.some(t=>t.includes('intern'));
+}
+const isPG=()=>!isIntern();
+const signedOff=m=>{const s=(S.signoffs||{})[m];return !!(s&&!s.reopened)};
+const lockedFor=p=>isIntern()&&p&&p.discharged&&signedOff(ym(p.dod));
+const short=e=>String(e||'').split('@')[0];
 let syncing=null;
 const needsSync=()=>cloudOn()&&!S.demo&&S.lastChange&&(!C.last||S.lastChange>C.last);
-function syncNow(force=false){
+const modOf=r=>(r&&(r._mod||r.updatedAt||r.createdAt))||'';
+const pendingCount=()=>{if(!cloudOn()||S.demo)return 0;const L=C.last||'',who=me();let n=0;
+  KINDS.forEach(k=>(S[k]||[]).forEach(r=>{if(r._mod&&r._mod>L&&r._modBy===who)n++}));
+  Object.values(S.tomb||{}).forEach(t=>{if(t.at>L&&t.by===who)n++});return n};
+/* bring another phone's copy into this one, record by record: the newer change wins,
+   a deletion beats older edits, and if both phones changed the same patient since the last sync
+   the other version is kept for a PG to look at. Nothing is ever silently thrown away. */
+function mergeInto(R,since){
+  let changed=0;mergeInto.newC=0;const now=new Date().toISOString(),T={...(R.tomb||{})};S.tomb=S.tomb||{};S.conflicts=S.conflicts||[];
+  Object.entries(S.tomb).forEach(([id,t])=>{if(!T[id]||T[id].at<t.at)T[id]=t});
+  const newC=[];
+  KINDS.forEach(k=>{
+    const L=new Map((S[k]||[]).map(r=>[r.id,r])),Rm=new Map((R[k]||[]).map(r=>[r.id,r])),out=[];
+    new Set([...L.keys(),...Rm.keys()]).forEach(id=>{
+      const a=L.get(id),b=Rm.get(id),ja=a&&JSON.stringify(a),jb=b&&JSON.stringify(b);
+      let w=!b?a:!a?b:(modOf(b)>modOf(a)?b:a);
+      if(k==='patients'&&a&&b&&ja!==jb&&since&&modOf(a)>since&&modOf(b)>since){
+        const lost=w===a?b:a;newC.push({id:uid(),pid:id,at:now,lost,_mod:now,_by:me(),_modBy:me()})}
+      const t=T[id];if(t&&t.at>=modOf(w))w=null;
+      if(w)out.push(w);
+      if((w?JSON.stringify(w):null)!==(ja||null))changed++;
+    });
+    S[k]=out;
+  });
+  mergeInto.newC=newC.length;if(newC.length){S.conflicts.push(...newC);changed+=newC.length}
+  S.tomb=T;S.signoffs=S.signoffs||{};
+  Object.entries(R.signoffs||{}).forEach(([m,x])=>{const l=S.signoffs[m];if(!l||(x.at||'')>(l.at||'')){S.signoffs[m]=x;changed++}});
+  return changed;
+}
+function devInfo(){
+  if(!C.dev){C.dev=uid();saveC()}
+  const label=IN_APK?'Android app':/iPhone|iPad/i.test(navigator.userAgent)?'iPhone browser':/Android/i.test(navigator.userAgent)?'Android browser':'Computer';
+  return {id:C.dev,label,pend:pendingCount()};
+}
+function syncNow(){
   if(!cloudOn()||S.demo)return Promise.resolve();
   if(syncing){syncing.again=true;return syncing}
   const p=syncing=(async()=>{
-    const u=S.unit,stamp=new Date().toISOString();
-    if(!mayWrite(u)){C.err=`Your email is approved for Unit ${C.role}, not Unit ${u}. Check the unit at the top.`;C.errAt=stamp;saveC();return}
+    const u=S.unit,t0=new Date().toISOString(),since=C.last||'';
+    const empty=!S.patients.length&&!S.opd.length&&!S.scopies.length;
+    if(!mayWrite(u)){if(empty)return;C.err=`Your email is approved for Unit ${C.role}, not Unit ${u}. Check the unit at the top.`;C.errAt=t0;saveC();return}
     try{
-      const j=await api({action:'put',unit:u,base:(C.base||{})[u]||null,force,data:await seal({...S,kind:'surgery-audit-backup'})});
-      C.base={...C.base,[u]:j.updated};C.last=stamp;C.err='';C.conflict=null;
-    }catch(e){if(e.data&&e.data.conflict)C.conflict={unit:u,updated:e.data.updated,by:e.data.by};else C.err=e.message;C.errAt=stamp}
+      for(let n=0;;n++){
+        const g=await api({action:'get',unit:u,why:'sync',dev:devInfo()});
+        if(g.devs)C.devs={...C.devs,[u]:g.devs};
+        let changed=0;
+        if(!g.missing){const R=await unseal(g.data);if(u===S.unit)changed=mergeInto(R,since)}
+        if(changed){save(false);p.changed=(p.changed||0)+changed}
+        const mine=S.lastChange&&(!since||S.lastChange>since);
+        if(g.missing&&empty){C.last=t0;break}
+        if(!g.missing&&!mine&&!mergeInto.newC){C.base={...C.base,[u]:g.updated};C.last=t0;break}
+        try{
+          const j=await api({action:'put',unit:u,base:g.missing?null:g.updated,dev:devInfo(),data:await seal({...S,kind:'surgery-audit-backup'})});
+          C.base={...C.base,[u]:j.updated};C.last=t0;if(j.devs)C.devs={...C.devs,[u]:j.devs};break;
+        }catch(e){if(e.data&&e.data.conflict&&n<4)continue;throw e}
+      }
+      C.err='';
+    }catch(e){C.err=e.message;C.errAt=t0}
     saveC();
-  })().finally(()=>{syncing=null;cloudUI();if(p.again&&needsSync())syncNow()});
+  })().finally(()=>{syncing=null;
+    if(p.changed&&!editing&&!document.querySelector('dialog[open]')&&!document.activeElement.closest('#app'))render();else cloudUI();
+    if(p.again&&needsSync())syncNow()});
   return p;
 }
 async function cloudRestore(){
-  const u=S.unit,j=await api({action:'get',unit:u});
-  if(j.missing){toast('Drive has nothing for Unit '+u+' yet');return}
-  const d=await unseal(j.data);
-  confirmBox(`Replace everything on this phone with Unit ${u}'s Drive copy (${d.patients.length} patients, saved ${new Date(j.updated).toLocaleString('en-IN')})?`,()=>{
-    S=Object.assign(blank(),d);delete S.kind;S.unit=u;
-    C.base={...C.base,[u]:j.updated};C.last=new Date().toISOString();C.conflict=null;C.err='';saveC();
-    save(false);fillHeader();render();toast('Restored '+d.patients.length+' patients from Drive')});
+  const before=S.patients.length;await syncNow();
+  if(C.err)throw new Error(C.err);
+  toast(S.patients.length>before?`Brought in ${S.patients.length-before} patients from Drive`:'Up to date with Drive');render();
 }
 /* the presenter reads every unit's locked copy and makes a month file from each */
 async function cloudMonth(month){
@@ -771,38 +939,50 @@ async function cloudMonth(month){
     catch(e){bad.push(`Unit ${it.unit}: ${e.message}`)}}
   return {units:out,bad};
 }
-let conflictShown='';
 function cloudUI(){
   const st=$('#cloudSt');if(st)st.innerHTML=cloudStatus();
-  if(C.conflict&&!editing&&conflictShown!==C.conflict.updated&&!document.querySelector('dialog[open]')){conflictShown=C.conflict.updated;conflictBox()}
-  else if(view==='more'&&!editing&&!document.activeElement.closest('#app'))render();
+  const sl=$('#syncL');if(sl)sl.outerHTML=syncLine();
+  if(view==='more'&&!editing&&!document.activeElement.closest('#app')&&!document.querySelector('dialog[open]'))render();
 }
 function cloudStatus(){
   if(!cloudOn())return '';
-  const t=C.last?new Date(C.last).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'never';
-  return C.conflict?`<span class="tag w">Waiting for you: Drive has a newer copy of Unit ${esc(C.conflict.unit)}</span>`:
-    C.err?`<span class="tag w">Not synced: ${esc(C.err)}</span> <span class="note">Last good sync: ${esc(t)}</span>`:
-    syncing?'Syncing…':`<span class="tag ok">Synced</span> Last sync: <b>${esc(t)}</b>`;
+  const t=C.last?new Date(C.last).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'never',n=pendingCount();
+  return C.err?`<span class="tag w">Not synced: ${esc(C.err)}</span> <span class="note">Last good sync: ${esc(t)}${n?` · ${n} change${n>1?'s':''} waiting`:''}</span>`:
+    syncing?'Syncing…':`<span class="tag ok">Synced</span> Last sync: <b>${esc(t)}</b>${n?` · <span class="tag w">${n} change${n>1?'s':''} waiting to sync</span>`:''}`;
 }
-function conflictBox(){
-  const c=C.conflict;
-  dialog(`<h3 style="margin-top:0">Drive has another copy of Unit ${esc(c.unit)}</h3>
-    <p>It was saved ${esc(new Date(c.updated).toLocaleString('en-IN'))}${c.by?' by '+esc(c.by):''}, from another phone or before this phone was set up. Which one is right?</p>
-    <div class="row" style="flex-direction:column;align-items:stretch">
-    <button class="pri" id="cfGet">Use the Drive copy on this phone</button>
-    <button id="cfPut">Keep this phone's data (${S.patients.length} patients) and replace the Drive copy</button>
-    <button id="cfX">Decide later</button></div>
-    <p class="note">Only one phone per unit should log patients. A replaced Drive copy is kept in the Drive history folder.</p>`,d=>{
-    $('#cfGet').onclick=()=>{d.close();cloudRestore().catch(e=>toast(e.message))};
-    $('#cfPut').onclick=()=>confirmBox(`Replace Unit ${c.unit}'s Drive copy with this phone's data?`,()=>{d.close();syncNow(true).then(()=>toast(C.err||'Drive copy replaced'))});
-    $('#cfX').onclick=()=>d.close()});
+/* one line above the patient list: is this phone in step with the rest of the unit? */
+function syncLine(){
+  if(!cloudOn()||S.demo)return '<span id="syncL"></span>';
+  const n=pendingCount(),old=!C.last||Date.now()-new Date(C.last)>864e5,dup=dupGroups().length,rev=(S.conflicts||[]).length;
+  const t=C.last?new Date(C.last).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'';
+  const msg=C.err?`<span class="tag w">Not synced</span> ${esc(C.err)}`:syncing?'Syncing…':
+    n?`<span class="tag w">${n} change${n>1?'s':''} waiting to sync</span>${old?' <b>for over a day</b>':''}`:
+    `<span class="tag ok">In step with Unit ${esc(S.unit)}</span>${t?' · synced '+esc(t)+(old?' (over a day ago)':''):''}`;
+  return `<div id="syncL" class="row note" style="justify-content:space-between;margin:6px 0">
+    <span>${msg} ${isIntern()?'<span class="tag">Intern</span>':''}</span>
+    <span class="row">${dup?`<button class="sm" data-go="dups">${dup} possible duplicate${dup>1?'s':''}</button>`:''}${rev?`<button class="sm" data-go="dups">${rev} edit${rev>1?'s':''} to review</button>`:''}<button class="sm" id="syncGo">Sync</button></span></div>`;
+}
+/* who on the unit has synced, from which phone, and when */
+function teamHTML(){
+  const L=((C.devs||{})[S.unit]||[]).slice().sort((a,b)=>(b.at||'').localeCompare(a.at||''));
+  if(!L.length)return '';
+  const ago=t=>{const h=(Date.now()-new Date(t))/36e5;return h<1?'within the hour':h<24?Math.floor(h)+' h ago':Math.floor(h/24)+' day'+(h>=48?'s':'')+' ago'};
+  const stale=L.filter(d=>Date.now()-new Date(d.at)>2*864e5);
+  return `<h3>Unit ${esc(S.unit)} team on Drive sync</h3>
+  <div class="scroll"><table><thead><tr><th>Who</th><th>Device</th><th>Last sync</th><th class="n">Waiting</th></tr></thead><tbody>
+  ${L.map(d=>{const old=Date.now()-new Date(d.at)>2*864e5;return `<tr${old?' style="background:light-dark(#fff3c4,#3a3210)"':''}><td>${esc(d.email)}${d.intern?' <span class="tag">intern</span>':''}${d.id===C.dev?' (this device)':''}</td><td>${esc(d.label||'')}</td><td>${esc(ago(d.at))}${old?' ⚑':''}</td><td class="n">${d.pend?'<b>'+d.pend+'</b>':'0'}</td></tr>`}).join('')}
+  </tbody></table></div>
+  ${stale.length?`<p class="note"><b>${stale.length} device${stale.length>1?'s have':' has'} not synced for over 2 days.</b> Anything entered there is not in the unit's copy yet. Ask them to open the app with internet.</p>`:''}
+  <p class="note">"Waiting" is how many changes that device had not yet sent at its last sync.</p>`;
 }
 function cloudHTML(){
   const step=!(C.url&&C.key)?1:!C.token?2:!C.pass?3:4;
   const who=C.email?`<p>Signed in as <b>${esc(C.email)}</b></p>`:'';
   if(step===4)return `<h2 id="cloudH">Drive sync (encrypted, optional)</h2>${who}<p id="cloudSt">${cloudStatus()}</p>
     <p class="note">Every change is locked with the department passphrase on this phone and sent to the department's Google Drive about 30 seconds later, whenever there is internet. The presenter can then load all units from Drive.</p>
-    <div class="row"><button class="pri" id="cSync">Sync now</button><button id="cGet">Get Unit ${esc(S.unit)}'s data from Drive</button><button id="cShare">Share setup link</button><button class="dan" id="cOff">Sign out</button></div>`;
+    <p class="note">${isIntern()?`You are signed in as an <b>intern</b> of Unit ${esc(S.unit)}: you can add and update patients, but not delete entries, sign off a month or change a signed-off month.`:`Everyone on the unit can log patients at the same time. Changes are joined record by record; the same IP number entered twice shows up as a possible duplicate.`}</p>
+    <div class="row"><button class="pri" id="cSync">Sync now</button><button id="cShare">Share setup link</button><button class="dan" id="cOff">Sign out</button></div>
+    ${teamHTML()}`;
   return `<h2 id="cloudH">Drive sync (encrypted, optional)</h2>
   <p class="note">Keeps a locked copy of your unit's data in the department's Google Drive, and lets the presenter load every unit without files. Data is encrypted on this phone with the department passphrase before it is sent: Google, and anyone who opens the Drive folder, see only scrambled text. Each PG signs in with an approved email; only the email address is recorded.</p>
   <ol class="note" style="padding-left:20px"><li ${step===1?'style="font-weight:700"':''}>Open the setup link</li><li ${step===2?'style="font-weight:700"':''}>Sign in with your email (a code is emailed to you)</li><li ${step===3?'style="font-weight:700"':''}>Enter the department passphrase</li></ol>
@@ -846,10 +1026,10 @@ function bindCloud(){
   if(g('cGo'))g('cGo').onclick=()=>busy(g('cGo'),'Connecting…',async()=>{
     await cloudConnect(g('cPass').value);toast('Drive sync is on');render();
     if(!mayWrite(S.unit))return;
-    const j=await api({action:'get',unit:S.unit,why:'peek'}).catch(()=>({missing:true}));if(!j.missing&&(S.demo||!S.patients.length))cloudRestore();else if(!S.demo)syncNow().then(()=>{if(C.conflict)cloudUI()})});
+    if(S.demo){toast('Remove the sample patients to start syncing');return}
+    syncNow().then(()=>{toast(C.err?'Not synced: '+C.err:'Synced with Unit '+S.unit+' on Drive');render()})});
   if(g('cRe'))g('cRe').onclick=()=>{C={salt:C.salt};saveC();render()};
-  if(g('cSync'))g('cSync').onclick=()=>{if(S.demo){toast('Remove the sample patients first');return}conflictShown='';syncNow().then(()=>toast(C.conflict?'Drive has another copy':C.err?'Not synced':'Synced'))};
-  if(g('cGet'))g('cGet').onclick=()=>cloudRestore().catch(e=>toast(e.message));
+  if(g('cSync'))g('cSync').onclick=()=>{if(S.demo){toast('Remove the sample patients first');return}syncNow().then(()=>toast(C.err?'Not synced':'Synced'))};
   if(g('cShare'))g('cShare').onclick=async()=>{const l=setupLink(),t='Surgery audit log – Drive sync setup link. Open it on your phone, sign in with your approved email, then enter the department passphrase (ask in person):\n'+l;
     try{if(navigator.share){await navigator.share({text:t});return}}catch(e){if(e.name==='AbortError')return}
     try{await navigator.clipboard.writeText(t);toast('Link copied')}catch(e){dialog(`<textarea style="min-height:160px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
@@ -921,7 +1101,7 @@ function bindMore(){
   const un=$('#upNow');if(un)un.onclick=()=>{setUpd({skip:0});checkApk(true)};
   $('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
-  const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{S=blank();S.unit=UNITS.includes(S.unit)?S.unit:'III';save();fillHeader();render()});
+  const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{const u=S.unit;S=blank();S.unit=UNITS.includes(u)?u:'III';save(false);fillHeader();render();if(cloudOn())syncNow()});
 }
 
 /* ---------- sample data (invented patients) ---------- */
@@ -991,11 +1171,11 @@ addEventListener('resize',()=>TS&&tourStep());
 
 /* ---------- render ---------- */
 function render(){
-  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres')&&b.dataset.v==='report'))&&!editing));
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres')&&b.dataset.v==='report')||(view==='dups'&&b.dataset.v==='ward'))&&!editing));
   const app=$('#app');
   if(editing){app.innerHTML=vForm();bindForm();return}
   if(view==='pres'){if(window.PRES){app.innerHTML=window.PRES.view();window.PRES.bind()}else app.innerHTML='<p>Loading presenter…</p>';return}
-  const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore],bills:[vBills,bindBills]}[view];
+  const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore],bills:[vBills,bindBills],dups:[vDups,bindDups]}[view];
   const bn=view==='more'?'':banner();
   app.innerHTML=bn+(view==='ward'?installCard()+(bn?'':nudge()):'')+V[0]();V[1]();
   const ig=$('#instGo');if(ig)ig.onclick=doInstall;
@@ -1004,7 +1184,9 @@ function render(){
   const nx=$('#ndgX');if(nx)nx.onclick=()=>{try{localStorage.setItem('sal.nudge',Date.now())}catch(e){}$('#ndg').remove()};
   const bb=$('#bnBk');if(bb)bb.onclick=doBackup;
   const re=$('#rsE');if(re)re.onchange=e=>restoreFile(e.target.files[0]);
-  const bs=$('#bnSync');if(bs)bs.onclick=()=>{if(C.conflict){conflictShown='';conflictBox()}else syncNow().then(()=>{toast(C.err||(C.conflict?'Drive has another copy':'Synced'));render()})};
+  const bs=$('#bnSync');if(bs)bs.onclick=()=>syncNow().then(()=>{toast(C.err||'Synced');render()});
+  const sg=$('#syncGo');if(sg)sg.onclick=()=>{sg.disabled=true;syncNow().then(()=>{toast(C.err?'Not synced':'Synced');render()})};
+  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{view=b.dataset.go;render();scrollTo(0,0)});
   const ge=$('#cGetE');if(ge)ge.onclick=()=>cloudRestore().catch(e=>toast(e.message));
 }
 
@@ -1014,7 +1196,9 @@ window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SC
 $('#ver').textContent='v'+VERSION;
 fillHeader();render();
 if(!tourSeen('unit')&&!location.hash.includes('connect='))setTimeout(()=>tour('unit'),400);
-if(needsSync())setTimeout(()=>syncNow(),3000);
+snapTake();
+if(cloudOn()&&!S.demo)setTimeout(()=>syncNow(),3000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloudOn()&&!S.demo&&(!C.last||Date.now()-new Date(C.last)>5*6e4))syncNow()});
 /* ---------- Android app: check for a newer version ---------- */
 const UK='sal.upd';
 const updPrefs=()=>{try{return Object.assign({auto:true},JSON.parse(localStorage.getItem(UK)||'{}'))}catch(e){return {auto:true}}};
