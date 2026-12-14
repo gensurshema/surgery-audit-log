@@ -32,7 +32,7 @@ header h1{margin:0;font-size:22px;line-height:1.1;font-weight:800}
 header .sub{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:14px;color:#c9d0d6}
 header select{width:auto;min-height:36px;padding:4px 8px;background:#1c252d;color:#fff;border-color:#3a444e}
 main{max-width:900px;margin:0 auto;padding:12px 16px}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);z-index:5}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);z-index:5}
 nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:13px;color:var(--mut)}
 nav button[aria-current=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
 h2{font-size:20px;margin:18px 0 8px;line-height:1.2}
@@ -92,6 +92,7 @@ dialog::backdrop{background:#0008}
   <button data-v="opd">OPD &amp; scopies</button>
   <button data-v="report">Month report</button>
   <button data-v="more">Backup</button>
+  <button data-v="pres">Presenter</button>
 </nav>
 <div id="toast" role="status"></div>
 <dialog id="dlg"><div id="dlgBody"></div></dialog>
@@ -110,7 +111,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='1.5';
+const VERSION='2.0';
 
 /* ---------- storage ---------- */
 let S;
@@ -183,7 +184,7 @@ function gaps(p){
   (p.morb||[]).forEach(m=>{if(m.type==='Surgical site infection'&&(!m.cd||!m.sh))g.push('SSI grades')});
   return [...new Set(g)];
 }
-const relevant=p=>!p.discharged||inM(p.dod)||inM(p.doa)||(p.procs||[]).some(x=>inM(x.date));
+const relevant=(p,m=M)=>{const im=d=>ym(d)===m;return !p.discharged||im(p.dod)||im(p.doa)||(p.procs||[]).some(x=>im(x.date))};
 
 /* ---------- PATIENTS view ---------- */
 function vWard(){
@@ -358,7 +359,7 @@ function bindForm(){
     readForm();const p=editing;
     if(!/^\d{8}$/.test(p.ip||'')){toast('IP number must be exactly 8 digits');$('#ip').focus();return}
     const pb=problems(p);if(pb.length){dialog(`<p><b>Please fix before saving:</b></p><ul>${pb.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="pri" id="dok">OK</button>`,d=>$('#dok').onclick=()=>d.close());return}
-    delete p._new;
+    delete p._new;const nowIso=new Date().toISOString();if(!p.createdAt)p.createdAt=nowIso;p.updatedAt=nowIso;
     const i=S.patients.findIndex(x=>x.id===p.id);
     if(i<0)S.patients.push(p);else S.patients[i]=p;
     save();editing=null;render();toast(storageOK?'Saved':'Could not save on this device!');
@@ -399,32 +400,32 @@ function bindOpd(){
 }
 
 /* ---------- MONTH CALCULATIONS ---------- */
-function compute(m){
-  const inm=d=>ym(d)===m, P=S.patients;
+function compute(m,D=S){
+  const inm=d=>ym(d)===m, P=D.patients;
   const procs=P.flatMap(p=>(p.procs||[]).map(x=>({...x,p}))).filter(x=>inm(x.date));
   const ot=procs.filter(x=>!x.minor), minor=procs.filter(x=>x.minor);
-  const R={m,unit:S.unit};
+  const R={m,unit:D.unit};
   /* morbidity */
   R.morb={};P.forEach(p=>(p.morb||[]).forEach(x=>{if(inm(x.date||p.doa)){(R.morb[x.type]=R.morb[x.type]||[]).push({...x,ip:p.ip,name:p.name})}}));
   /* scopies: IP from patient pages, OP from OPD log */
   const scDate=p=>p.scopyDate||(p.procs||[])[0]?.date||p.doa;
   R.scopy={};SCOPIES.forEach(s=>{
     const ipN=P.filter(p=>(p.scopies||[]).includes(s)&&inm(scDate(p))&&p.type!=='OP').length;
-    const opN=P.filter(p=>(p.scopies||[]).includes(s)&&inm(scDate(p))&&p.type==='OP').length+S.scopies.filter(x=>x.t===s&&inm(x.date)).length;
+    const opN=P.filter(p=>(p.scopies||[]).includes(s)&&inm(scDate(p))&&p.type==='OP').length+D.scopies.filter(x=>x.t===s&&inm(x.date)).length;
     R.scopy[s]={ip:ipN,op:opN,total:ipN+opN};
   });
   /* OT classification */
   R.ot={};OT_CLASSES.forEach(c=>R.ot[c]=ot.filter(x=>x.otClass===c).length);
   R.otTotal=ot.length;R.otUnclassified=ot.filter(x=>!x.otClass).length;
   /* minor cases */
-  R.minor={ip:minor.filter(x=>x.p.type!=='OP').length,op:minor.filter(x=>x.p.type==='OP').length+S.scopies.filter(x=>x.t==='Minor procedure'&&inm(x.date)).length};
+  R.minor={ip:minor.filter(x=>x.p.type!=='OP').length,op:minor.filter(x=>x.p.type==='OP').length+D.scopies.filter(x=>x.t==='Minor procedure'&&inm(x.date)).length};
   /* GW / SRP */
   const adm=P.filter(p=>p.type!=='OP'&&inm(p.doa));
   R.adm=adm.length;R.gwAdm=adm.filter(p=>p.room==='General Ward').length;
   const gwOt=ot.filter(x=>x.p.room==='General Ward');
   R.gwOt=gwOt.length;R.srpE=gwOt.filter(x=>x.srpE).length;R.srpD=gwOt.filter(x=>x.srpD).length;
   /* OPD */
-  const od=S.opd.filter(x=>inm(x.date));R.opdDays=od.length;R.opdPts=od.reduce((a,x)=>a+(+x.n||0),0);
+  const od=D.opd.filter(x=>inm(x.date));R.opdDays=od.length;R.opdPts=od.reduce((a,x)=>a+(+x.n||0),0);
   /* pancreatitis & LN */
   R.pan=P.filter(p=>p.pan&&(inm(p.doa)||inm(p.dod)));
   R.ca=P.filter(p=>p.ca&&(p.procs||[]).some(x=>inm(x.date)));
@@ -439,7 +440,7 @@ function compute(m){
   /* discharge + WHO lists */
   R.dis=P.filter(p=>p.discharged&&inm(p.dod)&&p.type!=='OP').sort((a,b)=>(a.dod+(a.t1||'')).localeCompare(b.dod+(b.t1||'')));
   R.who=ot.sort((a,b)=>(a.date+(a.who||'')).localeCompare(b.date+(b.who||'')));
-  R.gaps=P.filter(p=>relevant(p)&&gaps(p).length);
+  R.gaps=P.filter(p=>relevant(p,m)&&gaps(p).length);
   return R;
 }
 
@@ -492,6 +493,7 @@ function vReport(){
   ${R.ca.length?`<table class="stack"><thead><tr><th>Case</th><th>Procedure</th><th>LN yield</th><th>Standard</th></tr></thead><tbody>${R.ca.map(p=>`<tr><td>${esc(p.dx)}</td><td>${esc(p.caP)}</td><td>${esc(p.caY)}</td><td>${esc(p.caS)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
 
   <h3>Package costs (general ward)</h3>
+  <button class="pri noprint" id="goBills">Enter bills quickly (${billList(M).filter(x=>!x.p.bill).length} missing)</button>
   <table class="stack"><thead><tr><th>Package</th><th>No.</th><th>Cost</th></tr></thead><tbody>
   ${Object.entries(R.pkg).filter(([k,l])=>l.length).map(([k,l])=>`<tr><td>${esc(k)}</td><td>${l.length}</td><td>${l.map((x,i)=>`${i+1}) ${x.p.bill?rupee(x.p.bill):'<b>bill missing</b>'}${x.p.billN?' ('+esc(x.p.billN)+')':''}`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="3">Nil</td></tr>'}
   </tbody></table>
@@ -537,14 +539,14 @@ let dl=null;
 try{window.claude&&window.claude.use&&window.claude.use('downloads').then(x=>dl=x).catch(()=>{})}catch(e){}
 async function saveFile(filename,text){
   if(dl){try{await dl.save({filename,data:text});toast('Saved '+filename);return true}catch(e){}}
-  const file=new File([text],filename,{type:'application/json'});
+  const file=text instanceof Blob?new File([text],filename,{type:text.type}):new File([text],filename,{type:'application/json'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return true}}catch(e){if(e.name==='AbortError')return false}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();a.remove();toast('Saved to Downloads: '+filename);return true}catch(e){toast('This viewer blocks downloads');return false}
 }
 function monthExport(){
   const R=compute(M);
   const ids=new Set(S.patients.filter(p=>inM(p.doa)||inM(p.dod)||(p.procs||[]).some(x=>inM(x.date))||(p.morb||[]).some(x=>inM(x.date))).map(p=>p.id));
-  return {kind:'surgery-audit-month',v:1,unit:S.unit,month:M,exported:new Date().toISOString(),
+  return {kind:'surgery-audit-month',v:1,unit:S.unit,month:M,exported:new Date().toISOString(),signedBy:S.resident||'',appVersion:VERSION,
     patients:S.patients.filter(p=>ids.has(p.id)),opd:S.opd.filter(x=>inM(x.date)),scopies:S.scopies.filter(x=>inM(x.date)),
     summary:{scopy:R.scopy,ot:R.ot,minor:R.minor,adm:R.adm,gwAdm:R.gwAdm,gwOt:R.gwOt,srpE:R.srpE,srpD:R.srpD,opdDays:R.opdDays,opdPts:R.opdPts,res:R.res}};
 }
@@ -552,12 +554,49 @@ function bindReport(){
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(document.getElementById(b.dataset.copy).textContent));
   document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();editing=structuredClone(S.patients.find(p=>p.id===a.dataset.open));view='ward';render();scrollTo(0,0)});
   $('#copyAll').onclick=()=>copyText(reportText());
+  $('#goBills').onclick=()=>{view='bills';render();scrollTo(0,0)};
   $('#expMonth').onclick=()=>{
     const go=async()=>{const ok=await saveFile(`Unit_${S.unit}_${M}_audit.json`,JSON.stringify(monthExport()));
       if(ok&&!S.demo)dialog(`<p><b>Month file saved.</b> Save a full backup too? It keeps all your patients safe if the app is ever deleted.</p><div class="row"><button class="pri" id="dbk">Back up now</button><button id="dno">Not now</button></div>`,d=>{$('#dbk').onclick=()=>{d.close();doBackup()};$('#dno').onclick=()=>d.close()})};
     const g=compute(M).gaps.length;
-    g?confirmBox(`${g} patient(s) still have missing details. Export anyway?`,go):go();
+    dialog(`<h3 style="margin-top:0">Sign off ${esc(mLabel(M))}, Unit ${esc(S.unit)}</h3>
+      ${g?`<p class="warn">${g} patient(s) still have missing details.</p>`:'<p>All patients are complete.</p>'}
+      <label class="f">Your name<input id="sgN" value="${esc(S.resident||'')}"></label>
+      <div class="chk" style="margin:10px 0"><label><input type="checkbox" id="sgC">I have checked this month's data</label></div>
+      <div class="row"><button class="pri" id="sgOk">Export</button><button id="sgX">Cancel</button></div>`,d=>{
+      $('#sgX').onclick=()=>d.close();
+      $('#sgOk').onclick=()=>{const n=$('#sgN').value.trim();if(!n){toast('Enter your name');return}if(!$('#sgC').checked){toast('Tick the box to confirm');return}
+        S.resident=n;save(false);d.close();go()};
+    });
   };
+}
+
+/* ---------- BULK BILLS view ---------- */
+function billList(m){
+  const R=compute(m),out=[];
+  Object.entries(R.pkg).forEach(([k,l])=>l.forEach(x=>{if(!out.some(o=>o.p.id===x.p.id))out.push({pkg:k,p:x.p})}));
+  return out;
+}
+let billQ='';
+function vBills(){
+  const L=billList(M),done=L.filter(x=>x.p.bill).length;
+  const groups={};L.filter(x=>!billQ||(x.p.ip+' '+x.p.name).toLowerCase().includes(billQ.toLowerCase())).forEach(x=>(groups[x.pkg]=groups[x.pkg]||[]).push(x));
+  return `<div class="row"><button id="bBack">← Report</button><h2 class="grow" style="margin:0">Bills · ${esc(mLabel(M))}</h2></div>
+  <div class="stat"><div class="${done<L.length?'hl':''}"><b>${done} / ${L.length}</b><span>bills entered</span></div></div>
+  <p class="note">Only general ward patients with a cost-slide package are listed. Amounts save as you type.</p>
+  <input id="bq" placeholder="Search IP number or name" value="${esc(billQ)}" inputmode="search">
+  ${L.length?Object.entries(groups).map(([k,l])=>`<h3>${esc(k)}</h3>${l.map(x=>`<div class="sub-item">
+    <div><b>${esc(x.p.name)}</b> <span class="note">· IP ${esc(x.p.ip)} · ${x.p.discharged?'disch. '+fmtD(x.p.dod):'in ward'}</span></div>
+    <div class="row" style="margin-top:6px"><input data-bill="${x.p.id}" type="number" inputmode="numeric" placeholder="Rs" value="${esc(x.p.bill)}" style="flex:1 1 110px">
+    <input data-billn="${x.p.id}" placeholder="Note / scheme" value="${esc(x.p.billN)}" style="flex:2 1 160px"></div></div>`).join('')}`).join(''):'<p class="note">No patients need a bill this month.</p>'}`;
+}
+function bindBills(){
+  $('#bBack').onclick=()=>{view='report';render()};
+  $('#bq').oninput=e=>{billQ=e.target.value;const pos=e.target.selectionStart;render();const q=$('#bq');q.focus();q.setSelectionRange(pos,pos)};
+  const put=(id,k,v)=>{const p=S.patients.find(x=>x.id===id);if(!p)return;p[k]=v;p.updatedAt=new Date().toISOString();save();
+    const L=billList(M);$('.stat b').textContent=L.filter(x=>x.p.bill).length+' / '+L.length};
+  document.querySelectorAll('[data-bill]').forEach(e=>{e.oninput=()=>put(e.dataset.bill,'bill',e.value.trim());e.onkeydown=ev=>{if(ev.key==='Enter'){const all=[...document.querySelectorAll('[data-bill]')];const n=all[all.indexOf(e)+1];n&&n.focus()}}});
+  document.querySelectorAll('[data-billn]').forEach(e=>e.oninput=()=>put(e.dataset.billn,'billN',e.value.trim()));
 }
 
 /* ---------- backup & restore ---------- */
@@ -640,10 +679,11 @@ function loadDemo(){
 
 /* ---------- render ---------- */
 function render(){
-  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view&&!editing));
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||(view==='bills'&&b.dataset.v==='report'))&&!editing));
   const app=$('#app');
   if(editing){app.innerHTML=vForm();bindForm();return}
-  const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore]}[view];
+  if(view==='pres'){if(window.PRES){app.innerHTML=window.PRES.view();window.PRES.bind()}else app.innerHTML='<p>Loading presenter…</p>';return}
+  const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore],bills:[vBills,bindBills]}[view];
   app.innerHTML=(view==='more'?'':banner())+V[0]();V[1]();
   const bb=$('#bnBk');if(bb)bb.onclick=doBackup;
   const re=$('#rsE');if(re)re.onchange=e=>restoreFile(e.target.files[0]);
@@ -651,10 +691,13 @@ function render(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
+window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION};
 $('#ver').textContent='v'+VERSION;
 fillHeader();render();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||editing)return;rl=true;location.reload()})}
 }
 </script>
+<script src="jszip.min.js"></script>
+<script src="presenter.js"></script>
 </body>
 </html>
