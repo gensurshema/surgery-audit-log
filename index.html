@@ -83,7 +83,7 @@ dialog::backdrop{background:#0008}
   <div class="sub">
     <span>Unit</span><select id="unitSel" aria-label="Unit"></select>
     <span>Month</span><select id="monthSel" aria-label="Month"></select>
-    <span id="demoTag"></span>
+    <span id="demoTag"></span><span style="margin-left:auto;opacity:.7" id="ver"></span>
   </div>
 </header>
 <main id="app"><p>Loading…</p></main>
@@ -110,6 +110,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
+const VERSION='1.5';
 
 /* ---------- storage ---------- */
 let S;
@@ -392,7 +393,7 @@ function vOpd(){
 }
 function bindOpd(){
   $('#oadd').onclick=()=>{const d=$('#od').value,n=$('#on').value;if(!d||!n){toast('Enter date and number');return}S.opd.push({id:uid(),date:d,n:+n});save();render()};
-  $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(ipv&&!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
+  $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
   document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render()});
   document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render()});
 }
@@ -609,7 +610,7 @@ function vMore(){
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
   </div>
-  <p class="note" style="margin-top:24px">Surgery audit log · phase 1 (unit mode). Data is never sent anywhere by this app.</p>`;
+  <p class="note" style="margin-top:24px">Surgery audit log · version ${VERSION} · phase 1 (unit mode). Data is never sent anywhere by this app.</p>`;
 }
 function bindMore(){
   $('#bk').onclick=doBackup;
@@ -650,8 +651,9 @@ function render(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
+$('#ver').textContent='v'+VERSION;
 fillHeader();render();
-if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||editing)return;rl=true;location.reload()})}
 }
 </script>
 </body>
