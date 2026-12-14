@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+def vc = (project.findProperty('versionCode') ?: '1') as int
+android {
+    namespace 'io.github.gensurshema.auditlog'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.gensurshema.auditlog'
+        minSdk 29
+        targetSdk 34
+        versionCode vc
+        versionName "1.${vc}"
+    }
+    signingConfigs {
+        release {
+            storeFile file('../release.jks')
+            storePassword 'auditlog'
+            keyAlias 'auditlog'
+            keyPassword 'auditlog'
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

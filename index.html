@@ -120,14 +120,17 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='2.3';
+const VERSION='2.4';
 
 /* ---------- storage ---------- */
 let S;
 const blank=()=>({v:1,unit:'III',patients:[],opd:[],scopies:[],lastBackup:null,demo:false});
 function load(){try{const r=localStorage.getItem(KEY);if(r)return Object.assign(blank(),JSON.parse(r))}catch(e){}return null}
 let storageOK=true;
-function save(changed=true){if(changed&&!S.demo)S.lastChange=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
+const IN_APK=!!window.AndroidBridge;
+const APK_URL='https://github.com/gensurshema/surgery-audit-log/releases/latest/download/SurgeryAuditLog.apk';
+function save(changed=true){if(changed&&!S.demo)S.lastChange=new Date().toISOString();
+  if(IN_APK&&changed&&!S.demo){clearTimeout(save.ab);save.ab=setTimeout(()=>{try{window.AndroidBridge.autoBackup(JSON.stringify({...S,kind:'surgery-audit-backup'}))}catch(e){}},1500)}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 /* ---------- helpers ---------- */
@@ -557,6 +560,11 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Cop
 let dl=null;
 try{window.claude&&window.claude.use&&window.claude.use('downloads').then(x=>dl=x).catch(()=>{})}catch(e){}
 async function saveFile(filename,text){
+  if(IN_APK){try{
+    const blob=text instanceof Blob?text:new Blob([text],{type:'application/json'});
+    const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
+    if(window.AndroidBridge.saveFile(filename,b64,blob.type||'application/octet-stream'))return true;
+  }catch(e){}toast('Could not save the file');return false}
   if(dl){try{await dl.save({filename,data:text});toast('Saved '+filename);return true}catch(e){}}
   const file=text instanceof Blob?new File([text],filename,{type:text.type}):new File([text],filename,{type:'application/json'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return true}}catch(e){if(e.name==='AbortError')return false}
@@ -636,7 +644,7 @@ async function restoreFile(f){
 function needsBackup(){
   if(S.demo||!S.patients.length||!S.lastChange)return false;
   if(S.lastBackup&&S.lastBackup>=S.lastChange)return false;
-  return !S.lastBackup||Date.now()-new Date(S.lastBackup)>864e5;
+  return !S.lastBackup||Date.now()-new Date(S.lastBackup)>(IN_APK?7:1)*864e5;
 }
 function banner(){
   if(!needsBackup())return '';
@@ -648,6 +656,7 @@ function emptyState(){
     <h2 style="margin-top:0">Starting fresh?</h2>
     <p>If you reinstalled the app or changed phones, restore your latest backup file (from Downloads, Files or WhatsApp) and everything comes back.</p>
     <label class="f">Restore from backup<input type="file" id="rsE" accept=".json,application/json"></label>
+    ${IN_APK?'<p>Reinstalled this app? Your automatic backup is in <b>Documents → AuditLog → audit_autobackup.json</b>.</p>':''}
     <p class="note" style="margin-bottom:0">New here? Tap “Add patient” below, or load sample patients from the Backup tab to see how it works.</p>
   </div>`;
 }
@@ -662,6 +671,8 @@ function vMore(){
   <div class="row"><button class="pri" id="bk">Back up everything</button>
   <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
   ${storageOK?'':'<div class="warn"><b>This browser is not letting the app save data.</b> Anything you enter will be lost when you close it.</div>'}
+  ${IN_APK?'<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>':
+  `<h2>Android app (optional)</h2><p class="note">An Android app version adds automatic backups that survive uninstalling. Your data in this browser does not move across by itself: back up here first, then restore the file in the app.</p><p><a href="${APK_URL}">Download the Android app (APK)</a></p>`}
   <h2>How to use</h2>
   <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
   <h2>Handing over to the next PG</h2>
