@@ -1,7 +1,7 @@
 /* Presenter mode: combine the six unit files, check them, and fill last month's presentation. */
 (()=>{
 const A=window.AUDIT;if(!A)return;
-const {compute,gaps,delay,late,mins,UNITS,OT_CLASSES,SCOPIES,RESOURCES,MN,mLabel,esc,toast,dialog,saveFile,fmtD,fmtT,rupee,ym}=A;
+const {compute,gaps,delay,late,mins,UNITS,OT_CLASSES,SCOPIES,RESOURCES,PACKAGES,MN,mLabel,esc,toast,dialog,saveFile,fmtD,fmtT,rupee,ym}=A;
 const $=s=>document.querySelector(s);
 const PK='sal.pres';
 let P=null;try{P=JSON.parse(localStorage.getItem(PK))}catch(e){}
@@ -43,6 +43,7 @@ function manualView(u){
   const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="grid" style="margin:6px 0">${fields.map(([f,l,opts])=>opts?`<label class="f">${l}<select data-r="${key}.${i}.${f}">${opts.map(o=>`<option ${o===(x[f]||'')?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`:`<label class="f">${l}<input data-r="${key}.${i}.${f}" value="${esc(x[f]||'')}"></label>`).join('')}<button class="sm dan" style="align-self:end;justify-self:start" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add</button>`;
   return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
   <p class="note">For a unit that gave paper sheets instead of an app file. Type the counts from their sheet; leave blank for zero. Saves as you type. For morbidity grades, write them as they should appear, e.g. (Clavien Dindo Grade II, Southampton Grade IIIB).</p>
+  <div class="sub-item" id="aiBox">${aiBox(u)}</div>
   ${sec('Morbidity',rows('morb',[['t','Type',['',...MORB_T]],['n','Number'],['g','Grades / details (optional)']]),true)}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
   ${sec('OT cases by classification',`<div class="grid">${OT_CLASSES.map(k=>num('ot.'+k,k)).join('')}</div>`)}
@@ -56,13 +57,159 @@ function manualView(u){
 function bindManual(u){
   const m=P.manual[u],re=()=>A.render(),touch=()=>{m.updated=new Date().toISOString();saveP();result=null};
   document.querySelectorAll('[data-sec]').forEach(d=>d.ontoggle=()=>{d.open?openSecs.add(d.dataset.sec):openSecs.delete(d.dataset.sec)});
-  $('#mBack').onclick=$('#mDone').onclick=()=>{manualU=null;re()};
+  $('#mBack').onclick=$('#mDone').onclick=()=>{manualU=null;aiFiles=[];aiMsg='';aiNotes=[];re()};
   $('#mDel').onclick=()=>A.confirmBox(`Delete everything entered manually for Unit ${u}?`,()=>{delete P.manual[u];saveP();manualU=null;re()});
   document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch()});
   document.querySelectorAll('[data-pk]').forEach(i=>i.oninput=()=>{m.pkg[i.dataset.pk]=i.value;touch()});
   document.querySelectorAll('[data-r]').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.');m[k][+n][f]=i.value;touch()});
   document.querySelectorAll('[data-radd]').forEach(b=>b.onclick=()=>{m[b.dataset.radd].push({});touch();re()});
   document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{const[k,n]=b.dataset.rdel.split('.');m[k].splice(+n,1);touch();re()});
+}
+/* ---------- read a unit's sheets with Claude ---------- */
+const CLAUDE_APP='https://claude.ai/artifact/3iKmuuzPb2mhcPEnemFhHg';
+let sampleFn,maxImg=0,aiFiles=[],aiBusy=null,aiMsg='',aiNotes=[],aiUndo={};
+(async()=>{try{sampleFn=window.claude&&claude.use?await claude.use('sample'):null}catch(e){sampleFn=null}
+  if(sampleFn){try{const l=await sampleFn.limits();maxImg=l.images?l.images.maxCount:0}catch(e){maxImg=0}}
+  refreshAI()})();
+const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|heic)$/i.test(f.name);
+const NAME_COL=/^\s*(patient'?s?\s*)?name\s*$/i;
+async function xlsxText(file){
+  const z=await JSZip.loadAsync(file);
+  const X=async p=>z.file(p)?new DOMParser().parseFromString(await z.file(p).async('string'),'application/xml'):null;
+  const tags=(d,t)=>d?[...d.getElementsByTagName(t)]:[];
+  const strs=tags(await X('xl/sharedStrings.xml'),'si').map(si=>tags(si,'t').map(t=>t.textContent).join(''));
+  const st=await X('xl/styles.xml'),fmt={};tags(st,'numFmt').forEach(n=>fmt[n.getAttribute('numFmtId')]=n.getAttribute('formatCode'));
+  const xf=st&&st.getElementsByTagName('cellXfs')[0]?tags(st.getElementsByTagName('cellXfs')[0],'xf').map(x=>+x.getAttribute('numFmtId')):[];
+  const isDate=id=>(id>=14&&id<=22)||(id>=45&&id<=47)||(fmt[id]&&/[dmyh]/i.test(fmt[id].replace(/"[^"]*"|\[[^\]]*\]/g,'')));
+  const rel={};tags(await X('xl/_rels/workbook.xml.rels'),'Relationship').forEach(r=>rel[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const out=[];
+  for(const s of tags(await X('xl/workbook.xml'),'sheet')){
+    const tg=rel[s.getAttribute('r:id')];if(!tg)continue;
+    const d=await X(tg.startsWith('/')?tg.slice(1):'xl/'+tg);const rows=[];
+    tags(d,'row').forEach(r=>{const row=[];tags(r,'c').forEach(c=>{
+      const col=(c.getAttribute('r')||'').replace(/\d+/g,'').split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+      const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let x=v?v.textContent:'';
+      if(t==='s')x=strs[+x]||'';else if(t==='inlineStr')x=tags(c,'t').map(e=>e.textContent).join('');
+      else if(t==='b')x=x==='1'?'yes':'';
+      else if(x!==''&&!t&&isDate(xf[+c.getAttribute('s')||0])){const n=+x,dt=new Date(Math.round((n-25569)*864e5));
+        x=n<1?dt.toISOString().slice(11,16):dt.toISOString().slice(0,10)+(n%1?' '+dt.toISOString().slice(11,16):'')}
+      if(!t&&/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(x)){const n=+x;x=Number.isInteger(n)?String(n):String(+n.toFixed(4))}
+      if(col>=0)row[col]=String(x).trim().slice(0,160)});
+      if(row.some(Boolean))rows.push(row)});
+    if(!rows.length)continue;
+    const head=rows.find(r=>r.filter(Boolean).length>1)||[];const drop=new Set(head.map((h,i)=>NAME_COL.test(h||'')?i:-1).filter(i=>i>=0));
+    out.push(`### Sheet "${s.getAttribute('name')}"\n`+rows.map(r=>[...r].map((v,i)=>drop.has(i)?'':v||'').join('\t').replace(/\t+$/,'')).join('\n'));
+  }
+  return out.join('\n\n');
+}
+async function docxText(file){
+  const z=await JSZip.loadAsync(file),d=new DOMParser().parseFromString(await z.file('word/document.xml').async('string'),'application/xml');
+  const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',txt=n=>[...n.getElementsByTagNameNS(W,'t')].map(t=>t.textContent).join('');
+  const out=[];[...d.getElementsByTagNameNS(W,'body')[0].children].forEach(b=>{
+    if(b.localName==='tbl')[...b.getElementsByTagNameNS(W,'tr')].forEach(tr=>out.push([...tr.getElementsByTagNameNS(W,'tc')].map(txt).join('\t')));
+    else{const t=txt(b);if(t.trim())out.push(t)}});
+  return out.join('\n');
+}
+async function fileTexts(){
+  const parts=[],skipped=[];
+  for(const f of aiFiles){if(isImg(f))continue;
+    try{if(/\.xlsx$/i.test(f.name))parts.push(`## File "${f.name}" (Excel; name columns removed)\n`+await xlsxText(f));
+      else if(/\.docx$/i.test(f.name))parts.push(`## File "${f.name}" (Word)\n`+await docxText(f));
+      else if(/\.(csv|txt|tsv)$/i.test(f.name))parts.push(`## File "${f.name}"\n`+(await f.text()).slice(0,150000));
+      else skipped.push(f.name)}catch(e){skipped.push(f.name)}}
+  return {text:parts.join('\n\n'),skipped};
+}
+function aiPrompt(u,text,nImg,sofar){
+  const L=a=>a.map(x=>JSON.stringify(x)).join(', ');
+  return `You are helping the presenter of a General Surgery department's monthly morbidity and audit meeting. Read Unit ${u}'s sheets for ${mLabel(P.month)} and turn them into the counts below.
+
+The files may hold more than one unit (for example Units III and VII together). Use only Unit ${u}: rows whose UNIT column is ${u}, or sheets/sections titled for Unit ${u} (e.g. "MISC-${u}"). If nothing says which unit, treat everything as Unit ${u}. Ignore entries outside ${mLabel(P.month)} when dates are shown.
+
+Reply with only one JSON object of this shape. Leave a key out when the sheets don't give it; never guess a number.
+{
+ "ot": {OT cases by classification; keys exactly from: ${L(OT_CLASSES)}},
+ "scopy": {totals (IP + OP); keys exactly from: ${L(SCOPIES)}. "Endoscopy", "OGD" and "UGI" mean "UGI scopy"},
+ "minor": {"ip": minor OT cases for in-patients, "op": minor OT cases for OPD patients},
+ "gw": {"adm": general ward admissions, "ot": OT cases in the general ward, "srpE": cases eligible for SRP, "srpD": SRP done},
+ "opd": {"days": number of OPD days, "pts": total OPD patients, "adm": total admissions},
+ "res": {new resources used; keys exactly from: ${L(RESOURCES)}},
+ "morb": [{"t": one of ${L(MORB_T)}, "n": number of patients, "g": grades as they should appear on the slide, e.g. "(Clavien Dindo Grade II, Southampton Grade IIIB)"}],
+ "pan": [{"ip": 8-digit IP number, "dx": diagnosis, "a": "Mild" | "Moderate" | "Severe" (revised Atlanta), "ab": antibiotics used and reason}],
+ "ca": [{"dx": carcinoma case, "p": procedure, "y": lymph node yield like "5/24", "s": the standard}],
+ "pkg": {general ward package bills, only when per-patient amounts are listed; keys exactly from: ${L(PACKAGES.slice(1))}; each value a list like ["26685 (ABARK)", "19850"]},
+ "notes": [short notes on anything unreadable, unclear, contradictory or assumed]
+}
+Rules: whole numbers only. Never put patient names in the reply. If a ready-made summary (such as a MISC sheet) and a patient-level list disagree, use the summary and say so in "notes". Superficial thrombophlebitis and other complications listed as counts go in "morb".
+${sofar?`\nThese counts were already read from the earlier pages of the same sheets. Return the complete, updated object: add what the new pages show and do not count anything twice.\n${JSON.stringify(sofar)}\n`:''}${nImg?`\n${nImg} photo(s) of the sheets are attached.`:''}${text?`\n\nThe sheets as text:\n${text}`:''}`;
+}
+function parseLoose(t){if(t&&typeof t==='object')return t;const s=String(t||''),a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)throw new Error('no JSON');return JSON.parse(s.slice(a,b+1))}
+function applyAI(u,j){
+  const m=P.manual[u];aiUndo[u]=JSON.stringify(m);let n=0;
+  const pick=(list,k)=>list.find(x=>x.toLowerCase()===String(k).toLowerCase().trim());
+  const nums=(k,keys)=>{const o=j[k];if(!o||typeof o!=='object')return;Object.entries(o).forEach(([kk,v])=>{const key=pick(keys,kk);if(key&&v!==null&&v!==''&&isFinite(+v)){m[k][key]=String(Math.round(+v));n++}})};
+  nums('ot',OT_CLASSES);nums('scopy',SCOPIES);nums('minor',['ip','op']);nums('gw',['adm','ot','srpE','srpD']);nums('opd',['days','pts','adm']);nums('res',RESOURCES);
+  if(Array.isArray(j.morb)&&j.morb.length){m.morb=j.morb.map(x=>({t:pick(MORB_T,x.t||'')||'Other',n:String(Math.round(+x.n)||''),g:String(x.g||'')+(pick(MORB_T,x.t||'')?'':` ${x.t||''}`)}));n+=m.morb.length}
+  if(Array.isArray(j.pan)&&j.pan.length){m.pan=j.pan.map(x=>({ip:String(x.ip||'').replace(/\D/g,''),dx:String(x.dx||''),a:pick(['Mild','Moderate','Severe'],x.a||'')||'',ab:String(x.ab||'')}));n+=m.pan.length}
+  if(Array.isArray(j.ca)&&j.ca.length){m.ca=j.ca.map(x=>({dx:String(x.dx||''),p:String(x.p||''),y:String(x.y||''),s:String(x.s||'')}));n+=m.ca.length}
+  if(j.pkg&&typeof j.pkg==='object')Object.entries(j.pkg).forEach(([k,v])=>{const key=pick(PACKAGES.slice(1),k);const arr=Array.isArray(v)?v:String(v||'').split('\n');if(key&&arr.filter(Boolean).length){m.pkg[key]=arr.map(String).filter(Boolean).join('\n');n++}});
+  m.updated=new Date().toISOString();saveP();result=null;
+  aiNotes=Array.isArray(j.notes)?j.notes.map(String):[];
+  ['Morbidity','Endoscopies','OT cases by classification','Minor cases, general ward &amp; OPD','New resources','Pancreatitis','Lymph node yield','Package costs (general ward)'].forEach(s=>openSecs.add(s));
+  return n;
+}
+function aiBox(u){
+  const list=aiFiles.map((f,i)=>`<li>${esc(f.name)} <button class="sm" data-aix="${i}">Remove</button></li>`).join('');
+  const nImg=aiFiles.filter(isImg).length;
+  return `<b>Fill this form from Unit ${esc(u)}'s sheets with Claude</b>
+  <p class="note">Add the unit's Excel file and/or clear photos of its sheets (one sheet per photo). Claude reads them and fills the form below. <b>Check every section before making the presentation.</b></p>
+  <label class="f">Sheets (photos, Excel, CSV or Word)<input type="file" id="aiF" multiple accept="image/*,.xlsx,.csv,.tsv,.txt,.docx"></label>
+  ${list?`<ul style="margin:6px 0">${list}</ul>`:''}
+  <p class="note"><b>Needs your own Claude account:</b> reading uses the Claude account of the person signed in, never anyone else's, and counts toward that person's own usage.</p>
+  <p class="note"><b>Privacy:</b> the sheets go to Claude (Anthropic) under your Claude account. Name columns are removed from Excel files before sending; photos are sent as they are, so cover or crop out patient names if your department requires it. Claude is told not to return names.</p>
+  ${sampleFn?`<div class="row"><button class="pri" id="aiGo" ${aiBusy||!aiFiles.length?'disabled':''}>Read with Claude</button>${aiBusy?'<button id="aiStop">Stop</button>':''}</div>
+    ${nImg&&!maxImg?'<p class="warn">Photos cannot be sent from this view. Use the Excel file, or the copy-and-paste way below.</p>':''}`:
+  sampleFn===undefined?'<p class="note">Checking whether Claude is available here…</p>':
+  `<p>Claude can read the sheets for you when this app is opened inside Claude: <a href="${CLAUDE_APP}" target="_blank" rel="noopener">open the app in Claude</a> (do the presenter work there).</p>`}
+  <details ${sampleFn?'':'open'}><summary>Or copy and paste with any Claude chat</summary>
+    <ol class="note" style="padding-left:20px"><li>Tap <b>Copy instructions</b>, open a Claude chat, paste them${nImg?` and attach the ${nImg} photo(s)`:', and attach the sheet photos if any'}.</li><li>Copy Claude's whole answer and paste it here.</li></ol>
+    <div class="row"><button id="aiCopy" ${aiFiles.length?'':'disabled'}>Copy instructions</button></div>
+    <label class="f">Claude's answer<textarea id="aiPaste" rows="3" placeholder="Paste the answer (it starts with {)"></textarea></label>
+    <button id="aiApply">Fill the form from this answer</button></details>
+  ${aiMsg?`<p id="aiSt" aria-live="polite">${esc(aiMsg)}</p>`:'<p id="aiSt" aria-live="polite"></p>'}
+  ${aiNotes.length?`<div class="warn"><b>Claude's notes:</b><ul>${aiNotes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
+  ${aiUndo[u]?'<button class="sm" id="aiUndo">Undo what Claude filled</button>':''}`;
+}
+function refreshAI(){const b=$('#aiBox');if(b&&manualU){b.innerHTML=aiBox(manualU);bindAI(manualU)}}
+function bindAI(u){
+  const g=id=>document.getElementById(id),st=t=>{aiMsg=t;const e=g('aiSt');if(e)e.textContent=t};
+  if(g('aiF'))g('aiF').onchange=e=>{const bad=[];for(const f of e.target.files){if(/\.pdf$/i.test(f.name)){bad.push(f.name);continue}aiFiles.push(f)}
+    aiMsg=bad.length?`PDFs can't be read here: take screenshots or photos of the pages instead (${bad.join(', ')}).`:'';refreshAI()};
+  document.querySelectorAll('[data-aix]').forEach(b=>b.onclick=()=>{aiFiles.splice(+b.dataset.aix,1);refreshAI()});
+  if(g('aiStop'))g('aiStop').onclick=()=>aiBusy&&aiBusy.abort();
+  if(g('aiGo'))g('aiGo').onclick=async()=>{
+    const ctl=aiBusy=new AbortController();aiNotes=[];refreshAI();
+    try{
+      st('Preparing the files…');const {text,skipped}=await fileTexts();
+      const imgs=maxImg?aiFiles.filter(isImg):[];const per=Math.max(1,maxImg||1);
+      const batches=[];for(let i=0;i<imgs.length;i+=per)batches.push(imgs.slice(i,i+per));if(!batches.length)batches.push([]);
+      if(!text&&!imgs.length)throw {code:'nothing'};
+      let sofar=null;
+      for(let b=0;b<batches.length;b++){
+        st(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)');
+        const opts={signal:ctl.signal,modelTier:'complex',cache:false};if(batches[b].length)opts.images=batches[b];
+        sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar),opts);
+      }
+      const n=applyAI(u,parseLoose(sofar));aiBusy=null;
+      aiMsg=`Done: ${n} field(s) filled from the sheets${skipped.length?`. Not read: ${skipped.join(', ')}`:''}. Check each section below.`;A.render();
+    }catch(e){aiBusy=null;
+      aiMsg=e.code==='cancelled'?'Stopped.':e.code==='nothing'?'Add an Excel file or photos first.':e.code==='not_granted'?'Claude was not allowed to read the sheets. Use the copy-and-paste way instead.':
+        e.code==='rate_limited'?'Your Claude usage limit was reached. Try again later.':e.code==='invalid_json'?"Claude's answer could not be read. Try again, or use fewer photos at a time.":
+        e.code==='image_rejected'?'One of the photos could not be used. Try a clearer or smaller photo.':e.code==='prompt_too_large'?'The files are too large. Remove sheets that are not needed.':
+        'Claude could not finish ('+(e.code||e.message||'error')+'). Try again.';refreshAI()}};
+  if(g('aiCopy'))g('aiCopy').onclick=async()=>{const {text}=await fileTexts(),t=aiPrompt(u,text,aiFiles.filter(isImg).length,null);
+    try{await navigator.clipboard.writeText(t);toast('Copied – paste it in a Claude chat')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
+  if(g('aiApply'))g('aiApply').onclick=()=>{try{const n=applyAI(u,parseLoose(g('aiPaste').value));aiMsg=`Filled ${n} field(s). Check each section below.`;A.render()}catch(e){st("That doesn't look like Claude's answer. Copy the whole reply, including the { and }.")}};
+  if(g('aiUndo'))g('aiUndo').onclick=()=>{P.manual[u]=JSON.parse(aiUndo[u]);delete aiUndo[u];aiNotes=[];aiMsg='Undone.';saveP();result=null;A.render()};
 }
 const prevMonth=m=>{let[y,mm]=m.split('-').map(Number);mm--;if(!mm){mm=12;y--}return y+'-'+String(mm).padStart(2,'0')};
 
@@ -148,7 +295,7 @@ function view(){
 }
 
 function bind(){
-  if(manualU){bindManual(manualU);return}
+  if(manualU){bindManual(manualU);bindAI(manualU);return}
   const re=()=>A.render();
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
   $('#pM').onchange=e=>{if(e.target.value){P.month=e.target.value;saveP();result=null;re()}};
