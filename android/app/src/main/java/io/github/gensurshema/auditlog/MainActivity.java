@@ -1,6 +1,11 @@
 package io.github.gensurshema.auditlog;
 
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.database.Cursor;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -20,6 +25,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import java.io.File;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -29,7 +35,8 @@ import java.nio.charset.StandardCharsets;
  * reach the APK without reinstalling. Patient data stays inside this app.
  *
  * Adds what a browser can't do: saving files straight to Downloads, and an
- * automatic backup in Documents/AuditLog that survives uninstalling the app.
+ * automatic backup in Documents/AuditLog that survives uninstalling the app,
+ * and updating this app itself from the latest GitHub release.
  */
 public class MainActivity extends Activity {
     static final String HOME = "https://gensurshema.github.io/surgery-audit-log/";
@@ -55,7 +62,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " AuditLogApp/1");
+        s.setUserAgentString(s.getUserAgentString() + " AuditLogApp/2");
 
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.setWebViewClient(new WebViewClient() {
@@ -138,7 +145,66 @@ public class MainActivity extends Activity {
         return u;
     }
 
+    /** Download the new APK with the system downloader, then open Android's installer. */
+    void downloadAndInstall(String url) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow \"Install unknown apps\" for Audit log, then tap Update again", Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) { }
+            return;
+        }
+        File old = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "update.apk");
+        if (old.exists()) old.delete();
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        DownloadManager.Request rq = new DownloadManager.Request(Uri.parse(url));
+        rq.setTitle("Audit log update");
+        rq.setMimeType("application/vnd.android.package-archive");
+        rq.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+        rq.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "update.apk");
+        final long id = dm.enqueue(rq);
+        Toast.makeText(this, "Downloading the update…", Toast.LENGTH_SHORT).show();
+        final Handler h = new Handler(Looper.getMainLooper());
+        h.postDelayed(new Runnable() {
+            int tries = 0;
+            @Override
+            public void run() {
+                int st = -1;
+                try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
+                    if (c != null && c.moveToFirst()) st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                } catch (Exception e) { }
+                if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(dm.getUriForDownloadedFile(id), "application/vnd.android.package-archive");
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try { startActivity(i); } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "Could not open the installer", Toast.LENGTH_LONG).show();
+                    }
+                } else if (st == DownloadManager.STATUS_FAILED || ++tries > 600) {
+                    Toast.makeText(MainActivity.this, "The update could not be downloaded. Try again later.", Toast.LENGTH_LONG).show();
+                } else {
+                    h.postDelayed(this, 1000);
+                }
+            }
+        }, 1000);
+    }
+
     class Bridge {
+        /** This app's version number (the GitHub release number it was built from). */
+        @JavascriptInterface
+        public long version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode(); }
+            catch (Exception e) { return 0; }
+        }
+
+        /** Download and install a newer version of this app. Only GitHub release downloads are accepted. */
+        @JavascriptInterface
+        public boolean update(String url) {
+            if (url == null || !url.startsWith("https://github.com/gensurshema/surgery-audit-log/releases/")) return false;
+            runOnUiThread(() -> downloadAndInstall(url));
+            return true;
+        }
+
         /** Save a file to Downloads/AuditLog, then offer to send it (e.g. on WhatsApp). */
         @JavascriptInterface
         public boolean saveFile(String name, String base64, String mime) {

@@ -120,7 +120,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='2.6';
+const VERSION='2.7';
 
 /* ---------- storage ---------- */
 let S;
@@ -859,7 +859,11 @@ function vMore(){
   <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
   ${storageOK?'':'<div class="warn"><b>This browser is not letting the app save data.</b> Anything you enter will be lost when you close it.</div>'}
   ${cloudHTML()}
-  ${IN_APK?'<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>':
+  ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
+  <h2>App updates</h2>
+  <p>Android app version <b>1.${apkVer()}</b>${apkLatest?(apkLatest>apkVer()?` · <span class="tag w">version 1.${apkLatest} is available</span>`:' · <span class="tag ok">up to date</span>'):''}. The screens and features update by themselves whenever there is internet; this checks for a newer Android app.</p>
+  <div class="chk" style="margin:8px 0"><label><input type="checkbox" id="upAuto" ${updPrefs().auto?'checked':''}>Check for app updates automatically</label></div>
+  <button id="upNow">${apkLatest>apkVer()?'Update now':'Check for updates'}</button>`:
   `<h2>Android app (optional)</h2><p class="note">An Android app version adds automatic backups that survive uninstalling. Your data in this browser does not move across by itself: back up here first, then restore the file in the app.</p><p><a href="${APK_URL}">Download the Android app (APK)</a></p>`}
   <h2>How to use</h2>
   <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
@@ -875,6 +879,8 @@ function bindMore(){
   $('#bk').onclick=doBackup;
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   bindCloud();
+  const ua=$('#upAuto');if(ua)ua.onchange=()=>{setUpd({auto:ua.checked});toast(ua.checked?'Will check for updates automatically':'Automatic update checks are off')};
+  const un=$('#upNow');if(un)un.onclick=()=>{setUpd({skip:0});checkApk(true)};
   $('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
   const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{S=blank();S.unit=UNITS.includes(S.unit)?S.unit:'III';save();fillHeader();render()});
@@ -969,6 +975,34 @@ $('#ver').textContent='v'+VERSION;
 fillHeader();render();
 if(!tourSeen('unit')&&!location.hash.includes('connect='))setTimeout(()=>tour('unit'),400);
 if(needsSync())setTimeout(()=>syncNow(),3000);
+/* ---------- Android app: check for a newer version ---------- */
+const UK='sal.upd';
+const updPrefs=()=>{try{return Object.assign({auto:true},JSON.parse(localStorage.getItem(UK)||'{}'))}catch(e){return {auto:true}}};
+const setUpd=o=>{try{localStorage.setItem(UK,JSON.stringify({...updPrefs(),...o}))}catch(e){}};
+const apkVer=()=>{try{return window.AndroidBridge.version?+window.AndroidBridge.version():1}catch(e){return 1}};
+let apkLatest=null;
+async function checkApk(manual){
+  if(!IN_APK)return;
+  try{const r=await fetch('https://api.github.com/repos/gensurshema/surgery-audit-log/releases/latest',{cache:'no-store'});
+    const n=+((String((await r.json()).tag_name||'').match(/apk-(\d+)/)||[])[1]);if(!n)throw 0;
+    apkLatest=n;setUpd({last:Date.now()});
+    if(n>apkVer()){if(manual||updPrefs().skip!==n)updBox(n)}else if(manual)toast('The app is up to date');
+  }catch(e){if(manual)toast('Could not check for updates. Check the internet.')}
+  if(view==='more'&&!editing&&!document.querySelector('dialog[open]')&&!document.activeElement.closest('#app'))render();
+}
+function updBox(n){
+  if(TS||editing||document.querySelector('dialog[open]'))return;
+  dialog(`<h3 style="margin-top:0">App update ready</h3>
+    <p>A new version of the Android app (1.${n}) is available. Your patients and settings stay as they are.</p>
+    <div class="chk" style="margin:8px 0"><label><input type="checkbox" id="upSkip">Don't remind me about this version</label></div>
+    <div class="row"><button class="pri" id="upGo">Update now</button><button id="upX">Later</button></div>`,d=>{
+    $('#upX').onclick=()=>{if($('#upSkip').checked)setUpd({skip:n});d.close()};
+    $('#upGo').onclick=()=>{d.close();
+      if(window.AndroidBridge.update){window.AndroidBridge.update(APK_URL)}
+      else{location.href=APK_URL;toast('Downloading… open the downloaded file to install the update')}}});
+}
+if(IN_APK&&updPrefs().auto&&Date.now()-(updPrefs().last||0)>12*36e5)setTimeout(()=>checkApk(false),5000);
+
 /* on Android in a browser: suggest the app every time the web app is opened */
 function apkHint(){
   if(IN_APK||!/Android/i.test(navigator.userAgent)||TS||editing||document.querySelector('dialog[open]'))return;
