@@ -816,10 +816,10 @@ async function api(body,o=C){
     let framed=false;try{framed=window.top!==window}catch(x){framed=true}
     if(framed)throw new Error('Drive sync cannot run inside this preview (for example inside Claude). Use the app from the website or the Android app.');
     let reached=false;try{await fetch(o.url,{mode:'no-cors',cache:'no-store'});reached=true}catch(x){}
-    throw new Error(reached?'Google answered, but would not let the app in. In the script: Deploy → Manage deployments → pencil icon → Who has access: "Anyone" (not "Anyone with a Google account" or "Anyone within your hospital") → Version: New version → Deploy. If "Anyone" is missing, your hospital account blocks it: set up the script with a personal Gmail account instead.':
+    throw new Error(reached?'Google answered, but would not let the app in. In the script: Deploy → Manage deployments → pencil icon → Execute as: "Me", then Who has access: "Anyone" (not "Anyone with a Google account") → Version: New version → Deploy. "Anyone" only appears once Execute as is "Me". If it is still missing, the account blocks it: use a personal Gmail account opened alone in an incognito window.':
       'Could not reach the Drive script. Check the internet, and that the address is the Web app URL ending in /exec.')}
   clearTimeout(tm);
-  let j;try{j=JSON.parse(await r.text())}catch(e){throw new Error('The address answered, but not like the audit script. Usually the deployment is not open to "Anyone": in the script, Deploy → Manage deployments → pencil icon → Who has access: Anyone → Deploy. If "Anyone" is missing, your hospital account blocks it: use a personal Gmail for now.')}
+  let j;try{j=JSON.parse(await r.text())}catch(e){throw new Error('The address answered, but not like the audit script. Usually the deployment is not open to "Anyone": in the script, Deploy → Manage deployments → pencil icon → Execute as: Me → Who has access: Anyone → Deploy. If "Anyone" is missing, your hospital account blocks it: use a personal Gmail for now.')}
   if(!j.ok){if(j.auth==='login'&&o===C){C.token=null;saveC()}
     const e=new Error(j.auth==='key'?'The access key is wrong. Ask for a fresh setup link.':j.error||'Drive sync failed');e.data=j;throw e}
   return j;

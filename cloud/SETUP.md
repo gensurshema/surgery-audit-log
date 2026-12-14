@@ -37,7 +37,9 @@ Setup creates two things in your Drive:
 
 1. Click **Deploy**, then **New deployment**.
 2. Click the gear icon next to "Select type" and choose **Web app**.
-3. Set **Execute as: Me** and **Who has access: Anyone**.
+3. Set **Execute as: Me** first, then **Who has access: Anyone**.
+   - **"Anyone" only appears when Execute as is "Me".** With "User accessing the web app", the list stops at "Anyone with Google account", and the app cannot use that.
+   - Still no "Anyone"? You are probably in the hospital account without knowing it (Google opens the first account you signed in to). Open an incognito window, sign in to the personal Gmail only, and open the script from there. Check the top-right picture shows the Gmail account.
    - "Anyone" only lets the app reach the script. Without the access key, a signed-in approved email and the passphrase, nobody can read or change anything.
    - If your hospital account doesn't offer "Anyone", the hospital's Google admin has blocked it. Use the department account or a personal Gmail account for now.
 4. Click **Deploy** and copy the **Web app URL**. It ends in `/exec`.
