@@ -166,6 +166,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset
 /* ---------- what is missing for a patient ---------- */
 function gaps(p){
   const g=[];
+  if(!/^\d{8}$/.test(p.ip||''))g.push('8-digit IP number');
   if(!p.room&&p.type!=='OP')g.push('Ward type');
   (p.procs||[]).forEach(x=>{
     if(!x.minor&&!x.otClass)g.push('OT class');
@@ -236,7 +237,7 @@ function vForm(){
   <div class="row"><button id="back">← Back</button><h2 class="grow" style="margin:0">${p._new?'New patient':esc(p.name||'Patient')}</h2></div>
   <fieldset><legend>Admission</legend>
     <div class="grid">
-      ${fld('IP / Reg no',inp('ip',p.ip,'text'))}
+      ${fld('IP number',`<input id="ip" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 digits" value="${esc(p.ip)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)">`)}
       ${fld('Name',inp('name',p.name))}
       ${fld('Inpatient or OPD',sel('type',['IP','OP'],p.type,x=>x==='IP'?'Inpatient':'OPD patient'))}
       ${fld('Date of admission',inp('doa',p.doa,'date'))}
@@ -354,7 +355,7 @@ function bindForm(){
   /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
   $('#savePt').onclick=()=>{
     readForm();const p=editing;
-    if(!p.name&&!p.ip){toast('Add at least a name or IP number');return}
+    if(!/^\d{8}$/.test(p.ip||'')){toast('IP number must be exactly 8 digits');$('#ip').focus();return}
     const pb=problems(p);if(pb.length){dialog(`<p><b>Please fix before saving:</b></p><ul>${pb.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="pri" id="dok">OK</button>`,d=>$('#dok').onclick=()=>d.close());return}
     delete p._new;
     const i=S.patients.findIndex(x=>x.id===p.id);
@@ -381,7 +382,7 @@ function vOpd(){
   <div class="grid">
     ${fld('Date',inp('sd',today(),'date'))}
     ${fld('Type',sel('st',[...SCOPIES,'Minor procedure'],SCOPIES[0]))}
-    ${fld('IP / OP no',inp('sip',''))}
+    ${fld('IP number',`<input id="sip" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 digits" value="${esc('')}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)">`)}
     ${fld('Name / procedure',inp('sn',''))}
   </div>
   <button class="pri" id="sadd" style="margin-top:8px">Add</button>
@@ -391,7 +392,7 @@ function vOpd(){
 }
 function bindOpd(){
   $('#oadd').onclick=()=>{const d=$('#od').value,n=$('#on').value;if(!d||!n){toast('Enter date and number');return}S.opd.push({id:uid(),date:d,n:+n});save();render()};
-  $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
+  $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(ipv&&!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
   document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render()});
   document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render()});
 }
@@ -630,10 +631,10 @@ function loadDemo(){
     P({ip:'26142208',name:'Mohan S',doa:d(9),dx:'Acute pancreatitis',pan:true,panT:'Gall stone induced acute pancreatitis',panA:'Moderate',panAb:'Inj Piptaz 4.5 g (TC 16,620, CRP raised)',room:'General Ward'}),
     P({ip:'26142560',name:'Geetha N',doa:d(11),dx:'Bilateral varicose veins',procs:[{name:'Left EVLA + foam sclerotherapy',date:d(12),otClass:'Venous',who:'10:15',inc:'10:18'}],res:['EVLA']}),
     P({ip:'26142999',name:'Imran H',doa:d(12),dx:'Diabetic foot – right great toe gangrene',procs:[{name:'Ray amputation right great toe',date:d(13),otClass:'Amputations',pkg:'Amputations',who:'11:30',inc:'11:36'}]}),
-    P({ip:'OP-5521',name:'Kavya R',type:'OP',doa:d(14),dx:'Sebaceous cyst back',room:'',procs:[{name:'Excision',date:d(14),minor:true}]})
+    P({ip:'26143002',name:'Kavya R',type:'OP',doa:d(14),dx:'Sebaceous cyst back',room:'',procs:[{name:'Excision',date:d(14),minor:true}]})
   );
   S.opd.push(...[4,8,15,18,22].map((x,i)=>({id:uid(),date:d(x),n:[30,55,50,17,36][i]})));
-  S.scopies.push({id:uid(),date:d(8),t:'UGI scopy',ip:'OP-5530',n:'Dyspepsia'},{id:uid(),date:d(15),t:'Colonoscopy',ip:'OP-5577',n:'Bleeding PR'});
+  S.scopies.push({id:uid(),date:d(8),t:'UGI scopy',ip:'26140870',n:'Dyspepsia'},{id:uid(),date:d(15),t:'Colonoscopy',ip:'26142215',n:'Bleeding PR'});
 }
 
 /* ---------- render ---------- */
