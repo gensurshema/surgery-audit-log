@@ -72,7 +72,7 @@ function checks(u){
   const m=P.month,im=d=>ym(d)===m,r=compute(m,D),L=[];
   const who=p=>`${p.name||'?'} (${p.ip||'no IP'})`;
   if(D.month!==m)L.push(['bad',`This file is for ${mLabel(D.month)}, not ${mLabel(m)}`]);
-  if(!D.signedBy)L.push(['warn','Not signed off by a resident']);
+  if(!D.signedBy)L.push(['warn','Not signed off by a PG']);
   r.gaps.forEach(p=>L.push(['warn',`${who(p)}: needs ${gaps(p).join(', ')}`]));
   D.patients.forEach(p=>{
     (p.procs||[]).forEach(x=>{
