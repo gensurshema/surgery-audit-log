@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Surgery audit log</title>
 <meta name="claude:search" content="A mobile logbook for a surgical unit's monthly morbidity and audit. PGs add patients, tick procedures, scopies, morbidities and discharge times, and the app counts everything into month-end tables that match the department presentation. Works offline like a ward register or audit spreadsheet.">
-<meta name="theme-color" content="#101418">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0e11" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Audit log">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -98,13 +99,115 @@ button:disabled{opacity:.5}
 #tourCard h3{margin:0 0 6px}#tourCard p{margin:0 0 12px;font-size:15px}
 #tourCard .dots{font-size:13px;color:var(--mut)}
 @media(prefers-reduced-motion:reduce){#tourBox{transition:none}}
-@media print{nav,header .sub,.noprint,button{display:none!important}body{padding:0}}
+/* ===== design: iOS grouped layout + Material 3 navigation ===== */
+:root{--page:light-dark(#f2f2f7,#0b0e11);--bg:light-dark(#fff,#161b21);--card:light-dark(#f2f2f7,#222a32);--line:light-dark(#e2e2e8,#2c343c);--sep:light-dark(#0000001a,#ffffff1a);--tint:light-dark(#fff1b8,#4a3f10);--shadow:light-dark(0 1px 2px #0000000d,0 0 0 1px #ffffff0d)}
+html{overscroll-behavior-y:none;background:var(--page)}
+body{background:var(--page);font-size:16px;line-height:1.45;padding-bottom:calc(84px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased}
+main{background:var(--page);padding:4px 16px 16px}
+h2{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:22px 0 10px}
+h3{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:22px 4px 8px}
+/* header: large title that scrolls away; a compact frosted bar takes over */
+header{background:var(--page);color:var(--ink);padding:calc(10px + env(safe-area-inset-top)) 16px 6px}
+#eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+header h1{font-size:32px;font-weight:800;letter-spacing:-.02em;margin:2px 0 0;line-height:1.15}
+header.deep h1{display:none}
+header .sub{color:var(--mut);font-size:13px;gap:6px;margin-top:10px}
+header .sub>span:not([id]){display:none}
+header select{min-height:34px;width:auto;padding:4px 30px 4px 12px;border-radius:999px;border:0;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center;color:var(--ink);font-weight:700;font-size:14px;-webkit-appearance:none;appearance:none;box-shadow:var(--shadow)}
+#topbar{position:fixed;top:0;left:0;right:0;z-index:7;height:calc(44px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;opacity:0;pointer-events:none;transition:opacity .18s;border-bottom:.5px solid transparent}
+#topbar.on{opacity:1;border-bottom-color:var(--sep)}
+@supports(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){#topbar{background:color-mix(in srgb,var(--page) 78%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#topbar{background:var(--page)}}
+/* surfaces: white grouped cards with soft continuous corners */
+.pt,fieldset,.stat div,#app>.sub-item,table,pre.txt,dialog{background:var(--bg)}
+.pt{border:0;border-radius:16px;padding:14px 36px 14px 16px;margin:10px 0;box-shadow:var(--shadow);position:relative}
+.pt::after{content:'';position:absolute;right:16px;top:50%;width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg);opacity:.5}
+.pt b{font-size:17px;font-weight:700}
+fieldset{border:0;border-radius:16px;padding:12px 14px 14px;margin:14px 0;box-shadow:var(--shadow)}
+legend{float:left;width:100%;padding:0;margin:0 0 10px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+legend+*{clear:both}
+.stat{gap:10px}
+.stat div{border-radius:16px;padding:12px 14px;box-shadow:var(--shadow)}
+.stat b{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.stat span{color:var(--mut);font-weight:600}
+.stat .hl span{color:inherit}
+.sub-item{border-radius:14px;padding:12px}
+#app>.sub-item{box-shadow:var(--shadow)}
+table{border-radius:14px;overflow:hidden;border-collapse:separate;border-spacing:0;box-shadow:var(--shadow)}
+th,td{border:0;border-bottom:.5px solid var(--sep);padding:9px 10px}
+tr:last-child>td,tr:last-child>th{border-bottom:0}
+th{background:var(--bg);color:var(--mut);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+tbody th{color:var(--ink);text-transform:none;font-size:14px;letter-spacing:0}
+pre.txt{border-radius:14px}
+.warn{border-radius:14px;padding:12px 14px}
+.tag{border-radius:999px;padding:3px 9px}
+/* controls */
+input,select,textarea{border-radius:12px;border:1px solid var(--line);background:var(--bg);min-height:46px;padding:10px 12px;transition:border-color .2s,box-shadow .2s}
+fieldset input,fieldset select,fieldset textarea,.sub-item input,.sub-item select,.sub-item textarea,dialog input,dialog select,dialog textarea{background:var(--card);border-color:transparent}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 35%,transparent)}
+button{border-radius:12px;min-height:46px;padding:8px 16px;background:var(--bg);border:0;box-shadow:var(--shadow);font-weight:700}
+fieldset button,.sub-item button,dialog button{background:var(--card);box-shadow:none}
+button.pri{background:var(--acc);color:var(--accink);box-shadow:0 2px 8px color-mix(in srgb,var(--acc) 40%,transparent)}
+button.sm{min-height:36px;border-radius:10px;padding:4px 12px}
+button.dan{color:var(--bad)}
+.chk{gap:8px}
+.chk label{border:0;background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-weight:600;gap:6px}
+#app>.chk label,#app>div>.chk label{background:var(--bg);box-shadow:var(--shadow)}
+.chk input{appearance:none;-webkit-appearance:none;width:0;height:0;margin:0;border:0;min-height:0;padding:0;position:absolute;opacity:0}
+.chk label:has(input:checked){background:var(--acc);color:var(--accink)}
+.chk label:has(input:checked)::before{content:'';width:12px;height:7px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:translateY(-2px) rotate(-45deg);margin-right:2px}
+.chk label:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+/* iOS segmented control */
+.seg{display:flex;background:light-dark(#7676801f,#7676803d);border-radius:10px;padding:2px;margin:12px 0 4px;position:relative}
+.seg label{flex:1;text-align:center;padding:7px 4px;font-size:14px;font-weight:600;border-radius:8px;cursor:pointer;position:relative;z-index:1;transition:color .2s;user-select:none;min-height:34px;display:flex;align-items:center;justify-content:center}
+.seg input{position:absolute;opacity:0;width:0;height:0;min-height:0;padding:0}
+.seg label:has(input:checked){background:var(--bg);box-shadow:0 3px 8px #0000001f,0 3px 1px #0000000a;font-weight:700}
+.seg label:has(input:focus-visible){outline:3px solid var(--acc)}
+/* Material 3 floating action button */
+#add{position:fixed;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:5;min-height:56px;border-radius:18px;padding:0 20px 0 16px;font-size:16px;box-shadow:0 6px 16px #0000002e,0 2px 4px #0000001f;transition:transform .2s cubic-bezier(.32,.72,0,1),padding .25s cubic-bezier(.32,.72,0,1),max-width .25s cubic-bezier(.32,.72,0,1);max-width:220px;overflow:hidden;white-space:nowrap}
+#add{display:flex;align-items:center;justify-content:center}
+#add .fp{font-size:24px;line-height:1;font-weight:600}#add .fl{margin-left:8px}
+#add.mini{max-width:56px;width:56px;padding:0}
+a{color:light-dark(#007aff,#0a84ff);text-decoration:none;font-weight:600}a.btn{color:var(--accink)}#add.mini .fl{display:none}
+/* compact three-across numbers */
+@media(max-width:600px){.stat:has(>div:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}.stat:has(>div:nth-child(4)) b{font-size:22px}.stat{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stat div{padding:10px 12px}.stat b{font-size:24px}.stat span{font-size:12px;line-height:1.25;display:block;margin-top:2px}}
+td,th{vertical-align:middle}
+td button.sm{min-height:32px;padding:2px 10px;box-shadow:none;background:var(--card)}
+/* iOS search field */
+input[type=search]{background:light-dark(#7676801f,#7676803d) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center;border-color:transparent;padding-left:40px;min-height:42px;border-radius:12px}
+/* back buttons: plain, like a navigation bar */
+#back,#bBack,#dBack{background:none;box-shadow:none;padding:8px 6px 8px 0;font-weight:700;color:var(--ink)}
+.seg label:has(input:checked){background:light-dark(#fff,#3a424b)}
+@media(min-width:960px){#add{right:calc((100% - 900px)/2 + 16px)}}
+.fab-pad{height:72px}
+/* bottom navigation: icon in a pill (Material 3), frosted bar (iOS) */
+nav{border-top:.5px solid var(--sep)}
+nav button{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px 8px;box-shadow:none!important;background:none;font-size:12px;font-weight:600;line-height:1.15}
+nav .ic{display:flex;align-items:center;justify-content:center;width:56px;height:30px;border-radius:999px;transition:background-color .25s cubic-bezier(.32,.72,0,1),transform .25s cubic-bezier(.32,.72,0,1)}
+nav button[aria-current=true]{color:var(--ink)}
+nav button[aria-current=true] .ic{background:var(--tint)}
+nav button[aria-current=true] .lb{font-weight:800}
+nav .lb{text-align:center}
+/* toast becomes a snackbar with an action (Undo) */
+#toast{display:none;align-items:center;gap:12px}
+#toastA{background:none;box-shadow:none;color:var(--acc);min-height:30px;padding:2px 6px;font-weight:800}
+/* pull to sync */
+#ptr{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));width:40px;height:40px;margin-left:-20px;border-radius:50%;background:var(--bg);box-shadow:0 2px 10px #0003;display:flex;align-items:center;justify-content:center;z-index:8;transform:translateY(-70px);opacity:0;pointer-events:none;color:var(--ink)}
+#ptr.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#tourCard,#dlg{border-radius:20px}
+dialog{padding:20px}
+.sticky{border-top:.5px solid var(--sep);border-radius:0;margin:0 -16px;padding:10px 16px}
+@media(prefers-reduced-motion:reduce){#add,nav .ic,#topbar{transition:none}}
+@media print{nav,header .sub,.noprint,button,#topbar,#ptr{display:none!important}body{padding:0}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<div id="topbar" aria-hidden="true"><span id="tbT">Patients</span></div>
 <header>
-  <h1>Surgery audit log</h1>
+  <p id="eyebrow">Surgery audit log</p>
+  <h1 id="ttl">Patients</h1>
   <div class="sub">
     <span>Unit</span><select id="unitSel" aria-label="Unit"></select>
     <span>Month</span><select id="monthSel" aria-label="Month"></select>
@@ -113,12 +216,13 @@ button:disabled{opacity:.5}
 </header>
 <main id="app"><p>Loading…</p></main>
 <nav>
-  <button data-v="ward">Patients</button>
-  <button data-v="opd">OPD &amp; scopies</button>
-  <button data-v="report">Month report</button>
-  <button data-v="more">Backup</button>
+  <button data-v="ward"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19"/><circle cx="10" cy="7.5" r="3.5"/><path d="M19 8v6M16 11h6"/></svg></span><span class="lb">Patients</span></button>
+  <button data-v="opd"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v2a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/></svg></span><span class="lb">OPD &amp; scopies</span></button>
+  <button data-v="report"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lb">Month report</span></button>
+  <button data-v="more"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 7.9"/><path d="M12 12v8M9 15l3-3 3 3"/></svg></span><span class="lb">Backup</span></button>
 </nav>
-<div id="toast" role="status"></div>
+<div id="toast" role="status"><span id="toastT"></span><button id="toastA" class="sm" hidden></button></div>
+<div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v13M6 11l6 6 6-6"/></svg></div>
 <dialog id="dlg"><div id="dlgBody"></div></dialog>
 <dialog id="sheet"><h3 style="margin-top:0">Presenter mode</h3><p class="note">For the PG making the department presentation: load all units' files and build the slides.</p><div class="row"><button class="pri grow" id="shGo">Open presenter mode</button><button id="shX">Close</button></div></dialog>
 
@@ -136,7 +240,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.2';
+const VERSION='3.3';
 
 /* ---------- storage ---------- */
 let S;
@@ -193,9 +297,17 @@ const rupee=n=>n||n===0?'Rs. '+Number(n).toLocaleString('en-IN'):'';
 const REDUCE=matchMedia('(prefers-reduced-motion: reduce)');
 const IOS_EASE='cubic-bezier(.32,.72,0,1)';
 const anim=(el,kf,o)=>{if(REDUCE.matches||!el||!el.animate)return null;try{return el.animate(kf,{easing:IOS_EASE,...o})}catch(e){return null}};
-function toast(t){const e=$('#toast');e.textContent=t;const was=e.style.display==='block';e.style.display='block';clearTimeout(toast.t);
+function toast(t,act){const e=$('#toast'),ab=$('#toastA');$('#toastT').textContent=t;
+  ab.hidden=!act;ab.textContent='';if(act){ab.textContent=act.label;ab.onclick=()=>{hide(true);act.fn()}}
+  const was=e.style.display==='flex';e.style.display='flex';clearTimeout(toast.t);
   if(!was)anim(e,[{transform:'translate(-50%,24px) scale(.9)',opacity:0},{transform:'translate(-50%,0) scale(1)',opacity:1}],{duration:280});
-  toast.t=setTimeout(()=>{const a=anim(e,[{transform:'translate(-50%,0)',opacity:1},{transform:'translate(-50%,16px) scale(.96)',opacity:0}],{duration:200,easing:'ease-in'});if(a)a.onfinish=()=>e.style.display='none';else e.style.display='none'},2600)}
+  function hide(now){clearTimeout(toast.t);if(now){e.style.display='none';return}const a=anim(e,[{transform:'translate(-50%,0)',opacity:1},{transform:'translate(-50%,16px) scale(.96)',opacity:0}],{duration:200,easing:'ease-in'});if(a)a.onfinish=()=>e.style.display='none';else e.style.display='none'}
+  toast.t=setTimeout(()=>hide(),act?5000:2600)}
+/* a short tap on the phone's vibration motor where the phone allows it (Android) */
+const buzz=(ms=8)=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+/* undo for deletes: put the record back and forget its deletion marker */
+function undoable(kind,rec,label){if(!rec){toast(label);return}const at=S[kind].length;
+  toast(label,{label:'Undo',fn:()=>{if(S[kind].some(x=>x.id===rec.id))return;S[kind].splice(Math.min(at,S[kind].length),0,rec);if(S.tomb)delete S.tomb[rec.id];save();fillHeader();render();toast('Restored')}})}
 function dialog(html,onReady){const d=$('#dlg');
   $('#dlgBody').innerHTML=html;
   if(!d.open){d.showModal();anim(d,[{transform:'scale(1.06)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:220})}
@@ -224,7 +336,7 @@ let M=today().slice(0,7), view='ward', editing=null, filter='', wardTab='in';
 
 /* ---------- header selects ---------- */
 function fillHeader(){
-  $('#unitSel').innerHTML=UNITS.map(u=>`<option ${u===S.unit?'selected':''}>${u}</option>`).join('');
+  $('#unitSel').innerHTML=UNITS.map(u=>`<option value="${u}" ${u===S.unit?'selected':''}>Unit ${u}</option>`).join('');
   const ms=new Set([today().slice(0,7)]);
   S.patients.forEach(p=>{[p.doa,p.dod,...(p.procs||[]).map(x=>x.date)].forEach(d=>d&&ms.add(ym(d)))});
   S.opd.forEach(o=>ms.add(ym(o.date)));S.scopies.forEach(o=>ms.add(ym(o.date)));
@@ -281,14 +393,12 @@ function vWard(){
     <div><b>${dis}</b><span>discharged in ${MN[+M.slice(5)-1]}</span></div>
     <div class="${gapN?'hl':''}"><b>${gapN}</b><span>with missing details</span></div>
   </div>
-  <div class="row" style="margin:10px 0">
-    <button class="pri" id="add">+ Add patient</button>
-    <input id="q" class="grow" placeholder="Search name, IP no, diagnosis" value="${esc(filter)}" style="flex:1 1 180px">
+  <button class="pri" id="add" aria-label="Add patient"><span aria-hidden="true" class="fp">+</span><span class="fl">Add patient</span></button>
+  <input id="q" type="search" placeholder="Search name, IP no, diagnosis" value="${esc(filter)}" style="margin:12px 0 0">
+  <div class="seg" role="tablist">
+    ${[['in','In ward'],['dis','Discharged'],['all','All']].map(([k,l])=>`<label><input type="radio" name="wt" value="${k}" ${wardTab===k?'checked':''}>${l}</label>`).join('')}
   </div>
-  <div class="chk" role="tablist">
-    ${[['in','In ward'],['dis','Discharged this month'],['all','All']].map(([k,l])=>`<label><input type="radio" name="wt" value="${k}" ${wardTab===k?'checked':''}>${l}</label>`).join('')}
-  </div>
-  ${list.length?list.map(card).join(''):`<p class="note">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}`;
+  ${list.length?list.map(card).join(''):`<p class="note">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}<div class="fab-pad"></div>`;
 }
 function card(p){
   const g=gaps(p);
@@ -466,9 +576,9 @@ function bindForm(){
     delete p._new;const nowIso=new Date().toISOString();if(!p.createdAt)p.createdAt=nowIso;p.updatedAt=nowIso;
     const i=S.patients.findIndex(x=>x.id===p.id);
     if(i<0)S.patients.push(p);else S.patients[i]=p;
-    save();editing=null;render();toast(storageOK?'Saved':'Could not save on this device!');
+    save();editing=null;render();buzz(10);toast(storageOK?'Saved':'Could not save on this device!');
   };
-  const d=$('#delPt');if(d)d.onclick=()=>confirmBox('Delete this patient and all their data?',()=>{S.patients=S.patients.filter(x=>x.id!==editing.id);save();editing=null;render();toast('Deleted')});
+  const d=$('#delPt');if(d)d.onclick=()=>confirmBox('Delete this patient and all their data?',()=>{const rec=S.patients.find(x=>x.id===editing.id);S.patients=S.patients.filter(x=>x.id!==editing.id);save();editing=null;render();buzz(12);if(rec)undoable('patients',rec,'Patient deleted');else toast('Deleted')});
 }
 
 /* ---------- OPD & SCOPIES view ---------- */
@@ -506,8 +616,8 @@ function bindOpd(){
   $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}if(shut(d))return;
     if(S.scopies.some(x=>x.ip===ipv&&x.date===d&&x.t===$('#st').value)&&!bindOpd.ok){confirmBox(`${$('#st').value} for IP ${ipv} on ${fmtD(d)} is already in the list. Add it again?`,()=>{bindOpd.ok=1;$('#sadd').click();bindOpd.ok=0});return}
     S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
-  document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render()});
-  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render()});
+  document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{const r=S.opd.find(x=>x.id===b.dataset.od);S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render();buzz(12);undoable('opd',r,'OPD day removed')});
+  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const r=S.scopies.find(x=>x.id===b.dataset.sd);S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render();buzz(12);undoable('scopies',r,'Entry removed')});
 }
 
 /* ---------- MONTH CALCULATIONS ---------- */
@@ -1223,7 +1333,15 @@ function ghostOf(app){
   const c=app.cloneNode(true);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
   c.style.cssText=`position:absolute;left:0;right:0;top:${r.top}px`;g.appendChild(c);return g;
 }
-function render(){
+const TITLES={ward:'Patients',opd:'OPD & scopies',report:'Month report',more:'Backup',bills:'Bills',dups:'Check team entries',pres:'Presenter mode'};
+function setTitles(){const k=screenKey(),t=k==='form'?(editing._new?'New patient':editing.name||'Patient'):TITLES[view]||'';
+  $('#ttl').textContent=TITLES[view]||'';$('#tbT').textContent=t;$('header').classList.toggle('deep',depth(k)>0);onScrollUI()}
+function onScrollUI(){const h=$('header'),deep=h.classList.contains('deep'),y=scrollY;
+  $('#topbar').classList.toggle('on',deep?y>40:y>h.offsetHeight-48);
+  const f=$('#add');if(f){if(y>(onScrollUI.y||0)+6&&y>80)f.classList.add('mini');else if(y<(onScrollUI.y||0)-6||y<80)f.classList.remove('mini')}
+  onScrollUI.y=y}
+addEventListener('scroll',()=>{if(!onScrollUI.r){onScrollUI.r=requestAnimationFrame(()=>{onScrollUI.r=0;onScrollUI()})}},{passive:true});
+function render(){setTitles();
   const k=screenKey(),prev=lastKey,app=$('#app');lastKey=k;
   const back=prev!==null&&depth(k)<depth(prev),restore=()=>{if(back&&scrollMem[k]!=null){scrollTo(0,scrollMem[k]);delete scrollMem[k]}};
   if(prev!==null&&depth(k)>depth(prev))scrollMem[prev]=scrollY;
@@ -1258,12 +1376,27 @@ function goBack(){
   const end=()=>{if(!st)return;const s0=st;st=null;const app=$('#app');if(!s0.on)return;
     const w=app.getBoundingClientRect().width;
     if(s0.dx>w*0.33){app.style.transform='';app.classList.remove('edge-shadow');const g=ghostOf(app);g.classList.add('edge-shadow');g.firstChild.style.transform=`translateX(${s0.dx}px)`;
-      render.quiet=1;goBack();render.quiet=0;document.body.appendChild(g);
+      render.quiet=1;goBack();render.quiet=0;buzz(6);document.body.appendChild(g);
       const p=s0.dx/w;anim(app,[{transform:`translateX(${-30*(1-p)}%)`,filter:'brightness(.9)'},{transform:'none',filter:'brightness(1)'}],{duration:240});
       const a=anim(g.firstChild,[{transform:`translateX(${s0.dx}px)`},{transform:`translateX(${w}px)`}],{duration:240});
       (a?a.finished:Promise.resolve()).catch(()=>{}).finally(()=>g.remove());
     }else{const a=anim(app,[{transform:`translateX(${s0.dx}px)`},{transform:'none'}],{duration:220});app.style.transform='';
       (a?a.finished:Promise.resolve()).catch(()=>{}).finally(()=>app.classList.remove('edge-shadow'))}};
+  addEventListener('touchend',end);addEventListener('touchcancel',end);
+})();
+
+/* pull down at the top of the patient list to sync with the unit (when Drive sync is on) */
+(()=>{let st=null;const el=$('#ptr'),T=70;
+  const can=()=>view==='ward'&&!editing&&!TS&&cloudOn()&&!S.demo&&!document.querySelector('dialog[open]');
+  addEventListener('touchstart',e=>{if(e.touches.length!==1||scrollY>0||!can()||syncing)return;st={y:e.touches[0].clientY,d:0}},{passive:true});
+  addEventListener('touchmove',e=>{if(!st)return;const d=e.touches[0].clientY-st.y;if(d<0){st=null;el.style.opacity=0;return}
+    st.d=Math.min(d*.5,110);el.style.opacity=Math.min(1,st.d/T);el.style.transform=`translateY(${st.d-50}px) rotate(${Math.min(180,st.d/T*180)}deg)`;
+    if(st.d>=T&&!st.hit){st.hit=1;buzz(8)}},{passive:true});
+  const end=()=>{if(!st)return;const go=st.d>=T;st=null;
+    if(!go){anim(el,[{transform:el.style.transform,opacity:el.style.opacity},{transform:'translateY(-70px)',opacity:0}],{duration:200});el.style.opacity=0;el.style.transform='translateY(-70px)';return}
+    el.style.transform='translateY(20px)';el.classList.add('spin');
+    syncNow().then(()=>{toast(C.err?'Not synced: '+C.err:'Up to date with Unit '+S.unit)}).finally(()=>{el.classList.remove('spin');
+      anim(el,[{transform:'translateY(20px)',opacity:1},{transform:'translateY(-70px)',opacity:0}],{duration:240});el.style.opacity=0;el.style.transform='translateY(-70px)'})};
   addEventListener('touchend',end);addEventListener('touchcancel',end);
 })();
 
