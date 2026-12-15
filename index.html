@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Surgery audit log</title>
 <meta name="claude:search" content="A mobile logbook for a surgical unit's monthly morbidity and audit. PGs add patients, tick procedures, scopies, morbidities and discharge times, and the app counts everything into month-end tables that match the department presentation. Works offline like a ward register or audit spreadsheet.">
 <meta name="theme-color" content="#101418">
@@ -33,11 +33,12 @@ header .sub{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8p
 header select{width:auto;min-height:36px;padding:4px 8px;background:#1c252d;color:#fff;border-color:#3a444e}
 main{max-width:900px;margin:0 auto;padding:12px 16px}
 @media(min-width:960px){nav{padding-inline:calc((100% - 900px)/2)}}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);z-index:5}
-nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:13px;color:var(--mut)}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom)}
+@supports(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){nav,.sticky{background:color-mix(in srgb,var(--bg) 76%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}}
+nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:13px;color:var(--mut);transition:color .25s,box-shadow .35s cubic-bezier(.32,.72,0,1)}
 nav button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
-#sheet{margin:auto auto 0;max-width:520px;width:100%;border-radius:16px 16px 0 0;padding:20px 18px 28px}
-#sheet[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+#sheet{margin:auto auto 0;max-width:520px;width:100%;border-radius:16px 16px 0 0;padding:28px 18px 28px;position:relative}
+#sheet::before{content:'';position:absolute;top:8px;left:50%;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--line)}
 @media(prefers-reduced-motion:reduce){#sheet[open]{animation:none}}
 nav button[aria-current=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
 h2{font-size:20px;margin:18px 0 8px;line-height:1.2}
@@ -75,8 +76,22 @@ pre.txt{white-space:pre-wrap;background:var(--card);padding:10px;border-radius:8
 .warn{background:light-dark(#fff3c4,#3a3210);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
 dialog{border:0;border-radius:12px;padding:18px;max-width:420px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:#0008}
-#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#101418;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;display:none;z-index:9}
-.sticky{position:sticky;bottom:64px;background:var(--bg);padding:8px 0;border-top:1px solid var(--line);z-index:3}
+#dlg{border-radius:16px;box-shadow:0 20px 60px #0005}
+#dlg::backdrop,#sheet::backdrop{background:#0006;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:color-mix(in srgb,#101418 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;display:none;z-index:9;box-shadow:0 8px 24px #0004;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
+/* iOS-like feel: soft press, no grey flash, smooth state changes */
+html{-webkit-tap-highlight-color:transparent}
+main{background:var(--bg);position:relative}
+button,.pt,.chk label,a.btn{transition:transform .18s cubic-bezier(.32,.72,0,1),background-color .2s,color .2s,border-color .2s,opacity .2s}
+button:active:not(:disabled),.pt:active,.chk label:active{transform:scale(.97)}
+nav button:active{transform:scale(.92)}
+.pt:active{background:var(--card)}
+button:disabled{opacity:.5}
+.ghost{position:fixed;top:0;bottom:0;overflow:hidden;pointer-events:none;z-index:4}
+.ghost>main{margin:0;max-width:none}
+.edge-shadow{box-shadow:-12px 0 32px #0003}
+@media(prefers-reduced-motion:reduce){button,.pt,.chk label{transition:none}button:active,.pt:active,.chk label:active,nav button:active{transform:none}}
+.sticky{position:sticky;bottom:calc(60px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 0;border-top:1px solid var(--line);z-index:3}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
 #tourBox{position:fixed;z-index:20;border-radius:10px;box-shadow:0 0 0 9999px #000a;pointer-events:none;transition:all .2s;outline:3px solid var(--acc)}
 #tourCard{position:fixed;z-index:21;left:12px;right:12px;max-width:460px;margin:0 auto;background:var(--bg);color:var(--ink);border-radius:12px;padding:16px;box-shadow:0 6px 24px #0006}
@@ -121,7 +136,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.1';
+const VERSION='3.2';
 
 /* ---------- storage ---------- */
 let S;
@@ -175,8 +190,34 @@ function problems(p){
   return e;
 }
 const rupee=n=>n||n===0?'Rs. '+Number(n).toLocaleString('en-IN'):'';
-function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
-function dialog(html,onReady){$('#dlgBody').innerHTML=html;const d=$('#dlg');d.showModal();onReady&&onReady(d)}
+const REDUCE=matchMedia('(prefers-reduced-motion: reduce)');
+const IOS_EASE='cubic-bezier(.32,.72,0,1)';
+const anim=(el,kf,o)=>{if(REDUCE.matches||!el||!el.animate)return null;try{return el.animate(kf,{easing:IOS_EASE,...o})}catch(e){return null}};
+function toast(t){const e=$('#toast');e.textContent=t;const was=e.style.display==='block';e.style.display='block';clearTimeout(toast.t);
+  if(!was)anim(e,[{transform:'translate(-50%,24px) scale(.9)',opacity:0},{transform:'translate(-50%,0) scale(1)',opacity:1}],{duration:280});
+  toast.t=setTimeout(()=>{const a=anim(e,[{transform:'translate(-50%,0)',opacity:1},{transform:'translate(-50%,16px) scale(.96)',opacity:0}],{duration:200,easing:'ease-in'});if(a)a.onfinish=()=>e.style.display='none';else e.style.display='none'},2600)}
+function dialog(html,onReady){const d=$('#dlg');
+  $('#dlgBody').innerHTML=html;
+  if(!d.open){d.showModal();anim(d,[{transform:'scale(1.06)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:220})}
+  else anim($('#dlgBody'),[{opacity:.3},{opacity:1}],{duration:180});
+  onReady&&onReady(d)}
+/* dialogs and the presenter sheet: closed at once (the page is usable straight away),
+   while a copy of them fades or slides away on top */
+(()=>{const nc=HTMLDialogElement.prototype.close;
+  const soft=(el,kf,ms)=>{el.close=function(v){
+    if(!this.open||REDUCE.matches||!this.animate){nc.call(this,v);return}
+    const r=this.getBoundingClientRect(),cs=getComputedStyle(this),c=document.createElement('div');
+    c.innerHTML=this.innerHTML;c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));c.setAttribute('aria-hidden','true');
+    c.style.cssText=`position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;box-sizing:border-box;padding:${cs.padding};border-radius:${cs.borderRadius};background:${cs.backgroundColor};color:${cs.color};box-shadow:${cs.boxShadow};z-index:30;pointer-events:none;overflow:hidden`;
+    const bd=document.createElement('div');bd.style.cssText='position:fixed;inset:0;background:#0006;z-index:29;pointer-events:none';
+    nc.call(this,v);document.body.append(bd,c);
+    anim(bd,[{opacity:1},{opacity:0}],{duration:ms,easing:'ease-out'});
+    const a=anim(c,kf,{duration:ms,easing:'cubic-bezier(.4,0,1,1)'});
+    (a?a.finished:Promise.resolve()).catch(()=>{}).finally(()=>{c.remove();bd.remove()})}};
+  soft($('#dlg'),[{transform:'scale(1)',opacity:1},{transform:'scale(.96)',opacity:0}],170);
+  const sh=$('#sheet');soft(sh,[{transform:'none'},{transform:'translateY(100%)'}],220);
+  const so=sh.showModal.bind(sh);sh.showModal=()=>{so();anim(sh,[{transform:'translateY(100%)'},{transform:'none'}],{duration:340})};
+})();
 function confirmBox(msg,yes){dialog(`<p>${esc(msg)}</p><div class="row"><button class="pri" id="dy">Yes</button><button id="dn">Cancel</button></div>`,d=>{$('#dy').onclick=()=>{d.close();yes()};$('#dn').onclick=()=>d.close()})}
 
 let M=today().slice(0,7), view='ward', editing=null, filter='', wardTab='in';
@@ -1169,8 +1210,65 @@ function tourStep(){
 }
 addEventListener('resize',()=>TS&&tourStep());
 
-/* ---------- render ---------- */
+/* ---------- page transitions (iOS style) ----------
+   Opening a patient, bills, duplicates or presenter mode slides the new page in from the right while the
+   old one drifts left and dims; going back does the reverse. Tabs cross-fade. Re-drawing the same page
+   (typing, syncing) never animates. A swipe from the left edge goes back, like on an iPhone. */
+const PARENT={bills:'report',dups:'ward',pres:'report'};
+const screenKey=()=>editing?'form':view, depth=k=>k==='form'?2:PARENT[k]?1:0;
+let lastKey=null;const scrollMem={};
+function ghostOf(app){
+  const r=app.getBoundingClientRect(),g=document.createElement('div');g.className='ghost';g.setAttribute('aria-hidden','true');g.inert=true;
+  g.style.left=r.left+'px';g.style.width=r.width+'px';
+  const c=app.cloneNode(true);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
+  c.style.cssText=`position:absolute;left:0;right:0;top:${r.top}px`;g.appendChild(c);return g;
+}
 function render(){
+  const k=screenKey(),prev=lastKey,app=$('#app');lastKey=k;
+  const back=prev!==null&&depth(k)<depth(prev),restore=()=>{if(back&&scrollMem[k]!=null){scrollTo(0,scrollMem[k]);delete scrollMem[k]}};
+  if(prev!==null&&depth(k)>depth(prev))scrollMem[prev]=scrollY;
+  if(prev===null||prev===k||TS||REDUCE.matches||!app.animate||render.quiet){renderNow();restore();return}
+  const dp=depth(prev),dn=depth(k);
+  if(dn===dp){renderNow();anim(app,[{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});return}
+  const g=ghostOf(app);renderNow();restore();
+  document.body.appendChild(g);const D=320,done=()=>g.remove();
+  if(dn>dp){g.style.zIndex=1;app.style.zIndex=2;app.classList.add('edge-shadow');
+    anim(g,[{transform:'none',filter:'brightness(1)'},{transform:'translateX(-30%)',filter:'brightness(.88)'}],{duration:D});
+    const a=anim(app,[{transform:'translateX(100%)'},{transform:'none'}],{duration:D});
+    (a?a.finished:Promise.resolve()).catch(()=>{}).finally(()=>{done();app.style.zIndex='';app.classList.remove('edge-shadow')});
+  }else{g.classList.add('edge-shadow');
+    anim(app,[{transform:'translateX(-30%)',filter:'brightness(.88)'},{transform:'none',filter:'brightness(1)'}],{duration:D});
+    const a=anim(g,[{transform:'none'},{transform:'translateX(100%)'}],{duration:D});
+    (a?a.finished:Promise.resolve()).catch(()=>{}).finally(done);
+  }
+}
+function goBack(){
+  if(editing){const b=$('#back');if(b)b.click();else{editing=null;render()}return}
+  const b=view==='bills'?$('#bBack'):view==='dups'?$('#dBack'):null;
+  if(b)b.click();else if(PARENT[view]){view=PARENT[view];render()}
+}
+/* swipe right from the left edge to go back */
+(()=>{let st=null;
+  addEventListener('touchstart',e=>{const t=e.touches[0];
+    if(e.touches.length!==1||t.clientX>28||depth(screenKey())===0||TS||document.querySelector('dialog[open]'))return;
+    st={x:t.clientX,y:t.clientY,dx:0,on:false}},{passive:true});
+  addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(!st.on){if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>8){st=null;return}if(dx<8)return;st.on=true;$('#app').classList.add('edge-shadow')}
+    st.dx=Math.max(0,dx);$('#app').style.transform=`translateX(${st.dx}px)`},{passive:true});
+  const end=()=>{if(!st)return;const s0=st;st=null;const app=$('#app');if(!s0.on)return;
+    const w=app.getBoundingClientRect().width;
+    if(s0.dx>w*0.33){app.style.transform='';app.classList.remove('edge-shadow');const g=ghostOf(app);g.classList.add('edge-shadow');g.firstChild.style.transform=`translateX(${s0.dx}px)`;
+      render.quiet=1;goBack();render.quiet=0;document.body.appendChild(g);
+      const p=s0.dx/w;anim(app,[{transform:`translateX(${-30*(1-p)}%)`,filter:'brightness(.9)'},{transform:'none',filter:'brightness(1)'}],{duration:240});
+      const a=anim(g.firstChild,[{transform:`translateX(${s0.dx}px)`},{transform:`translateX(${w}px)`}],{duration:240});
+      (a?a.finished:Promise.resolve()).catch(()=>{}).finally(()=>g.remove());
+    }else{const a=anim(app,[{transform:`translateX(${s0.dx}px)`},{transform:'none'}],{duration:220});app.style.transform='';
+      (a?a.finished:Promise.resolve()).catch(()=>{}).finally(()=>app.classList.remove('edge-shadow'))}};
+  addEventListener('touchend',end);addEventListener('touchcancel',end);
+})();
+
+/* ---------- render ---------- */
+function renderNow(){
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres')&&b.dataset.v==='report')||(view==='dups'&&b.dataset.v==='ward'))&&!editing));
   const app=$('#app');
   if(editing){app.innerHTML=vForm();bindForm();return}
