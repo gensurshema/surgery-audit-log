@@ -196,6 +196,8 @@ nav .lb{text-align:center}
 #ptr.spin svg{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #tourCard,#dlg{border-radius:20px}
+#tourCard h3{font-size:18px;font-weight:800;text-transform:none;letter-spacing:-.01em;color:var(--ink);margin:0 0 6px}
+#tourCard .row button{box-shadow:none}#tourCard button:not(.pri){background:none}
 dialog{padding:20px}
 .sticky{border-top:.5px solid var(--sep);border-radius:0;margin:0 -16px;padding:10px 16px}
 @media(prefers-reduced-motion:reduce){#add,nav .ic,#topbar{transition:none}}
@@ -240,7 +242,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.3';
+const VERSION='3.3.1';
 
 /* ---------- storage ---------- */
 let S;
@@ -1280,11 +1282,11 @@ const TOURS={
   {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.'},
   {v:'ward',el:'#unitSel',t:'1 · Pick your unit',b:'Choose your unit here once. The month next to it decides which month the report shows.'},
   {v:'ward',el:'#add',t:'2 · On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
-  {v:'ward',el:'.pt, .stat',t:'3 · OT day and discharge',b:'Tap a patient to add procedures (OT class, package, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
+  {v:'ward',el:'.pt||.stat',t:'3 · OT day and discharge',b:'Tap a patient to add procedures (OT class, package, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
   {v:'ward',el:'nav button[data-v=opd]',t:'4 · OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
   {v:'ward',el:'nav button[data-v=report]',t:'5 · Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then export the file for the presenter.'},
-  {v:'ward',el:'nav button[data-v=more]',t:'6 · Back up weekly',b:'Your data lives only on this phone. Back up every week and send the file to yourself. You can replay this walkthrough from here.'},
-  {t:'You\'re set',b:'Want to practise first? Backup → Load sample patients. Remove them before real use.'}],
+  {v:'ward',el:'nav button[data-v=more]',t:'6 · Keep your entries safe',b:'Entries are saved on this phone. Sign in to Drive sync here (optional) to keep an encrypted copy and share with your unit, or back up every week and send the file to yourself. You can replay this walkthrough from here.'},
+  {t:'You\'re set',b:'Tips: swipe from the left edge to go back, and tap Undo if you delete something by mistake. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
  pres:[
   {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. Work top to bottom.'},
   {v:'pres',el:'#pM',t:'1 · Month',b:'Set the month you are presenting.'},
@@ -1306,10 +1308,11 @@ function tourStep(){
   if(!box){box=document.createElement('div');box.id='tourBox';document.body.appendChild(box);card=document.createElement('div');card.id='tourCard';card.setAttribute('role','dialog');card.setAttribute('aria-live','polite');document.body.appendChild(card);document.addEventListener('keydown',tourKey)}
   card.innerHTML=`<h3>${st.t}</h3><p>${st.b}</p><div class="row"><span class="dots grow">${TS.i+1} of ${L.length}</span>${TS.i?'<button class="sm" id="tB">Back</button>':''}<button class="sm" id="tS">Skip</button><button class="pri sm" id="tN">${TS.i===L.length-1?'Done':'Next'}</button></div>`;
   $('#tN').onclick=()=>tourMove(1);$('#tS').onclick=()=>{tourSeen(TS.k,1);tourEnd()};const b=$('#tB');if(b)b.onclick=()=>tourMove(-1);
-  const el=st.el?document.querySelector(st.el):null;
+  const el=st.el?st.el.split('||').map(x=>document.querySelector(x)).find(Boolean)||null:null;
   const place=()=>{
     if(!el){box.style.cssText='top:50%;left:50%;width:0;height:0';card.style.top='';card.style.bottom='';card.style.top='30%';return}
-    const r=el.getBoundingClientRect(),p=6;
+    let r=el.getBoundingClientRect();const p=6;
+    if(r.bottom+12+card.offsetHeight>innerHeight-8&&r.top-card.offsetHeight-12<8&&getComputedStyle(el).position!=='fixed'&&!el.closest('nav')){scrollBy(0,r.top-70);r=el.getBoundingClientRect()}
     box.style.cssText=`top:${r.top-p}px;left:${r.left-p}px;width:${r.width+2*p}px;height:${r.height+2*p}px`;
     const below=r.bottom+12,h=card.offsetHeight;
     if(below+h<innerHeight-8){card.style.top=below+'px';card.style.bottom=''}else{card.style.top=Math.max(8,r.top-h-12)+'px';card.style.bottom=''}
