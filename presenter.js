@@ -51,7 +51,7 @@ function manualView(u){
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
   ${sec('Pancreatitis',rows('pan',[['ip','IP number'],['dx','Diagnosis'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['ab','Antibiotics used + reason']]))}
   ${sec('Lymph node yield',rows('ca',[['dx','Case'],['p','Procedure'],['y','LN yield, e.g. 5/24'],['s','Standard']]))}
-  ${sec('Package costs (general ward)',`<p class="note">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="none">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
+  ${sec('Package costs (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="none">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
   <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
 }
 function bindManual(u){
@@ -165,7 +165,7 @@ function aiBox(u){
   <label class="f">Sheets (photos, Excel, CSV or Word)<input type="file" id="aiF" multiple accept="image/*,.xlsx,.csv,.tsv,.txt,.docx"></label>
   ${list?`<ul style="margin:6px 0">${list}</ul>`:''}
   <p class="note"><b>Needs your own Claude account:</b> reading uses the Claude account of the person signed in, never anyone else's, and counts toward that person's own usage.</p>
-  <p class="note"><b>Privacy:</b> the sheets go to Claude (Anthropic) under your Claude account. Name columns are removed from Excel files before sending; photos are sent as they are, so cover or crop out patient names if your department requires it. Claude is told not to return names.</p>
+  <p class="note keep"><b>Privacy:</b> the sheets go to Claude (Anthropic) under your Claude account. Name columns are removed from Excel files before sending; photos are sent as they are, so cover or crop out patient names if your department requires it. Claude is told not to return names.</p>
   ${sampleFn?`<div class="row"><button class="pri" id="aiGo" ${aiBusy||!aiFiles.length?'disabled':''}>Read with Claude</button>${aiBusy?'<button id="aiStop">Stop</button>':''}</div>
     ${nImg&&!maxImg?'<p class="warn">Photos cannot be sent from this view. Use the Excel file, or the copy-and-paste way below.</p>':''}`:
   sampleFn===undefined?'<p class="note">Checking whether Claude is available here…</p>':
@@ -291,7 +291,7 @@ function view(){
   ${loaded.length<6?`<div class="warn">Only ${loaded.length} of 6 units have data. Missing units show “?” in the tables.</div>`:''}
   <button class="pri" id="pGo" ${tpl&&loaded.length&&!busy?'':'disabled'}>${busy?esc(busy):`Make ${esc(MN[+P.month.slice(5)-1])} presentation`}</button>
   ${result?`<div class="sub-item"><b>Done.</b> ${result.changed} slides updated.${result.warn.length?`<ul>${result.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}<button id="pSave" class="pri">Save presentation</button></div>`:''}
-  <p class="note" style="margin-top:24px">Always open the result and look through it before presenting.</p>`;
+  <p class="note keep" style="margin-top:24px">Always open the result and look through it before presenting.</p>`;
 }
 
 function bind(){

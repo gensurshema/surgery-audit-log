@@ -201,6 +201,21 @@ nav .lb{text-align:center}
 dialog{padding:20px}
 .sticky{border-top:.5px solid var(--sep);border-radius:0;margin:0 -16px;padding:10px 16px}
 @media(prefers-reduced-motion:reduce){#add,nav .ic,#topbar{transition:none}}
+
+/* simple view */
+button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1.5px solid light-dark(#007aff,#0a84ff);color:light-dark(#007aff,#0a84ff);font:italic 600 13px/1 Georgia,serif;cursor:pointer;vertical-align:middle;position:relative;flex:none}
+button.info::after{content:"";position:absolute;inset:-11px}
+button.info[aria-expanded=true]{background:light-dark(#007aff,#0a84ff);color:#fff}
+button.info:focus-visible{outline:2px solid light-dark(#007aff,#0a84ff);outline-offset:2px}
+p.infoline{display:flex;align-items:center;gap:0;margin:6px 0;color:light-dark(#007aff,#0a84ff);font-size:14px;cursor:pointer;width:max-content}
+p.infoline button.info{margin:0 6px 0 0}
+#pop{position:fixed;z-index:200;background:var(--card);color:inherit;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,.18),0 0 0 .5px var(--sep);max-height:60vh;overflow:auto}
+#pop p{margin:4px 0}
+details.more{margin-top:18px;border-top:.5px solid var(--sep)}
+details.more>summary{cursor:pointer;padding:14px 0;font-weight:600;color:light-dark(#007aff,#0a84ff);list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:" ›";display:inline-block;transition:transform .2s}
+details.more[open]>summary::after{transform:rotate(90deg)}
 @media print{nav,header .sub,.noprint,button,#topbar,#ptr{display:none!important}body{padding:0}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -242,7 +257,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.3.2';
+const VERSION='3.4';
 
 /* ---------- storage ---------- */
 let S;
@@ -400,7 +415,7 @@ function vWard(){
   <div class="seg" role="tablist">
     ${[['in','In ward'],['dis','Discharged'],['all','All']].map(([k,l])=>`<label><input type="radio" name="wt" value="${k}" ${wardTab===k?'checked':''}>${l}</label>`).join('')}
   </div>
-  ${list.length?list.map(card).join(''):`<p class="note">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}<div class="fab-pad"></div>`;
+  ${list.length?list.map(card).join(''):`<p class="note keep">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}<div class="fab-pad"></div>`;
 }
 function card(p){
   const g=gaps(p);
@@ -601,11 +616,12 @@ function vOpd(){
     ${fld('Date',inp('sd',today(),'date'))}
     ${fld('Type',sel('st',[...SCOPIES,'Minor procedure'],SCOPIES[0]))}
     ${fld('IP number',`<input id="sip" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 digits" value="${esc('')}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)">`)}
-    ${fld('Name / procedure',inp('sn',''))}
+    ${fld('Patient name',inp('snm',''))}
+    <label class="f"><span id="snL">Indication (optional)</span><input id="sn" type="text" placeholder="e.g. dyspepsia"></label>
   </div>
   <button class="pri" id="sadd" style="margin-top:8px">Add</button>
-  <table class="stack"><thead><tr><th>Date</th><th>Type</th><th>No</th><th>Name / procedure</th><th></th></tr></thead><tbody>
-  ${s.map(x=>`<tr><td>${fmtD(x.date)}</td><td>${esc(x.t)}</td><td>${esc(x.ip)}</td><td>${esc(x.n)}${x._by?` <span class="note" style="font-size:12px">· ${esc(short(x._by))}</span>`:''}</td><td>${isIntern()?'':`<button class="sm dan" data-sd="${x.id}" aria-label="Delete">✕</button>`}</td></tr>`).join('')}
+  <table class="stack"><thead><tr><th>Date</th><th>Type</th><th>IP no</th><th>Patient</th><th>Details</th><th></th></tr></thead><tbody>
+  ${s.map(x=>`<tr><td>${fmtD(x.date)}</td><td>${esc(x.t)}</td><td>${esc(x.ip)}</td><td>${esc(x.name||'')}</td><td>${esc(x.n)}${x._by?` <span class="note" style="font-size:12px">· ${esc(short(x._by))}</span>`:''}</td><td>${isIntern()?'':`<button class="sm dan" data-sd="${x.id}" aria-label="Delete">✕</button>`}</td></tr>`).join('')}
   </tbody></table>`;
 }
 function bindOpd(){
@@ -615,9 +631,11 @@ function bindOpd(){
     if(had){dialog(`<p><b>${fmtD(d)} is already logged: ${had.n} patients${had._by?', by '+esc(short(had._by)):''}.</b></p><p>Each OPD day is entered once. Change it to ${+n}?</p><div class="row"><button class="pri" id="oR">Change to ${+n}</button><button id="oX">Keep ${had.n}</button></div>`,dl=>{
       $('#oR').onclick=()=>{had.n=+n;save();dl.close();render();toast('Updated')};$('#oX').onclick=()=>dl.close()});return}
     S.opd.push({id:uid(),date:d,n:+n});save();render()};
+  const stF=()=>{const m=$('#st').value==='Minor procedure';$('#snL').textContent=m?'Procedure done':'Indication (optional)';$('#sn').placeholder=m?'e.g. excision of lipoma':'e.g. dyspepsia'};$('#st').onchange=stF;stF();
   $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}if(shut(d))return;
+    if($('#st').value==='Minor procedure'&&!$('#sn').value.trim()){toast('Enter which procedure was done');$('#sn').focus();return}
     if(S.scopies.some(x=>x.ip===ipv&&x.date===d&&x.t===$('#st').value)&&!bindOpd.ok){confirmBox(`${$('#st').value} for IP ${ipv} on ${fmtD(d)} is already in the list. Add it again?`,()=>{bindOpd.ok=1;$('#sadd').click();bindOpd.ok=0});return}
-    S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
+    S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),name:$('#snm').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
   document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{const r=S.opd.find(x=>x.id===b.dataset.od);S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render();buzz(12);undoable('opd',r,'OPD day removed')});
   document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const r=S.scopies.find(x=>x.id===b.dataset.sd);S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render();buzz(12);undoable('scopies',r,'Entry removed')});
 }
@@ -1133,7 +1151,7 @@ function cloudHTML(){
   const who=C.email?`<p>Signed in as <b>${esc(C.email)}</b></p>`:'';
   if(step===4)return `<h2 id="cloudH">Drive sync (encrypted, optional)</h2>${who}<p id="cloudSt">${cloudStatus()}</p>
     <p class="note">Every change is locked with the department passphrase on this phone and sent to the department's Google Drive about 30 seconds later, whenever there is internet. The presenter can then load all units from Drive.</p>
-    <p class="note">${isIntern()?`You are signed in as an <b>intern</b> of Unit ${esc(S.unit)}: you can add and update patients, but not delete entries, sign off a month or change a signed-off month.`:`Everyone on the unit can log patients at the same time. Changes are joined record by record; the same IP number entered twice shows up as a possible duplicate.`}</p>
+    <p class="note keep">${isIntern()?`You are signed in as an <b>intern</b> of Unit ${esc(S.unit)}: you can add and update patients, but not delete entries, sign off a month or change a signed-off month.`:`Everyone on the unit can log patients at the same time. Changes are joined record by record; the same IP number entered twice shows up as a possible duplicate.`}</p>
     <div class="row"><button class="pri" id="cSync">Sync now</button><button id="cShare">Share setup link</button><button class="dan" id="cOff">Sign out</button></div>
     ${teamHTML()}`;
   return `<h2 id="cloudH">Drive sync (encrypted, optional)</h2>
@@ -1146,14 +1164,14 @@ function cloudHTML(){
       <label class="f">Access key<input id="cKey" autocomplete="off"></label></details>
     <button class="pri" id="cL">Next</button>`:
   step===2?`<label class="f">Your email (must be on the approved list)<input id="cEm" type="email" autocomplete="email" inputmode="email" value="${esc(C.codeFor||C.email||'')}"></label>
-    <p class="note"><b>Privacy:</b> only this email address is recorded, to know who is signing in. No other personal details are taken, no Google account access is asked for, and your patients' data is encrypted on this phone before it leaves.</p>
+    <p class="note keep"><b>Privacy:</b> only this email address is recorded, to know who is signing in. No other personal details are taken, no Google account access is asked for, and your patients' data is encrypted on this phone before it leaves.</p>
     ${C.codeFor?`<label class="f">6-digit code sent to ${esc(C.codeFor)}<input id="cCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
       <p class="note">Check spam too. The code works for 10 minutes.</p>
       <div class="row"><button class="pri" id="cV">Sign in</button><button id="cSend">Send a new code</button></div>`:
       `<button class="pri" id="cSend">Email me a code</button>`}
     <p><button class="sm" id="cRe">Use a different setup link</button></p>`:
   `${who}<label class="f">Department passphrase<input id="cPass" type="password" autocomplete="off" placeholder="At least 10 characters"></label>
-    <p class="note">The passphrase is shared in person, never on WhatsApp. If it is lost, nobody can open the Drive copies.</p>
+    <p class="note keep">The passphrase is shared in person, never on WhatsApp. If it is lost, nobody can open the Drive copies.</p>
     <div class="row"><button class="pri" id="cGo">Turn on Drive sync</button><button class="sm" id="cRe">Start again</button></div>`}`;
 }
 function bindCloud(){
@@ -1217,6 +1235,62 @@ function installHTML(){
   <p class="note">Each computer and browser keeps its own data. To move entries between a phone and a computer, back up on one and restore on the other, or use Drive sync.</p>`;
 }
 
+
+/* ---------- Simple view (beta): long notes move behind ⓘ ---------- */
+let SIMPLE=(()=>{try{return localStorage.getItem('sal.simple')!=='0'}catch(e){return true}})();
+function simplify(root){
+  if(!SIMPLE||!root)return;
+  const notes=[...root.querySelectorAll('p.note:not(.keep):not([id]):not([aria-live]):not([data-s])')].filter(n=>!n.closest('.warn,.keep,#pop,label')&&n.textContent.trim().length>90);
+  notes.forEach(n=>{
+    if(n.dataset.s)return;
+    n.dataset.s='1';
+    // gather following notes too (they share one ⓘ)
+    const group=[n];let x=n.nextElementSibling;
+    while(x&&notes.includes(x)){x.dataset.s='1';group.push(x);x=x.nextElementSibling}
+    const html=group.map(g=>'<p>'+g.innerHTML+'</p>').join('');
+    group.forEach(g=>g.hidden=true);
+    const b=document.createElement('button');b.type='button';b.className='info';b.textContent='i';
+    b.setAttribute('aria-label','More information');b.setAttribute('aria-expanded','false');b._html=html;
+    const prev=n.previousElementSibling;
+    if(prev&&/^(H2|H3|LEGEND)$/.test(prev.tagName)&&!prev.querySelector('.info'))prev.appendChild(b);
+    else{const w=document.createElement('p');w.className='infoline';w.appendChild(b);
+      const t=document.createElement('span');t.textContent='Details';t.className='infol';w.appendChild(t);
+      w.onclick=e=>{if(e.target!==b)b.click()};n.before(w)}
+  });
+}
+(function(){
+  let pop=null,cur=null,hoverT=0,shownAt=0;
+  function hide(){if(!pop)return;pop.remove();pop=null;if(cur)cur.setAttribute('aria-expanded','false');cur=null}
+  function show(b){
+    if(cur===b)return hide();hide();
+    cur=b;shownAt=Date.now();b.setAttribute('aria-expanded','true');
+    pop=document.createElement('div');pop.id='pop';pop.setAttribute('role','tooltip');pop.innerHTML=b._html;
+    pop.onmouseenter=()=>clearTimeout(hoverT);pop.onmouseleave=()=>{hoverT=setTimeout(hide,250)};
+    document.body.appendChild(pop);
+    const r=b.getBoundingClientRect(),w=Math.min(340,innerWidth-24);pop.style.width=w+'px';
+    let left=Math.max(12,Math.min(r.left+r.width/2-w/2,innerWidth-w-12));
+    const h=pop.offsetHeight;let top=r.bottom+8,up=false;
+    if(top+h>innerHeight-12&&r.top-h-8>12){top=r.top-h-8;up=true}
+    pop.style.left=left+'px';pop.style.top=top+'px';
+    anim(pop,[{opacity:0,transform:`translateY(${up?6:-6}px) scale(.97)`},{opacity:1,transform:'none'}],{duration:180,easing:IOS_EASE});
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('button.info');
+    if(b){e.preventDefault();e.stopPropagation();if(cur===b&&Date.now()-shownAt<700)return;show(b);return}
+    if(pop&&!pop.contains(e.target))hide();
+  },true);
+  const fine=matchMedia('(hover:hover) and (pointer:fine)');
+  document.addEventListener('mouseover',e=>{if(!fine.matches)return;const b=e.target.closest&&e.target.closest('button.info');if(b){clearTimeout(hoverT);if(cur!==b)show(b)}});
+  document.addEventListener('mouseout',e=>{if(!fine.matches)return;const b=e.target.closest&&e.target.closest('button.info');if(b&&b===cur)hoverT=setTimeout(hide,250)});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
+  addEventListener('scroll',()=>{if(Date.now()-shownAt>400)hide()},{passive:true});addEventListener('resize',hide);
+  window.hidePop=hide;
+  addEventListener('DOMContentLoaded',()=>{
+    const app=document.getElementById('app');if(!app)return;
+    let q=false;new MutationObserver(()=>{if(q)return;q=true;queueMicrotask(()=>{q=false;simplify(app);simplify(document.getElementById('dlg'));simplify(document.getElementById('sheet'))})}).observe(document.body,{childList:true,subtree:true});
+    simplify(app);
+  });
+})();
 /* ---------- BACKUP view ---------- */
 function vMore(){
   const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
@@ -1228,24 +1302,28 @@ function vMore(){
   <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
   ${storageOK?'':'<div class="warn"><b>This browser is not letting the app save data.</b> Anything you enter will be lost when you close it.</div>'}
   ${cloudHTML()}
+  <h2>How to use</h2>
+  <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
+  <div class="chk" style="margin:12px 0 0"><label><input type="checkbox" id="simpleT" ${SIMPLE?'checked':''}>Simple view (beta)</label></div>
+  <p class="note">Simple view hides longer explanations behind ⓘ buttons. Tap one (or point at it on a computer) to read it. Switch off to always show the full text.</p>
   ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
   <h2>App updates</h2>
   <p>Android app version <b>1.${apkVer()}</b>${apkLatest?(apkLatest>apkVer()?` · <span class="tag w">version 1.${apkLatest} is available</span>`:' · <span class="tag ok">up to date</span>'):''}. The screens and features update by themselves whenever there is internet; this checks for a newer Android app.</p>
   <div class="chk" style="margin:8px 0"><label><input type="checkbox" id="upAuto" ${updPrefs().auto?'checked':''}>Check for app updates automatically</label></div>
   <button id="upNow">${apkLatest>apkVer()?'Update now':'Check for updates'}</button>`:
-  `<h2>Android app (optional)</h2><p class="note">An Android app version adds automatic backups that survive uninstalling. Your data in this browser does not move across by itself: back up here first, then restore the file in the app.</p><p><a href="${APK_URL}">Download the Android app (APK)</a></p>`}
+  `${SIMPLE?'<details class="more"><summary>More options</summary>':''}<h2>Android app (optional)</h2><p class="note">An Android app version adds automatic backups that survive uninstalling. Your data in this browser does not move across by itself: back up here first, then restore the file in the app.</p><p><a href="${APK_URL}">Download the Android app (APK)</a></p>`}
   ${installHTML()}
-  <h2>How to use</h2>
-  <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
   <h2>Handing over to the next PG</h2>
   <p class="note">Back up here, send the file to the next PG, and they restore it on their phone. Everything carries over, including patients still in the ward.</p>
+  ${SIMPLE&&!IN_APK?'</details>':''}
   <h2>Sample data</h2>
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
   </div>
-  <p class="note" style="margin-top:24px">Surgery audit log · version ${VERSION} · ${cloudOn()?'Drive sync is on: only encrypted copies leave this phone.':'Data stays on this phone unless you turn on Drive sync.'}</p>`;
+  <p class="note keep" style="margin-top:24px">Surgery audit log · version ${VERSION} · ${cloudOn()?'Drive sync is on: only encrypted copies leave this phone.':'Data stays on this phone unless you turn on Drive sync.'}</p>`;
 }
 function bindMore(){
+  const st=$('#simpleT');if(st)st.onchange=()=>{SIMPLE=st.checked;try{localStorage.setItem('sal.simple',SIMPLE?'1':'0')}catch(e){}render();toast(SIMPLE?'Simple view on':'Full text on')};
   $('#bk').onclick=doBackup;
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   bindCloud();
@@ -1273,7 +1351,7 @@ function loadDemo(){
     P({ip:'26143002',name:'Kavya R',type:'OP',doa:d(14),dx:'Sebaceous cyst back',room:'',procs:[{name:'Excision',date:d(14),minor:true}]})
   );
   S.opd.push(...[4,8,15,18,22].map((x,i)=>({id:uid(),date:d(x),n:[30,55,50,17,36][i]})));
-  S.scopies.push({id:uid(),date:d(8),t:'UGI scopy',ip:'26140870',n:'Dyspepsia'},{id:uid(),date:d(15),t:'Colonoscopy',ip:'26142215',n:'Bleeding PR'});
+  S.scopies.push({id:uid(),date:d(8),t:'UGI scopy',ip:'26140870',name:'Anil P',n:'Dyspepsia'},{id:uid(),date:d(15),t:'Colonoscopy',ip:'26142215',name:'Lakshmi S',n:'Bleeding PR'});
 }
 
 /* ---------- walkthrough ---------- */
