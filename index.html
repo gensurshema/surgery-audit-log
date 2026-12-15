@@ -242,7 +242,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.3.1';
+const VERSION='3.3.2';
 
 /* ---------- storage ---------- */
 let S;
@@ -1280,21 +1280,21 @@ function loadDemo(){
 const TOURS={
  unit:[
   {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.'},
-  {v:'ward',el:'#unitSel',t:'1 · Pick your unit',b:'Choose your unit here once. The month next to it decides which month the report shows.'},
-  {v:'ward',el:'#add',t:'2 · On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
-  {v:'ward',el:'.pt||.stat',t:'3 · OT day and discharge',b:'Tap a patient to add procedures (OT class, package, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
-  {v:'ward',el:'nav button[data-v=opd]',t:'4 · OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
-  {v:'ward',el:'nav button[data-v=report]',t:'5 · Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then export the file for the presenter.'},
-  {v:'ward',el:'nav button[data-v=more]',t:'6 · Keep your entries safe',b:'Entries are saved on this phone. Sign in to Drive sync here (optional) to keep an encrypted copy and share with your unit, or back up every week and send the file to yourself. You can replay this walkthrough from here.'},
-  {t:'You\'re set',b:'Tips: swipe from the left edge to go back, and tap Undo if you delete something by mistake. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
+  {v:'ward',el:'#unitSel',t:'Pick your unit',b:'Choose your unit here once. The month next to it decides which month the report shows.'},
+  {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
+  {v:'ward',el:'.pt||.stat',t:'OT day and discharge',b:'Tap a patient to add procedures (OT class, package, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
+  {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
+  {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (with Drive sync on, the presenter can load it from Drive).'},
+  {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Entries are saved on this phone. Sign in to Drive sync here (optional) to keep an encrypted copy and share with your unit, or back up every week and send the file to yourself. You can replay this walkthrough from here.'},
+  {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and tap Undo if you delete something by mistake. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
  pres:[
   {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. Work top to bottom.'},
-  {v:'pres',el:'#pM',t:'1 · Month',b:'Set the month you are presenting.'},
-  {v:'pres',el:'#pF',t:'2 · Unit files',b:'Load the files PGs sent you, all at once. Each unit\'s checks appear below; tap Copy list to send them what to fix.'},
-  {v:'pres',el:'[data-man]',t:'3 · Units without the app',b:'For a unit that gave paper sheets, tap Enter manually and type its counts.'},
-  {v:'pres',el:'#pT',t:'4 · Last month\'s presentation',b:'Load last month\'s final .pptx. Its numbers become the ones in brackets.'},
-  {v:'pres',el:'[data-ph]',t:'5 · Photos',b:'Add each unit\'s photos of the signed Discharge and WHO sheets.'},
-  {v:'pres',el:'#pGo',t:'6 · Make it',b:'Make the presentation, read the warnings, save it, and look through every slide before presenting.'}]};
+  {v:'pres',el:'#pM',t:'Month',b:'Set the month you are presenting.'},
+  {v:'pres',el:'#pF',t:'Unit files',b:'With Drive sync on, tap Load all units from Drive. Otherwise load the files PGs sent you, all at once. Each unit\'s checks appear below; tap Copy list to send them what to fix.'},
+  {v:'pres',el:'[data-man]',t:'Units without the app',b:'For a unit that gave paper sheets, tap Enter manually and type its counts.'},
+  {v:'pres',el:'#pT',t:'Last month\'s presentation',b:'Load last month\'s final .pptx. Its numbers become the ones in brackets.'},
+  {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos of the signed Discharge and WHO sheets.'},
+  {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation, read the warnings, save it, and look through every slide before presenting.'}]};
 let TS=null;
 function tourSeen(k,v){try{const o=JSON.parse(localStorage.getItem('sal.tour')||'{}');if(v){o[k]=1;localStorage.setItem('sal.tour',JSON.stringify(o))}return !!o[k]}catch(e){return true}}
 function tour(k){TS={k,i:0};editing=null;tourStep()}
