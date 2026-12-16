@@ -38,7 +38,7 @@ function manualR(m){
 }
 function manualView(u){
   const m=P.manual[u]=P.manual[u]||blankM();
-  const num=(path,label)=>{const [a,b]=path.split('.');return `<label class="f">${esc(label)}<input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" value="${esc(m[a][b]??'')}"></label>`};
+  const num=(path,label)=>{const [a,b]=path.split('.');return `<label class="f">${esc(label)}<input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
   const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
   const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="grid" style="margin:6px 0">${fields.map(([f,l,opts])=>opts?`<label class="f">${l}<select data-r="${key}.${i}.${f}">${opts.map(o=>`<option ${o===(x[f]||'')?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`:`<label class="f">${l}<input data-r="${key}.${i}.${f}" value="${esc(x[f]||'')}"></label>`).join('')}<button class="sm dan" style="align-self:end;justify-self:start" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add</button>`;
   return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
