@@ -159,6 +159,9 @@ button.dan{color:var(--bad)}
 .chk{gap:8px}
 .chk label{border:0;background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-weight:600;gap:6px}
 #app>.chk label,#app>div>.chk label{background:var(--bg);box-shadow:var(--shadow)}
+/* a ticked option is yellow here too (kept apart from .on: old iPhones drop a whole rule that contains :has) */
+#app>.chk label:has(input:checked),#app>div>.chk label:has(input:checked){background:var(--acc);color:var(--accink)}
+#app>.chk label.on,#app>div>.chk label.on{background:var(--acc);color:var(--accink)}
 .chk input{appearance:none;-webkit-appearance:none;width:0;height:0;margin:0;border:0;min-height:0;padding:0;position:absolute;opacity:0}
 .chk label:has(input:checked){background:var(--acc);color:var(--accink)}
 .chk label:has(input:checked)::before{content:'';width:12px;height:7px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:translateY(-2px) rotate(-45deg);margin-right:2px}
@@ -279,7 +282,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.5';
+const VERSION='3.5.1';
 
 /* ---------- storage ---------- */
 let S;
