@@ -23,10 +23,10 @@ Needs g++, ffmpeg and the Liberation Sans font.
 
 ## Music
 
-`music.cpp` composes the soundtrack from scratch (no samples, so nothing to license). It reads the same `scenes.txt`, so chords change with the steps and each tap gets a soft note. Keep step lengths to whole or half seconds so they stay on the beat.
+`music.cpp` composes the soundtrack from scratch (no samples, so nothing to license). It reads the same `scenes.txt`, so chords change with the steps and each tap gets a soft low thud. The style is cinematic: a muted clock, string ostinato, organ, low brass and drums in one long build. (The earlier, quieter piano version is in the git history.) Keep step lengths to whole or half seconds so they stay on the beat.
 
 ```
 g++ -O2 -std=c++17 music.cpp -o music
 ./music shots/scenes.txt music.wav
-ffmpeg -i how-to-use.mp4 -i music.wav -map 0:v -map 1:a -c:v copy -af "volume=-4dB,alimiter=limit=0.8:level=false" -c:a aac -b:a 160k -ar 48000 -movflags +faststart how-to-use-music.mp4
+ffmpeg -i how-to-use.mp4 -i music.wav -map 0:v -map 1:a -c:v copy -af "volume=6.7dB,alimiter=limit=0.8:level=false" -c:a aac -b:a 192k -ar 48000 -movflags +faststart how-to-use-music.mp4
 ```
