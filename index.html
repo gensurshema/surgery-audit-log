@@ -210,6 +210,8 @@ dialog{padding:20px}
 
 a.vid{display:inline-block;padding:10px 0;min-height:24px}
 /* simple view */
+button.txt{all:unset;box-sizing:border-box;cursor:pointer;color:var(--ld17);font-size:14px;font-weight:600;padding:12px 0;min-height:44px}
+button.txt:focus-visible{outline:2px solid var(--ld17);outline-offset:2px;border-radius:4px}
 button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1.5px solid var(--ld17);color:var(--ld17);font:italic 600 13px/1 Georgia,serif;cursor:pointer;vertical-align:middle;position:relative;flex:none}
 button.info::after{content:"";position:absolute;top:-11px;right:-11px;bottom:-11px;left:-11px}
 button.info[aria-expanded=true]{background:var(--ld17);color:#fff}
@@ -277,7 +279,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.4.4';
+const VERSION='3.5';
 
 /* ---------- storage ---------- */
 let S;
@@ -470,7 +472,7 @@ function bindWard(){
 
 /* ---------- PATIENT FORM ---------- */
 const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${opts.map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(lbl(o))}</option>`).join('')}</select>`;
-/* an ⓘ beside a field label; always there, in Simple view or not */
+/* an ⓘ beside a field label; always there, in the simple and the advanced view */
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
 const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
@@ -1260,7 +1262,7 @@ function installHTML(){
 }
 
 
-/* ---------- Simple view (beta): long notes move behind ⓘ ---------- */
+/* ---------- Simple view, the default: long notes sit behind ⓘ. Advanced view (link at the end of the Backup tab) shows them in full ---------- */
 let SIMPLE=(()=>{try{return localStorage.getItem('sal.simple')!=='0'}catch(e){return true}})();
 function simplify(root){
   if(!SIMPLE||!root)return;
@@ -1329,8 +1331,6 @@ function vMore(){
   <h2>How to use</h2>
   <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
   <p><a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a></p>
-  <div class="chk" style="margin:12px 0 0"><label><input type="checkbox" id="simpleT" ${SIMPLE?'checked':''}>Simple view (beta)</label></div>
-  <p class="note">Simple view hides longer explanations behind ⓘ buttons. Tap one (or point at it on a computer) to read it. Switch off to always show the full text.</p>
   ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
   <h2>App updates</h2>
   <p>Android app version <b>1.${apkVer()}</b>${apkLatest?(apkLatest>apkVer()?` · <span class="tag w">version 1.${apkLatest} is available</span>`:' · <span class="tag ok">up to date</span>'):''}. The screens and features update by themselves whenever there is internet; this checks for a newer Android app.</p>
@@ -1345,10 +1345,11 @@ function vMore(){
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
   </div>
-  <p class="note keep" style="margin-top:24px">Surgery audit log · version ${VERSION} · ${cloudOn()?'Drive sync is on: only encrypted copies leave this phone.':'Data stays on this phone unless you turn on Drive sync.'}</p>`;
+  <p class="note keep" style="margin-top:24px">Surgery audit log · version ${VERSION} · ${cloudOn()?'Drive sync is on: only encrypted copies leave this phone.':'Data stays on this phone unless you turn on Drive sync.'}</p>
+  <button type="button" class="txt" id="advT">${SIMPLE?'Advanced view':'Back to simple view'}</button>`;
 }
 function bindMore(){
-  const st=$('#simpleT');if(st)st.onchange=()=>{SIMPLE=st.checked;try{localStorage.setItem('sal.simple',SIMPLE?'1':'0')}catch(e){}render();toast(SIMPLE?'Simple view on':'Full text on')};
+  $('#advT').onclick=()=>{SIMPLE=!SIMPLE;try{localStorage.setItem('sal.simple',SIMPLE?'1':'0')}catch(e){}render();const a=$('#advT');a.scrollIntoView({block:'center'});a.focus({preventScroll:true});toast(SIMPLE?'Back to the simple view':'Advanced view: all explanations shown')};
   $('#bk').onclick=doBackup;
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   bindCloud();
