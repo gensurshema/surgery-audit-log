@@ -277,7 +277,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.4.3';
+const VERSION='3.4.4';
 
 /* ---------- storage ---------- */
 let S;
@@ -555,7 +555,7 @@ function vForm(){
     ${p.discharged?`<div class="grid" style="margin-top:8px">
       ${fld('Date of discharge',`<input id="dod" type="date" value="${esc(p.dod)}" min="${esc(p.doa)}">`)}
       ${fld('T1'+infoB('About T1','<p><b>T1: discharge confirmed</b></p><p>The time staff confirmed that the patient can be discharged.</p>'),inp('t1',p.t1,'time'))}
-      ${fld('T2'+infoB('About T2','<p><b>T2: discharge processed</b></p><p>The time the discharge was processed.</p><p>T2 − T1 should be 20 minutes or less. If it is longer, give the reason in Remarks.</p>'),inp('t2',p.t2,'time'))}
+      ${fld('T2'+infoB('About T2','<p><b>T2: discharge processed</b></p><p>The time the discharge copies and the filled orange sheet were given to the sisters.</p><p>T2 − T1 should be 20 minutes or less. If it is longer, give the reason in Remarks.</p>'),inp('t2',p.t2,'time'))}
       ${fld('Remarks',inp('drem',p.drem,'text','e.g. DAMA'))}
     </div>
     <p id="dhint" class="note" aria-live="polite">${dHint(p)}</p>
