@@ -208,6 +208,7 @@ dialog{padding:20px}
 .sticky{border-top:.5px solid var(--sep);border-radius:0;margin:0 -16px;padding:10px 16px}
 @media(prefers-reduced-motion:reduce){#add,nav .ic,#topbar{transition:none}}
 
+a.vid{display:inline-block;padding:10px 0;min-height:24px}
 /* simple view */
 button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1.5px solid var(--ld17);color:var(--ld17);font:italic 600 13px/1 Georgia,serif;cursor:pointer;vertical-align:middle;position:relative;flex:none}
 button.info::after{content:"";position:absolute;top:-11px;right:-11px;bottom:-11px;left:-11px}
@@ -275,7 +276,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.4.1';
+const VERSION='3.4.2';
 
 /* ---------- storage ---------- */
 let S;
@@ -1324,6 +1325,7 @@ function vMore(){
   ${cloudHTML()}
   <h2>How to use</h2>
   <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
+  <p><a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a></p>
   <div class="chk" style="margin:12px 0 0"><label><input type="checkbox" id="simpleT" ${SIMPLE?'checked':''}>Simple view (beta)</label></div>
   <p class="note">Simple view hides longer explanations behind ⓘ buttons. Tap one (or point at it on a computer) to read it. Switch off to always show the full text.</p>
   ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
@@ -1375,9 +1377,11 @@ function loadDemo(){
 }
 
 /* ---------- walkthrough ---------- */
+/* opens on YouTube only when tapped: nothing is loaded from YouTube inside the app */
+const VIDEO='https://www.youtube.com/shorts/I4J8a0e5IV8';
 const TOURS={
  unit:[
-  {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.'},
+  {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.',x:`<a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a>`},
   {v:'ward',el:'#unitSel',t:'Pick your unit',b:'Choose your unit here once. The month next to it decides which month the report shows.'},
   {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
   {v:'ward',el:'.pt||.stat',t:'OT day and discharge',b:'Tap a patient to add procedures (OT class, package, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
@@ -1404,7 +1408,7 @@ function tourStep(){
   if(st.v&&(view!==st.v||editing)){view=st.v;editing=null;render()}
   let box=$('#tourBox'),card=$('#tourCard');
   if(!box){box=document.createElement('div');box.id='tourBox';document.body.appendChild(box);card=document.createElement('div');card.id='tourCard';card.setAttribute('role','dialog');card.setAttribute('aria-live','polite');document.body.appendChild(card);document.addEventListener('keydown',tourKey)}
-  card.innerHTML=`<h3>${st.t}</h3><p>${st.b}</p><div class="row"><span class="dots grow">${TS.i+1} of ${L.length}</span>${TS.i?'<button class="sm" id="tB">Back</button>':''}<button class="sm" id="tS">Skip</button><button class="pri sm" id="tN">${TS.i===L.length-1?'Done':'Next'}</button></div>`;
+  card.innerHTML=`<h3>${st.t}</h3><p>${st.b}</p>${st.x||''}<div class="row"><span class="dots grow">${TS.i+1} of ${L.length}</span>${TS.i?'<button class="sm" id="tB">Back</button>':''}<button class="sm" id="tS">Skip</button><button class="pri sm" id="tN">${TS.i===L.length-1?'Done':'Next'}</button></div>`;
   $('#tN').onclick=()=>tourMove(1);$('#tS').onclick=()=>{tourSeen(TS.k,1);tourEnd()};const b=$('#tB');if(b)b.onclick=()=>tourMove(-1);
   const el=st.el?st.el.split('||').map(x=>document.querySelector(x)).find(Boolean)||null:null;
   const place=()=>{
