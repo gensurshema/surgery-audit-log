@@ -97,7 +97,7 @@ video('6-month-report', 'Month end?', 'The tables are already made', 'Month *clo
   await S.centre('#expMonth');
   await S.shot('*Sign off*', '', { tap: '#expMonth', zoom: 1.5 });
   await p.click('#expMonth'); await S.wait(500);
-  await S.type('A PG puts *their name* to it', 'Interns can log, PGs sign off', [['#sgN', 'Dr Anand']], { focus: '#sgN', zoom: 1.4 });
+  await S.type('A PG *signs it*', 'Interns can log, PGs sign off', [['#sgN', 'Dr Anand']], { focus: '#sgN', zoom: 1.4 });
   await p.locator('label:has(#sgC)').click(); await S.wait(300);
   await S.shot('Checked? *Export.*', 'One file for the presenter', { tap: '#sgOk', zoom: 1.5 });
 });
