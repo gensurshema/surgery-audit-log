@@ -216,6 +216,7 @@ button.info[aria-expanded=true]{background:var(--ld17);color:#fff}
 button.info:focus-visible{outline:2px solid var(--ld17);outline-offset:2px}
 p.infoline{display:flex;align-items:center;gap:0;margin:6px 0;color:var(--ld17);font-size:14px;cursor:pointer;width:max-content}
 p.infoline button.info{margin:0 6px 0 0}
+button.info.lab{margin:-4px 0 -4px 7px}button.info.lab::after{bottom:-3px}
 #pop{position:fixed;z-index:200;background:var(--card);color:inherit;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,.18),0 0 0 .5px var(--sep);max-height:60vh;overflow:auto}
 #pop p{margin:4px 0}
 details.more{margin-top:18px;border-top:.5px solid var(--sep)}
@@ -276,7 +277,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.4.2';
+const VERSION='3.4.3';
 
 /* ---------- storage ---------- */
 let S;
@@ -469,6 +470,8 @@ function bindWard(){
 
 /* ---------- PATIENT FORM ---------- */
 const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${opts.map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(lbl(o))}</option>`).join('')}</select>`;
+/* an ⓘ beside a field label; always there, in Simple view or not */
+const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
 const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
 function vForm(){
@@ -551,8 +554,8 @@ function vForm(){
     <div class="chk"><label><input type="checkbox" id="dis" ${p.discharged?'checked':''}>Discharged</label></div>
     ${p.discharged?`<div class="grid" style="margin-top:8px">
       ${fld('Date of discharge',`<input id="dod" type="date" value="${esc(p.dod)}" min="${esc(p.doa)}">`)}
-      ${fld('T1',inp('t1',p.t1,'time'))}
-      ${fld('T2',inp('t2',p.t2,'time'))}
+      ${fld('T1'+infoB('About T1','<p><b>T1: discharge confirmed</b></p><p>The time staff confirmed that the patient can be discharged.</p>'),inp('t1',p.t1,'time'))}
+      ${fld('T2'+infoB('About T2','<p><b>T2: discharge processed</b></p><p>The time the discharge was processed.</p><p>T2 − T1 should be 20 minutes or less. If it is longer, give the reason in Remarks.</p>'),inp('t2',p.t2,'time'))}
       ${fld('Remarks',inp('drem',p.drem,'text','e.g. DAMA'))}
     </div>
     <p id="dhint" class="note" aria-live="polite">${dHint(p)}</p>
@@ -1285,7 +1288,7 @@ function simplify(root){
   function show(b){
     if(cur===b)return hide();hide();
     cur=b;shownAt=Date.now();b.setAttribute('aria-expanded','true');
-    pop=document.createElement('div');pop.id='pop';pop.setAttribute('role','tooltip');pop.innerHTML=b._html;
+    pop=document.createElement('div');pop.id='pop';pop.setAttribute('role','tooltip');pop.innerHTML=b._html||b.dataset.info;
     pop.onmouseenter=()=>clearTimeout(hoverT);pop.onmouseleave=()=>{hoverT=setTimeout(hide,250)};
     document.body.appendChild(pop);
     const r=b.getBoundingClientRect(),w=Math.min(340,innerWidth-24);pop.style.width=w+'px';
