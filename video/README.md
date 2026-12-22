@@ -20,3 +20,13 @@ g++ -O2 -std=c++17 render.cpp -o render
 ```
 
 Needs g++, ffmpeg and the Liberation Sans font.
+
+## Music
+
+`music.cpp` composes the soundtrack from scratch (no samples, so nothing to license). It reads the same `scenes.txt`, so chords change with the steps and each tap gets a soft note. Keep step lengths to whole or half seconds so they stay on the beat.
+
+```
+g++ -O2 -std=c++17 music.cpp -o music
+./music shots/scenes.txt music.wav
+ffmpeg -i how-to-use.mp4 -i music.wav -map 0:v -map 1:a -c:v copy -af "volume=-4dB,alimiter=limit=0.8:level=false" -c:a aac -b:a 160k -ar 48000 -movflags +faststart how-to-use-music.mp4
+```
