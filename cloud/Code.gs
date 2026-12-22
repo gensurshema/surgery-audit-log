@@ -10,6 +10,8 @@
  * The only personal detail kept is the email address (in the sheet you fill
  * and in the sign-in log).
  *
+ * Feedback sent from the app goes to a separate sheet, "Audit log feedback", with no name or email.
+ *
  * Setup (once): see cloud/SETUP.md on GitHub. In short:
  *   1. Run setup() and allow access when Google asks.
  *   2. Copy the access key from the Execution log.
@@ -58,8 +60,9 @@ function doPost(e) {
     var b = JSON.parse(e.postData.contents);
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
+    if (b.action === 'feedback') return out_(feedback_(b));   // no sign-in: anyone using the app can send it
     if (b.key !== P.getProperty('KEY')) return out_({ ok: false, auth: 'key', error: 'Wrong access key.' });
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 3 });
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 4 });
 
     /* ----- sign-in ----- */
     if (b.action === 'login') {
@@ -172,6 +175,44 @@ function seen_(unit, who, dev, role) {
     if (got) P.setProperty(k, JSON.stringify(m));
     return Object.keys(m).map(function (x) { return m[x]; });
   } finally { if (got) lock.releaseLock(); }
+}
+
+/* ---------- feedback from the app ----------
+   Kept in its own sheet, "Audit log feedback", so it can be read or shared without the approved list.
+   No email or name is taken. It can only add rows: nothing can be read back through the web address. */
+var FEEDBACK_PER_DAY = 100;
+function feedback_(b) {
+  var text = String(b.text || '').trim().slice(0, 1000);
+  if (text.length < 5) return { ok: false, error: 'The feedback is empty.' };
+  text = text.replace(/\d(?:[\s-]*\d){7,}/g, '[number removed]');
+  var kind = ['Problem', 'Idea', 'Other'].indexOf(b.kind) >= 0 ? b.kind : 'Other';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var P = PropertiesService.getScriptProperties(), c = CacheService.getScriptCache();
+    var id = 'F_' + hash_(String(b.id || text));
+    if (c.get(id)) return { ok: true, feedback: true };                     // the phone sent it twice
+    var day = new Date().toISOString().slice(0, 10), n = String(P.getProperty('FBN') || '').split('|');
+    var count = n[0] === day ? +n[1] : 0;
+    if (count >= FEEDBACK_PER_DAY) return { ok: false, error: 'The feedback box is full for today. Try again tomorrow.' };
+    feedbackSheet_().appendRow([new Date(), kind, plain_(text), plain_(String(b.ver || '').slice(0, 12)), plain_(String(b.device || '').slice(0, 20)), '']);
+    P.setProperty('FBN', day + '|' + (count + 1));
+    c.put(id, '1', 21600);
+    return { ok: true, feedback: true };
+  } finally { lock.releaseLock(); }
+}
+/* text starting with = + - @ would run as a formula in Sheets */
+function plain_(s) { return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; }
+function feedbackSheet_() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('FEEDBACK');
+  if (id) { try { if (!DriveApp.getFileById(id).isTrashed()) return SpreadsheetApp.openById(id).getSheets()[0]; } catch (e) {} }
+  var s = SpreadsheetApp.create('Audit log feedback'), t = s.getSheets()[0];
+  t.setName('Feedback');
+  t.appendRow(['Time', 'Type', 'Feedback', 'App version', 'Device', 'Status']);
+  t.setFrozenRows(1);
+  DriveApp.getFileById(s.getId()).moveTo(folder_());
+  p.setProperty('FEEDBACK', s.getId());
+  return t;
 }
 
 /* ---------- approved list and log (a Google Sheet in the folder) ---------- */

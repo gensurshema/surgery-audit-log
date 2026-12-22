@@ -282,7 +282,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.5.1';
+const VERSION='3.6';
 
 /* ---------- storage ---------- */
 let S;
@@ -1320,6 +1320,46 @@ function simplify(root){
     simplify(app);
   });
 })();
+/* ---------- feedback ----------
+   Goes to a separate "Audit log feedback" sheet in the department Drive, through the same script as the sync.
+   Sent: the text, its type, the app version and the kind of device. Never a name, email, unit or any patient record.
+   Without internet (or until the script is ready) it waits on the phone and is sent later. */
+const FEEDBACK_URL='';   // the script's web app address, for phones that have not opened a setup link
+const FBK='sal.fb';
+const fbQ=()=>{try{const q=JSON.parse(localStorage.getItem(FBK));return Array.isArray(q)?q:[]}catch(e){return []}};
+const fbSet=q=>{try{localStorage.setItem(FBK,JSON.stringify(q.slice(-20)));return true}catch(e){return false}};
+/* patient details do not belong in feedback */
+function fbPrivate(t){
+  if(/\d{8}/.test(t.replace(/[\s-]/g,'')))return 'This looks like it has an IP or phone number in it. Please take it out before sending.';
+  const low=' '+t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' ';
+  const hit=[...S.patients,...S.scopies].find(p=>{const n=String(p.name||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();return n.length>3&&low.includes(' '+n+' ')});
+  return hit?`This mentions a patient (${hit.name}). Please take the name out before sending.`:''}
+let fbBusy=null;
+function fbFlush(){return fbBusy||(fbBusy=(async()=>{
+  const url=C.url||FEEDBACK_URL;if(!url)return;
+  for(const f of fbQ()){
+    const j=await api({action:'feedback',...f},{url,key:C.key||''});
+    if(!j.feedback)throw new Error('The Drive script needs its update first.');
+    fbSet(fbQ().filter(x=>x.id!==f.id))}
+})().finally(()=>{fbBusy=null}))}
+function fbOpen(){
+  dialog(`<h2 style="margin-top:0">Feedback</h2>
+  <div class="chk" role="radiogroup" aria-label="Type of feedback">${['Problem','Idea','Other'].map((k,i)=>`<label><input type="radio" name="fbk" value="${k}" ${i?'':'checked'}>${k}</label>`).join('')}</div>
+  <label class="f" style="margin-top:12px">What happened, or what would help?<textarea id="fbT" rows="5" maxlength="1000"></textarea></label>
+  <p class="note keep">Anonymous. Please leave out patient names and IP numbers.</p>
+  <p id="fbE" role="alert" style="color:var(--bad);font-weight:600"></p>
+  <div class="row"><button class="pri" id="fbS">Send</button><button id="fbX">Cancel</button></div>`,d=>{
+    $('#fbX').onclick=()=>d.close();
+    $('#fbS').onclick=async()=>{
+      const t=$('#fbT').value.trim(),err=m=>{$('#fbE').textContent=m};
+      if(t.length<5)return err('Please write a few words first.');
+      const pv=fbPrivate(t);if(pv)return err(pv);
+      const kind=(d.querySelector('input[name=fbk]:checked')||{}).value||'Other';
+      if(!fbSet([...fbQ(),{id:uid(),kind,text:t,ver:VERSION,device:IN_APK?'Android app':/iPhone|iPad/i.test(navigator.userAgent)?'iPhone':/Android/i.test(navigator.userAgent)?'Android browser':'Computer'}]))return err('This phone is not letting the app save. Please try again.');
+      $('#fbS').disabled=true;$('#fbS').textContent='Sending…';
+      try{await fbFlush()}catch(e){}
+      d.close();toast(fbQ().length?'Saved. It will be sent later by itself':'Thank you. Feedback sent');if(view==='more')render()}})}
+setTimeout(()=>{if(fbQ().length)fbFlush().catch(()=>{})},5000);
 /* ---------- BACKUP view ---------- */
 function vMore(){
   const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
@@ -1344,6 +1384,10 @@ function vMore(){
   <h2>Handing over to the next PG</h2>
   <p class="note">Back up here, send the file to the next PG, and they restore it on their phone. Everything carries over, including patients still in the ward.</p>
   ${SIMPLE&&!IN_APK?'</details>':''}
+  <h2>Feedback</h2>
+  <p>Something wrong, confusing or missing? Tell us. No sign-in needed.</p>
+  <button type="button" id="fbGo">Give feedback</button>
+  ${fbQ().length?`<p class="note keep">${fbQ().length} waiting to be sent.</p>`:''}
   <h2>Sample data</h2>
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
@@ -1353,7 +1397,7 @@ function vMore(){
 }
 function bindMore(){
   $('#advT').onclick=()=>{SIMPLE=!SIMPLE;try{localStorage.setItem('sal.simple',SIMPLE?'1':'0')}catch(e){}render();const a=$('#advT');a.scrollIntoView({block:'center'});a.focus({preventScroll:true});toast(SIMPLE?'Back to the simple view':'Advanced view: all explanations shown')};
-  $('#bk').onclick=doBackup;
+  $('#bk').onclick=doBackup;$('#fbGo').onclick=fbOpen;
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   bindCloud();
   const i2=$('#instGo2');if(i2)i2.onclick=doInstall;

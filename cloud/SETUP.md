@@ -95,6 +95,10 @@ After that, the phone syncs about 30 seconds after each change, whenever it has 
 - **Old copies**: the `history` folder keeps a daily copy of each unit for 180 days.
 - **Changed `Code.gs`** (an app update, such as team sync in version 3.1): paste the new code, then go to **Deploy**, then **Manage deployments**, click the pencil icon, choose **Version: New version**, and click **Deploy**. The URL stays the same.
 
+## Feedback
+
+Anyone using the app can send feedback from the Backup tab, without signing in. It is added to a sheet called **Audit log feedback** in the same Drive folder (created when the first feedback arrives). No name, email or unit is recorded, and long numbers are removed. This needs version 4 of `Code.gs`; until the script is updated, feedback waits on each phone and is sent by itself afterwards.
+
 ## Moving to the department account
 
 1. Do steps 1 to 4 with the department account. You get a new URL, key and Sheet.
