@@ -99,6 +99,8 @@ After that, the phone syncs about 30 seconds after each change, whenever it has 
 
 Anyone using the app can send feedback from the Backup tab, without signing in. It is added to a sheet called **Audit log feedback** in the same Drive folder (created when the first feedback arrives). No name, email or unit is recorded, and long numbers are removed. This needs version 4 of `Code.gs`; until the script is updated, feedback waits on each phone and is sent by itself afterwards.
 
+Opinions on beta changes (Like or Dislike, with an optional reason) go to the same sheet. If someone changes their mind, the last row with the same voter number counts.
+
 ## Moving to the department account
 
 1. Do steps 1 to 4 with the department account. You get a new URL, key and Sheet.

@@ -179,23 +179,26 @@ function seen_(unit, who, dev, role) {
 
 /* ---------- feedback from the app ----------
    Kept in its own sheet, "Audit log feedback", so it can be read or shared without the approved list.
+   Opinions on beta changes go here too. The same random voter number twice for one change = a changed mind: the last row counts.
    No email or name is taken. It can only add rows: nothing can be read back through the web address. */
 var FEEDBACK_PER_DAY = 100;
 function feedback_(b) {
   var text = String(b.text || '').trim().slice(0, 1000);
-  if (text.length < 5) return { ok: false, error: 'The feedback is empty.' };
+  var isBeta = b.kind === 'Beta', vote = b.vote === 'Like' || b.vote === 'Dislike' ? b.vote : '', change = String(b.change || '');
+  if (isBeta ? !vote || !/^[a-z0-9-]{1,40}$/.test(change) : text.length < 5) return { ok: false, error: 'The feedback is empty.' };
   text = text.replace(/\d(?:[\s-]*\d){7,}/g, '[number removed]');
-  var kind = ['Problem', 'Idea', 'Other'].indexOf(b.kind) >= 0 ? b.kind : 'Other';
+  var kind = isBeta ? 'Beta' : ['Problem', 'Idea', 'Other'].indexOf(b.kind) >= 0 ? b.kind : 'Other';
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var P = PropertiesService.getScriptProperties(), c = CacheService.getScriptCache();
-    var id = 'F_' + hash_(String(b.id || text));
+    var id = 'F_' + hash_(String(b.id || text + change + vote));
     if (c.get(id)) return { ok: true, feedback: true };                     // the phone sent it twice
     var day = new Date().toISOString().slice(0, 10), n = String(P.getProperty('FBN') || '').split('|');
     var count = n[0] === day ? +n[1] : 0;
     if (count >= FEEDBACK_PER_DAY) return { ok: false, error: 'The feedback box is full for today. Try again tomorrow.' };
-    feedbackSheet_().appendRow([new Date(), kind, plain_(text), plain_(String(b.ver || '').slice(0, 12)), plain_(String(b.device || '').slice(0, 20)), '']);
+    feedbackSheet_().appendRow([new Date(), kind, plain_(text), plain_(String(b.ver || '').slice(0, 12)), plain_(String(b.device || '').slice(0, 20)), '',
+      isBeta ? change : '', isBeta ? vote : '', isBeta ? String(b.voter || '').replace(/[^\w-]/g, '').slice(0, 40) : '']);
     P.setProperty('FBN', day + '|' + (count + 1));
     c.put(id, '1', 21600);
     return { ok: true, feedback: true };
@@ -208,7 +211,7 @@ function feedbackSheet_() {
   if (id) { try { if (!DriveApp.getFileById(id).isTrashed()) return SpreadsheetApp.openById(id).getSheets()[0]; } catch (e) {} }
   var s = SpreadsheetApp.create('Audit log feedback'), t = s.getSheets()[0];
   t.setName('Feedback');
-  t.appendRow(['Time', 'Type', 'Feedback', 'App version', 'Device', 'Status']);
+  t.appendRow(['Time', 'Type', 'Feedback', 'App version', 'Device', 'Status', 'Beta change', 'Opinion', 'Voter (random)']);
   t.setFrozenRows(1);
   DriveApp.getFileById(s.getId()).moveTo(folder_());
   p.setProperty('FEEDBACK', s.getId());

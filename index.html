@@ -282,7 +282,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.6';
+const VERSION='3.7';
 
 /* ---------- storage ---------- */
 let S;
@@ -1334,14 +1334,16 @@ function fbPrivate(t){
   const low=' '+t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' ';
   const hit=[...S.patients,...S.scopies].find(p=>{const n=String(p.name||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();return n.length>3&&low.includes(' '+n+' ')});
   return hit?`This mentions a patient (${hit.name}). Please take the name out before sending.`:''}
+const fbDevice=()=>IN_APK?'Android app':/iPhone|iPad/i.test(navigator.userAgent)?'iPhone':/Android/i.test(navigator.userAgent)?'Android browser':'Computer';
+const fbWait=()=>{const n=fbQ().length;return n?n+' waiting to be sent.':''};
 let fbBusy=null;
 function fbFlush(){return fbBusy||(fbBusy=(async()=>{
   const url=C.url||FEEDBACK_URL;if(!url)return;
-  for(const f of fbQ()){
+  for(let f;(f=fbQ()[0]);){
     const j=await api({action:'feedback',...f},{url,key:C.key||''});
     if(!j.feedback)throw new Error('The Drive script needs its update first.');
     fbSet(fbQ().filter(x=>x.id!==f.id))}
-})().finally(()=>{fbBusy=null}))}
+})().finally(()=>{fbBusy=null;const w=$('#fbW');if(w)w.textContent=fbWait()}))}
 function fbOpen(){
   dialog(`<h2 style="margin-top:0">Feedback</h2>
   <div class="chk" role="radiogroup" aria-label="Type of feedback">${['Problem','Idea','Other'].map((k,i)=>`<label><input type="radio" name="fbk" value="${k}" ${i?'':'checked'}>${k}</label>`).join('')}</div>
@@ -1355,11 +1357,47 @@ function fbOpen(){
       if(t.length<5)return err('Please write a few words first.');
       const pv=fbPrivate(t);if(pv)return err(pv);
       const kind=(d.querySelector('input[name=fbk]:checked')||{}).value||'Other';
-      if(!fbSet([...fbQ(),{id:uid(),kind,text:t,ver:VERSION,device:IN_APK?'Android app':/iPhone|iPad/i.test(navigator.userAgent)?'iPhone':/Android/i.test(navigator.userAgent)?'Android browser':'Computer'}]))return err('This phone is not letting the app save. Please try again.');
+      if(!fbSet([...fbQ(),{id:uid(),kind,text:t,ver:VERSION,device:fbDevice()}]))return err('This phone is not letting the app save. Please try again.');
       $('#fbS').disabled=true;$('#fbS').textContent='Sending…';
       try{await fbFlush()}catch(e){}
       d.close();toast(fbQ().length?'Saved. It will be sent later by itself':'Thank you. Feedback sent');if(view==='more')render()}})}
 setTimeout(()=>{if(fbQ().length)fbFlush().catch(()=>{})},5000);
+/* ---------- beta: changes made from feedback, tried by choice before everyone gets them ----------
+   To try a change: add {id,t,b} to BETA (id: small letters, digits, dashes; never reused) and put the new
+   behaviour behind beta('id'). To release it: remove the entry and the condition. To drop it: remove both and the new code.
+   A beta change must not alter how patients are stored or synced, or the presentation, so it can be switched off at any time. */
+const BETA=[];
+const BTK='sal.beta';
+let BT=(()=>{try{return JSON.parse(localStorage.getItem(BTK))||{}}catch(e){return {}}})();
+const btSave=()=>{try{localStorage.setItem(BTK,JSON.stringify(BT))}catch(e){}};
+const beta=id=>!!BT.on&&BETA.some(x=>x.id===id);
+function betaHTML(){
+  const v=BT.votes||{};
+  return `<h2>Beta version</h2>
+  <div class="chk"><label><input type="checkbox" id="btOn" ${BT.on?'checked':''}>Try new changes early</label></div>
+  <p class="note keep">${BT.on?(BETA.length?'You are trying the changes below. Tell us if each one should stay.':'Beta is on. There is nothing new to try right now.'):'Changes made from feedback appear here first. Switch off any time; your patients are not affected.'}</p>
+  ${BT.on?BETA.map(x=>{const m=v[x.id]||{};return `<div class="card" data-bt="${x.id}"><b>${esc(x.t)}</b><p>${esc(x.b)}</p>
+    <div class="row" role="group" aria-label="Your opinion: ${esc(x.t)}">${[['Like','M7 10v11H3V10h4zm0 0 4-8a3 3 0 0 1 3 3v4h5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 17.6 21H7'],['Dislike','M17 14V3h4v11h-4zm0 0-4 8a3 3 0 0 1-3-3v-4H5a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 6.4 3H17']].map(([k,d])=>`<button type="button" class="btv${m.v===k?' pri':''}" data-v2="${k}" aria-pressed="${m.v===k}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-4px;margin-right:8px"><path d="${d}"/></svg>${k}</button>`).join('')}</div>
+    ${m.v?`<label class="f" style="margin-top:12px">Why? (optional)<textarea rows="2" maxlength="500">${esc(m.why||'')}</textarea></label>
+    <p class="bte" role="alert" style="color:var(--bad);font-weight:600"></p>
+    <button type="button" class="bts">Send reason</button>`:''}</div>`}).join(''):''}`}
+function bindBeta(){
+  $('#btOn').onchange=e=>{BT.on=e.target.checked;BT.seen=BETA.map(x=>x.id);btSave();render();const l=$('#btOn');l.closest('label').scrollIntoView({block:'center'});l.focus({preventScroll:true});toast(BT.on?'Beta version on':'Back to the main version')};
+  document.querySelectorAll('[data-bt]').forEach(c=>{
+    const id=c.dataset.bt;
+    const send=async(v,why)=>{
+      BT.votes=BT.votes||{};
+      /* a random number for this one change, so that a changed mind replaces the first opinion instead of counting twice */
+      const voter=(BT.votes[id]||{}).voter||uid();
+      if(!fbSet([...fbQ().filter(q=>q.voter!==voter),{id:uid(),kind:'Beta',change:id,vote:v,voter,text:why,ver:VERSION,device:fbDevice()}])){toast('This phone is not letting the app save. Please try again.');return}
+      BT.votes[id]={v,why,voter};btSave();render();
+      try{await fbFlush()}catch(e){}
+      toast(fbQ().length?'Saved. It will be sent later by itself':'Thank you. Opinion sent')};
+    c.querySelectorAll('.btv').forEach(b=>{b.onclick=()=>{const m=(BT.votes||{})[id]||{};if(m.v!==b.dataset.v2)send(b.dataset.v2,m.why||'')}});
+    const r=c.querySelector('.bts');if(r)r.onclick=()=>{const why=c.querySelector('textarea').value.trim(),e=c.querySelector('.bte');
+      e.textContent=why?fbPrivate(why):'Please write a few words first.';if(!e.textContent)send(BT.votes[id].v,why)}})}
+setTimeout(()=>{if(!BT.on||view!=='ward'||editing||$('#dlg').open)return;const n=BETA.filter(x=>!(BT.seen||[]).includes(x.id));if(!n.length)return;
+  BT.seen=BETA.map(x=>x.id);btSave();toast('New to try: '+n[0].t,{label:'See',fn:()=>{const b=document.querySelector('nav button[data-v=more]');if(b)b.click();setTimeout(()=>{const l=$('#btOn');l&&l.closest('label').scrollIntoView({block:'start'})},450)}})},2500);
 /* ---------- BACKUP view ---------- */
 function vMore(){
   const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
@@ -1387,7 +1425,8 @@ function vMore(){
   <h2>Feedback</h2>
   <p>Something wrong, confusing or missing? Tell us. No sign-in needed.</p>
   <button type="button" id="fbGo">Give feedback</button>
-  ${fbQ().length?`<p class="note keep">${fbQ().length} waiting to be sent.</p>`:''}
+  <p class="note keep" id="fbW">${fbWait()}</p>
+  ${betaHTML()}
   <h2>Sample data</h2>
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
@@ -1397,7 +1436,7 @@ function vMore(){
 }
 function bindMore(){
   $('#advT').onclick=()=>{SIMPLE=!SIMPLE;try{localStorage.setItem('sal.simple',SIMPLE?'1':'0')}catch(e){}render();const a=$('#advT');a.scrollIntoView({block:'center'});a.focus({preventScroll:true});toast(SIMPLE?'Back to the simple view':'Advanced view: all explanations shown')};
-  $('#bk').onclick=doBackup;$('#fbGo').onclick=fbOpen;
+  $('#bk').onclick=doBackup;$('#fbGo').onclick=fbOpen;bindBeta();
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   bindCloud();
   const i2=$('#instGo2');if(i2)i2.onclick=doInstall;
