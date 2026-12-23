@@ -163,6 +163,8 @@ button.dan{color:var(--bad)}
 #app>.chk label:has(input:checked),#app>div>.chk label:has(input:checked){background:var(--acc);color:var(--accink)}
 #app>.chk label.on,#app>div>.chk label.on{background:var(--acc);color:var(--accink)}
 .chk input{appearance:none;-webkit-appearance:none;width:0;height:0;margin:0;border:0;min-height:0;padding:0;position:absolute;opacity:0}
+/* procedure and morbidity boxes sit on a grey card: give fields and options the page colour so they stand out */
+fieldset .sub-item input,fieldset .sub-item select,fieldset .sub-item textarea,fieldset .sub-item .chk label{background:var(--bg)}
 .chk label:has(input:checked){background:var(--acc);color:var(--accink)}
 .chk label:has(input:checked)::before{content:'';width:12px;height:7px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:translateY(-2px) rotate(-45deg);margin-right:2px}
 .chk label:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
@@ -213,6 +215,8 @@ dialog{padding:20px}
 
 a.vid{display:inline-block;padding:10px 0;min-height:24px}
 /* simple view */
+#lock{position:fixed;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px;box-sizing:border-box;border:0;border-radius:0;background:var(--card);color:var(--ink);transform:none;overflow:auto}
+#lock .lk{max-width:320px;margin:18vh auto 0}#lock .lk>*{display:block;margin:0 0 14px}#lock input{width:100%;box-sizing:border-box;font-size:20px;background:var(--bg)}#lock #lkE{color:var(--bad);font-weight:600;min-height:20px}#lock .pri{width:100%}
 button.txt{all:unset;box-sizing:border-box;cursor:pointer;color:var(--ld17);font-size:14px;font-weight:600;padding:12px 0;min-height:44px}
 button.txt:focus-visible{outline:2px solid var(--ld17);outline-offset:2px;border-radius:4px}
 button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1.5px solid var(--ld17);color:var(--ld17);font:italic 600 13px/1 Georgia,serif;cursor:pointer;vertical-align:middle;position:relative;flex:none}
@@ -265,6 +269,7 @@ details.more[open]>summary::after{transform:rotate(90deg)}
 <div id="toast" role="status"><span id="toastT"></span><button id="toastA" class="sm" hidden></button></div>
 <div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v13M6 11l6 6 6-6"/></svg></div>
 <dialog id="dlg"><div id="dlgBody"></div></dialog>
+<dialog id="lock" aria-label="App locked"></dialog>
 <dialog id="sheet"><h3 style="margin-top:0">Presenter mode</h3><p class="note">For the PG making the department presentation: load all units' files and build the slides.</p><div class="row"><button class="pri grow" id="shGo">Open presenter mode</button><button id="shX">Close</button></div></dialog>
 
 <script src="compat.js"></script>
@@ -282,7 +287,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.7.1';
+const VERSION='3.8';
 
 /* ---------- storage ---------- */
 let S;
@@ -350,7 +355,7 @@ const buzz=(ms=8)=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 /* undo for deletes: put the record back and forget its deletion marker */
 function undoable(kind,rec,label){if(!rec){toast(label);return}const at=S[kind].length;
   toast(label,{label:'Undo',fn:()=>{if(S[kind].some(x=>x.id===rec.id))return;S[kind].splice(Math.min(at,S[kind].length),0,rec);if(S.tomb)delete S.tomb[rec.id];save();fillHeader();render();toast('Restored')}})}
-function dialog(html,onReady){const d=$('#dlg');
+function dialog(html,onReady){if(locked){lockedDlg.push([html,onReady]);return}const d=$('#dlg');
   $('#dlgBody').innerHTML=html;
   if(!d.open){d.showModal();anim(d,[{transform:'scale(1.06)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:220})}
   else anim($('#dlgBody'),[{opacity:.3},{opacity:1}],{duration:180});
@@ -388,7 +393,7 @@ function fillHeader(){
 }
 $('#unitSel').onchange=e=>{if(typeof cloudOn==='function'&&cloudOn()&&!S.demo&&(S.patients.length||S.opd.length)){e.target.value=S.unit;dialog(`<p>This phone holds Unit ${esc(S.unit)}'s patients and syncs them with Unit ${esc(S.unit)} on Drive. Changing the unit here would mix two units.</p><p class="note">To log for another unit, use another phone or browser, or sign out of Drive sync (Backup tab), back up, and start fresh.</p><button class="pri" id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());return}S.unit=e.target.value;save();render()};
 $('#monthSel').onchange=e=>{M=e.target.value;render()};
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.held){delete b.dataset.held;return}view=b.dataset.v;editing=null;render();scrollTo(0,0)});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.held){delete b.dataset.held;return}leave(()=>{view=b.dataset.v;editing=null;render();scrollTo(0,0)})});
 /* hold "Month report" to reveal presenter mode */
 {const rb=document.querySelector('nav button[data-v=report]');let t=null;
  const stop=()=>{clearTimeout(t);t=null};
@@ -398,7 +403,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.h
  (PE?['pointerup','pointerleave','pointercancel']:['touchend','touchmove','touchcancel','mouseup','mouseleave']).forEach(ev=>rb.addEventListener(ev,stop,{passive:true}));
  rb.addEventListener('contextmenu',e=>e.preventDefault());
  $('#shX').onclick=()=>$('#sheet').close();
- $('#shGo').onclick=()=>{$('#sheet').close();view='pres';editing=null;render();scrollTo(0,0);if(!tourSeen('pres'))setTimeout(()=>tour('pres'),300)};
+ $('#shGo').onclick=()=>{$('#sheet').close();leave(()=>{view='pres';editing=null;render();scrollTo(0,0);if(!tourSeen('pres'))setTimeout(()=>tour('pres'),300)})};
  $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').close()});
  setTimeout(()=>delete rb.dataset.held,0);}
 
@@ -614,9 +619,60 @@ function readForm(){
   p.discharged=c('dis');if(p.discharged&&v('dod')!==undefined)Object.assign(p,{dod:v('dod'),t1:v('t1'),t2:v('t2'),drem:v('drem'),bill:v('bill'),billN:v('billN')});
   if(p.discharged&&!p.dod)p.dod=today();
 }
+/* ---------- unsaved entries ----------
+   While a patient form is open, what has been typed is kept on this phone, so closing the app does not lose it. */
+const DK='sal.draft';
+let formOf=null,form0='',afterSave=null,draftT=0;
+const dirty=()=>{if(!editing||!$('#back')||lockedFor(editing))return false;readForm();return JSON.stringify(editing)!==form0};
+const draftDrop=()=>{clearTimeout(draftT);draftT=0;formOf=null;try{localStorage.removeItem(DK)}catch(e){}};
+function draftKeep(){clearTimeout(draftT);draftT=0;if(!editing)return;
+  if(!dirty()){try{localStorage.removeItem(DK)}catch(e){}return}
+  const was=S.patients.find(x=>x.id===editing.id);
+  try{localStorage.setItem(DK,JSON.stringify({at:Date.now(),unit:S.unit,demo:!!S.demo,had:was?modOf(was):null,p:editing}))}catch(e){}}
+function draftSoon(){clearTimeout(draftT);draftT=setTimeout(draftKeep,400)}
+['input','change'].forEach(t=>$('#app').addEventListener(t,()=>{if(editing)draftSoon()}));
+addEventListener('pagehide',()=>{if(draftT)draftKeep()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&editing)draftKeep()});
+/* leaving a form: ask first if something was typed */
+function leave(go){
+  if(!dirty()){if(editing)draftDrop();return go()}
+  dialog(`<h3 style="margin-top:0">Save your changes?</h3><p>${esc(editing.name||'This patient')} has changes that are not saved yet.</p>
+    <div class="row" style="flex-direction:column;align-items:stretch"><button class="pri" id="lvS">Save</button><button id="lvK">Keep editing</button><button class="dan" id="lvX">Discard changes</button></div>`,d=>{
+    $('#lvS').onclick=()=>{d.close();afterSave=go;$('#savePt').click()};
+    $('#lvK').onclick=()=>d.close();
+    $('#lvX').onclick=()=>{d.close();draftDrop();go()}})}
+/* after the app was closed in the middle of an entry */
+function draftOffer(n=0){
+  let o=null;try{o=JSON.parse(localStorage.getItem(DK))}catch(e){}
+  if(!o||!o.p||editing)return;
+  if(o.unit!==S.unit||o.demo!==!!S.demo||Date.now()-o.at>7*864e5){draftDrop();return}
+  if(TS||document.querySelector('dialog[open]')){if(n<200)setTimeout(()=>draftOffer(n+1),1500);return}
+  const was=S.patients.find(x=>x.id===o.p.id),moved=o.had!==null&&(!was||modOf(was)!==o.had);
+  dialog(`<h3 style="margin-top:0">Continue where you left off?</h3><p>An entry for <b>${esc(o.p.name||(o.p.ip?'IP '+o.p.ip:'a new patient'))}</b> was not saved (${new Date(o.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}).</p>
+    ${moved?`<p><b>${was?'Someone has updated this patient since then.':'This patient has been deleted since then.'}</b> Saving your entry will ${was?'replace their changes':'add the patient again'}.</p>`:''}
+    <div class="row"><button class="pri" id="dfC">Continue</button><button class="dan" id="dfX">Discard</button></div>`,d=>{
+    $('#dfC').onclick=()=>{d.close();editing=o.p;formOf=editing;form0='';view='ward';render();scrollTo(0,0)};
+    $('#dfX').onclick=()=>{d.close();draftDrop()}})}
+/* ---------- likely slips: ask, never refuse ---------- */
+const daysTo=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
+function slips(p){
+  const e=[],t=today(),f=(d,w)=>{if(d&&d>t)e.push(`${w} is in the future (${fmtFull(d)})`)};
+  f(p.doa,'Admission date');if(p.doa&&daysTo(p.doa,t)>365)e.push(`Admission date is over a year ago (${fmtFull(p.doa)})`);
+  if(p.discharged)f(p.dod,'Discharge date');
+  (p.procs||[]).forEach((x,i)=>{const n=x.name||'Procedure '+(i+1);f(x.date,`${n}: date`);
+    if(x.date&&p.doa&&x.date<p.doa&&p.type!=='OP')e.push(`${n} is dated before the admission (${fmtFull(x.date)})`);
+    if(x.date&&p.discharged&&p.dod&&x.date>p.dod&&p.type!=='OP')e.push(`${n} is dated after the discharge (${fmtFull(x.date)})`);
+    const w=mins(x.who),c=mins(x.inc);if(w!==null&&c!==null&&w>c&&w-c<720)e.push(`${n}: the WHO checklist is after the incision (${fmtT(x.who)}, ${fmtT(x.inc)})`)});
+  (p.morb||[]).forEach(m=>{f(m.date,`${m.type}: date`);if(m.date&&p.doa&&m.date<p.doa&&p.type!=='OP')e.push(`${m.type} is dated before the admission (${fmtFull(m.date)})`)});
+  if(p.bill!==undefined&&p.bill!==''&&+p.bill<0)e.push('Bill amount is below zero');
+  return e}
+const fmtFull=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
+const askSlips=(L,yes)=>dialog(`<h3 style="margin-top:0">Is this right?</h3><ul>${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="pri" id="slF">Go back and fix</button><button id="slY">Yes, save it</button></div>`,d=>{$('#slF').onclick=()=>d.close();$('#slY').onclick=()=>{d.close();yes()}});
 function bindForm(){
   const rerender=()=>{readForm();render()};
-  $('#back').onclick=()=>{editing=null;render()};
+  if(formOf!==editing){formOf=editing;readForm();form0=JSON.stringify(editing)}
+  draftSoon();
+  $('#back').onclick=()=>leave(()=>{editing=null;render()});
   $('#addProc').onclick=()=>{readForm();editing.procs.push({date:today()});render()};
   $('#addMorb').onclick=()=>{readForm();editing.morb.push({type:MORB[0],date:today()});render()};
   document.querySelectorAll('[data-delproc]').forEach(b=>b.onclick=()=>{readForm();editing.procs.splice(+b.dataset.delproc,1);render()});
@@ -632,9 +688,11 @@ function bindForm(){
   /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
   if(lockedFor(editing)){document.querySelectorAll('#app input,#app select,#app textarea,#app button:not(#back)').forEach(e=>e.disabled=true);return}
   $('#savePt').onclick=()=>{
-    readForm();const p=editing;
+    readForm();const p=editing,then=afterSave;afterSave=null;
     if(!/^\d{8}$/.test(p.ip||'')){toast('IP number must be exactly 8 digits');$('#ip').focus();return}
     const pb=problems(p);if(pb.length){dialog(`<p><b>Please fix before saving:</b></p><ul>${pb.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="pri" id="dok">OK</button>`,d=>$('#dok').onclick=()=>d.close());return}
+    if(!bindForm.sl&&!bindForm.ok){const o0=S.patients.find(x=>x.id===p.id),known=o0?slips(o0):[],L=slips(p).filter(x=>!known.includes(x));
+      if(L.length){askSlips(L,()=>{afterSave=then;bindForm.sl=1;$('#savePt').click();bindForm.sl=0});return}}
     /* the same IP number already in the list: probably someone else on the unit added this patient */
     const old=S.patients.find(x=>x.id===p.id),twin=S.patients.find(x=>x.id!==p.id&&x.ip===p.ip);
     if(twin&&(!old||old.ip!==p.ip)&&!bindForm.ok){
@@ -642,16 +700,16 @@ function bindForm(){
         <p><b>${esc(twin.name||'Unnamed')}</b>, ${esc(twin.dx||'')}, admitted ${fmtD(twin.doa)}${twin._by?', added by '+esc(short(twin._by)):''}.</p>
         <p>Someone on the unit has probably added this patient already. Open that record and add your details there, so the patient is not counted twice.</p>
         <div class="row" style="flex-direction:column;align-items:stretch"><button class="pri" id="twO">Open that record</button><button id="twS">It is a different admission: save anyway</button><button id="twX">Cancel</button></div>`,d=>{
-        $('#twO').onclick=()=>{d.close();editing=structuredClone(twin);render();scrollTo(0,0);toast('Add your details here, then Save')};
+        $('#twO').onclick=()=>{d.close();draftDrop();editing=structuredClone(twin);render();scrollTo(0,0);toast('Add your details here, then Save')};
         $('#twS').onclick=()=>{d.close();bindForm.ok=1;$('#savePt').click();bindForm.ok=0};
         $('#twX').onclick=()=>d.close()});
       return}
     delete p._new;const nowIso=new Date().toISOString();if(!p.createdAt)p.createdAt=nowIso;p.updatedAt=nowIso;
     const i=S.patients.findIndex(x=>x.id===p.id);
     if(i<0)S.patients.push(p);else S.patients[i]=p;
-    save();editing=null;render();buzz(10);toast(storageOK?'Saved':'Could not save on this device!');
+    save();if(storageOK)draftDrop();editing=null;render();buzz(10);toast(storageOK?'Saved':'Could not save on this device!');if(then)then();
   };
-  const d=$('#delPt');if(d)d.onclick=()=>confirmBox('Delete this patient and all their data?',()=>{const rec=S.patients.find(x=>x.id===editing.id);S.patients=S.patients.filter(x=>x.id!==editing.id);save();editing=null;render();buzz(12);if(rec)undoable('patients',rec,'Patient deleted');else toast('Deleted')});
+  const d=$('#delPt');if(d)d.onclick=()=>confirmBox('Delete this patient and all their data?',()=>{const rec=S.patients.find(x=>x.id===editing.id);S.patients=S.patients.filter(x=>x.id!==editing.id);save();draftDrop();editing=null;render();buzz(12);if(rec)undoable('patients',rec,'Patient deleted');else toast('Deleted')});
 }
 
 /* ---------- OPD & SCOPIES view ---------- */
@@ -661,7 +719,7 @@ function vOpd(){
   return `
   <h2>OPD days</h2>
   <p class="note">One entry per OPD day, with the number of patients seen.</p>
-  <div class="row"><input id="od" type="date" value="${today()}" style="flex:1 1 150px"><input id="on" type="number" placeholder="Patients" style="flex:1 1 100px"><button class="pri" id="oadd">Add</button></div>
+  <div class="row"><input id="od" type="date" value="${today()}" style="flex:1 1 150px"><input id="on" type="number" min="0" inputmode="numeric" placeholder="Patients" style="flex:1 1 100px"><button class="pri" id="oadd">Add</button></div>
   <table><thead><tr><th>Date</th><th class="n">Patients</th><th></th></tr></thead><tbody>
   ${o.map(x=>`<tr><td>${fmtD(x.date)}${x._by?`<br><span class="note" style="font-size:12px">${esc(short(x._by))}</span>`:''}</td><td class="n">${x.n}</td><td>${isIntern()?'':`<button class="sm dan" data-od="${x.id}" aria-label="Delete">✕</button>`}</td></tr>`).join('')}
   <tr><th>${o.length} OPD days</th><th class="n">${o.reduce((a,x)=>a+(+x.n||0),0)}</th><th></th></tr></tbody></table>
@@ -683,6 +741,8 @@ function vOpd(){
 function bindOpd(){
   const shut=d=>{if(isIntern()&&signedOff(ym(d))){toast(mLabel(ym(d))+' is signed off: ask a PG to reopen it');return true}};
   $('#oadd').onclick=()=>{const d=$('#od').value,n=$('#on').value;if(!d||!n){toast('Enter date and number');return}if(shut(d))return;
+    if(!/^\d+$/.test(n)){toast('Enter a whole number of patients');$('#on').focus();return}
+    if(!bindOpd.ok){const L=[];if(d>today())L.push(`The date is in the future (${fmtFull(d)})`);if(+n>500)L.push(`${+n} patients in one OPD day`);if(L.length){askSlips(L,()=>{bindOpd.ok=1;$('#oadd').click();bindOpd.ok=0});return}}
     const had=S.opd.find(x=>x.date===d);
     if(had){dialog(`<p><b>${fmtD(d)} is already logged: ${had.n} patients${had._by?', by '+esc(short(had._by)):''}.</b></p><p>Each OPD day is entered once. Change it to ${+n}?</p><div class="row"><button class="pri" id="oR">Change to ${+n}</button><button id="oX">Keep ${had.n}</button></div>`,dl=>{
       $('#oR').onclick=()=>{had.n=+n;save();dl.close();render();toast('Updated')};$('#oX').onclick=()=>dl.close()});return}
@@ -690,6 +750,7 @@ function bindOpd(){
   const stF=()=>{const m=$('#st').value==='Minor procedure';$('#snL').textContent=m?'Procedure done':'Indication (optional)';$('#sn').placeholder=m?'e.g. excision of lipoma':'e.g. dyspepsia'};$('#st').onchange=stF;stF();
   $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}if(shut(d))return;
     if($('#st').value==='Minor procedure'&&!$('#sn').value.trim()){toast('Enter which procedure was done');$('#sn').focus();return}
+    if(d>today()&&!bindOpd.ok){askSlips([`The date is in the future (${fmtFull(d)})`],()=>{bindOpd.ok=1;$('#sadd').click();bindOpd.ok=0});return}
     if(S.scopies.some(x=>x.ip===ipv&&x.date===d&&x.t===$('#st').value)&&!bindOpd.ok){confirmBox(`${$('#st').value} for IP ${ipv} on ${fmtD(d)} is already in the list. Add it again?`,()=>{bindOpd.ok=1;$('#sadd').click();bindOpd.ok=0});return}
     S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),name:$('#snm').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
   document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{const r=S.opd.find(x=>x.id===b.dataset.od);S.opd=S.opd.filter(x=>x.id!==b.dataset.od);save();render();buzz(12);undoable('opd',r,'OPD day removed')});
@@ -1393,7 +1454,7 @@ setTimeout(()=>{if(fbQ().length)fbFlush().catch(()=>{})},5000);
    To try a change: add {id,t,b} to BETA (id: small letters, digits, dashes; never reused) and put the new
    behaviour behind beta('id'). To release it: remove the entry and the condition. To drop it: remove both and the new code.
    A beta change must not alter how patients are stored or synced, or the presentation, so it can be switched off at any time. */
-const BETA=[];
+const BETA=[{id:'pin',t:'PIN lock',b:'Ask for a PIN when the app is opened, and again after 2 minutes away from it. Set it up below. It keeps people who pick up your phone from seeing patients; it does not encrypt what is stored on the phone.'}];
 const BTK='sal.beta';
 let BT=(()=>{try{return JSON.parse(localStorage.getItem(BTK))||{}}catch(e){return {}}})();
 const btSave=()=>{try{localStorage.setItem(BTK,JSON.stringify(BT))}catch(e){}};
@@ -1403,13 +1464,64 @@ function betaHTML(){
   return `<h2>Beta version</h2>
   <div class="chk"><label><input type="checkbox" id="btOn" ${BT.on?'checked':''}>Try new changes early</label></div>
   <p class="note keep">${BT.on?(BETA.length?'You are trying the changes below. Tell us if each one should stay.':'Beta is on. There is nothing new to try right now.'):'Changes made from feedback appear here first. Switch off any time; your patients are not affected.'}</p>
+  ${pinHTML()}
   ${BT.on?BETA.map(x=>{const m=v[x.id]||{};return `<div class="card" data-bt="${x.id}"><b>${esc(x.t)}</b><p>${esc(x.b)}</p>
     <div class="row" role="group" aria-label="Your opinion: ${esc(x.t)}">${[['Like','M7 10v11H3V10h4zm0 0 4-8a3 3 0 0 1 3 3v4h5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 17.6 21H7'],['Dislike','M17 14V3h4v11h-4zm0 0-4 8a3 3 0 0 1-3-3v-4H5a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 6.4 3H17']].map(([k,d])=>`<button type="button" class="btv${m.v===k?' pri':''}" data-v2="${k}" aria-pressed="${m.v===k}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-4px;margin-right:8px"><path d="${d}"/></svg>${k}</button>`).join('')}</div>
     ${m.v?`<label class="f" style="margin-top:12px">Why? (optional)<textarea rows="2" maxlength="500">${esc(m.why||'')}</textarea></label>
     <p class="bte" role="alert" style="color:var(--bad);font-weight:600"></p>
     <button type="button" class="bts">Send reason</button>`:''}</div>`}).join(''):''}`}
+/* ---------- beta: PIN lock ----------
+   Only a slow salted hash of the PIN is kept, on this phone alone (never in backups or on Drive). Forgotten PIN: the
+   recovery code shown when it was set, or the department passphrase if Drive sync is on. */
+const PINK='sal.pin';
+const pinGet=()=>{try{return JSON.parse(localStorage.getItem(PINK))}catch(e){return null}};
+const pinSet=o=>{try{o?localStorage.setItem(PINK,JSON.stringify(o)):localStorage.removeItem(PINK);return true}catch(e){return false}};
+const pinCan=()=>!!(window.crypto&&crypto.subtle);
+async function pinHash(t,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(t),'PBKDF2',false,['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:unb64(salt),iterations:200000,hash:'SHA-256'},k,256))}
+const pinClean=t=>String(t).toUpperCase().replace(/[^A-Z0-9]/g,'');
+function pinHTML(){if(!beta('pin')||!pinCan())return '';
+  return `<div class="row" style="margin:12px 0">${pinGet()?'<button type="button" id="pinS">Change PIN</button><button type="button" class="dan" id="pinX">Turn off PIN</button>':'<button type="button" class="pri" id="pinS">Set a PIN</button>'}</div>`}
+function pinSetup(){dialog(`<h3 style="margin-top:0">Set a PIN</h3><p>4 to 8 digits.</p>
+  <label class="f">New PIN<input id="pn1" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+  <label class="f" style="margin-top:8px">Type it again<input id="pn2" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+  <p id="pnE" role="alert" style="color:var(--bad);font-weight:600"></p><div class="row"><button class="pri" id="pnG">Next</button><button id="pnC">Cancel</button></div>`,d=>{
+  $('#pnC').onclick=()=>d.close();
+  $('#pnG').onclick=async()=>{const a=$('#pn1').value,b=$('#pn2').value,err=m=>{$('#pnE').textContent=m};
+    if(!/^\d{4,8}$/.test(a))return err('Use 4 to 8 digits.');if(a!==b)return err('The two PINs are different.');
+    if(/^(\d)\1+$/.test(a)||'0123456789 9876543210'.includes(a))return err('That PIN is too easy to guess.');
+    $('#pnG').disabled=true;
+    const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',code=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>A[x%A.length]).join(''),salt=b64(crypto.getRandomValues(new Uint8Array(16)));
+    let o;try{o={salt,pin:await pinHash(a,salt),rec:await pinHash(code,salt),fails:0,until:0}}catch(e){$('#pnG').disabled=false;return err('This phone could not set a PIN.')}
+    dialog(`<h3 style="margin-top:0">Write this down</h3><p>If you forget the PIN, this recovery code opens the app:</p><p style="font-size:22px;font-weight:800;letter-spacing:1px">${code.match(/.{4}/g).join('-')}</p>
+      <p>${C.pass?'The department passphrase also works.':'Without it, a forgotten PIN locks you out of the patients on this phone.'} It is shown only once.</p>
+      <div class="row"><button class="pri" id="pnD">I have written it down</button><button id="pnQ">Cancel</button></div>`,d2=>{
+      $('#pnQ').onclick=()=>d2.close();
+      $('#pnD').onclick=()=>{if(!pinSet(o)){toast('Could not save the PIN on this phone');return}d2.close();render();toast('PIN lock is on')}})}})}
+let locked=false,lockedDlg=[],awayAt=0;
+function lockNow(){
+  if(locked||!beta('pin')||!pinCan()||!pinGet())return;locked=true;
+  const L=$('#lock');
+  L.innerHTML=`<div class="lk"><h2 style="margin:0">Surgery audit log</h2><label class="f" for="lkI" id="lkL">Enter your PIN</label><input id="lkI" type="password" inputmode="numeric" autocomplete="off" maxlength="60">
+    <p id="lkE" role="alert"></p><button class="pri" id="lkG">Unlock</button><button type="button" class="txt" id="lkF">Forgot PIN?</button></div>`;
+  let rec=false,tick=0;const I=$('#lkI'),G=$('#lkG'),E=$('#lkE');
+  const wait=()=>{clearTimeout(tick);const o=pinGet()||{},s=Math.ceil(((o.until||0)-Date.now())/1000);G.disabled=s>0;if(s>0){E.textContent=`Too many tries. Wait ${s} second${s>1?'s':''}.`;tick=setTimeout(wait,1000)}else if(/^Too many/.test(E.textContent))E.textContent=''};
+  const go=async()=>{const v=I.value;if(!v||G.disabled)return;G.disabled=true;const o=pinGet();let good=!o;
+    try{if(o)good=rec?(!!C.pass&&v.trim()===C.pass)||await pinHash(pinClean(v),o.salt)===o.rec:await pinHash(v,o.salt)===o.pin}catch(e){}
+    G.disabled=false;I.value='';
+    if(!good){o.fails=(o.fails||0)+1;if(o.fails>=5)o.until=Date.now()+Math.min(3600,30*2**(o.fails-5))*1000;pinSet(o);E.textContent=rec?'That code is not right.':'That PIN is not right.';wait();I.focus();return}
+    if(o&&rec)pinSet(null);else if(o){o.fails=0;o.until=0;pinSet(o)}
+    locked=false;L.close();L.innerHTML='';const q=lockedDlg;lockedDlg=[];if(q.length)dialog(...q[q.length-1]);
+    if(rec){if(!editing)render();toast('PIN removed. Set a new one in Backup')}};
+  G.onclick=go;I.onkeydown=e=>{if(e.key==='Enter')go()};
+  $('#lkF').onclick=()=>{rec=!rec;I.value='';E.textContent='';I.inputMode=rec?'text':'numeric';$('#lkL').textContent=rec?(C.pass?'Recovery code or department passphrase':'Recovery code'):'Enter your PIN';$('#lkF').textContent=rec?'Use my PIN':'Forgot PIN?';wait();I.focus()};
+  L.oncancel=e=>e.preventDefault();L.onclose=()=>{if(locked)L.showModal()};
+  L.showModal();wait();I.focus()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>12e4)lockNow()});
 function bindBeta(){
-  $('#btOn').onchange=e=>{BT.on=e.target.checked;BT.seen=BETA.map(x=>x.id);btSave();render();const l=$('#btOn');l.closest('label').scrollIntoView({block:'center'});l.focus({preventScroll:true});toast(BT.on?'Beta version on':'Back to the main version')};
+  const ps=$('#pinS');if(ps)ps.onclick=pinSetup;
+  const px=$('#pinX');if(px)px.onclick=()=>confirmBox('Turn off the PIN?',()=>{pinSet(null);render();toast('PIN lock is off')});
+  $('#btOn').onchange=e=>{BT.on=e.target.checked;if(!BT.on)pinSet(null);BT.seen=BETA.map(x=>x.id);btSave();render();const l=$('#btOn');l.closest('label').scrollIntoView({block:'center'});l.focus({preventScroll:true});toast(BT.on?'Beta version on':'Back to the main version')};
   document.querySelectorAll('[data-bt]').forEach(c=>{
     const id=c.dataset.bt;
     const send=async(v,why)=>{
@@ -1423,7 +1535,7 @@ function bindBeta(){
     c.querySelectorAll('.btv').forEach(b=>{b.onclick=()=>{const m=(BT.votes||{})[id]||{};if(m.v!==b.dataset.v2)send(b.dataset.v2,m.why||'')}});
     const r=c.querySelector('.bts');if(r)r.onclick=()=>{const why=c.querySelector('textarea').value.trim(),e=c.querySelector('.bte');
       e.textContent=why?fbPrivate(why):'Please write a few words first.';if(!e.textContent)send(BT.votes[id].v,why)}})}
-setTimeout(()=>{if(!BT.on||view!=='ward'||editing||$('#dlg').open)return;const n=BETA.filter(x=>!(BT.seen||[]).includes(x.id));if(!n.length)return;
+setTimeout(()=>{if(!BT.on||locked||view!=='ward'||editing||$('#dlg').open)return;const n=BETA.filter(x=>!(BT.seen||[]).includes(x.id));if(!n.length)return;
   BT.seen=BETA.map(x=>x.id);btSave();toast('New to try: '+n[0].t,{label:'See',fn:()=>{const b=document.querySelector('nav button[data-v=more]');if(b)b.click();setTimeout(()=>{const l=$('#btOn');l&&l.closest('label').scrollIntoView({block:'start'})},450)}})},2500);
 /* ---------- BACKUP view ---------- */
 function vMore(){
@@ -1647,7 +1759,7 @@ S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
 window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
-fillHeader();render();
+lockNow();fillHeader();render();setTimeout(draftOffer,700);
 if(!tourSeen('unit')&&!location.hash.includes('connect='))setTimeout(()=>tour('unit'),400);
 snapTake();
 if(cloudOn()&&!S.demo)setTimeout(()=>syncNow(),3000);
@@ -1691,7 +1803,8 @@ function apkHint(){
     $('#apkX').onclick=()=>d.close();$('#apkGo').onclick=()=>setTimeout(()=>d.close(),300)});
 }
 setTimeout(()=>{if(!TS)apkHint()},900);
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||editing)return;rl=true;location.reload()})}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});/* a newer version took over: reload once. Not on the first visit (this page is already the newest), nor while something is being typed */
+  let rl=!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||editing||document.querySelector('dialog[open]')){rl=false;return}rl=true;location.reload()})}
 }
 </script>
 <script src="jszip.min.js"></script>
