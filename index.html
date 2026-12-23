@@ -215,6 +215,22 @@ dialog{padding:20px}
 
 a.vid{display:inline-block;padding:10px 0;min-height:24px}
 /* simple view */
+/* patient cards with shortcuts, tappable tiles and tags, folded form sections */
+.pc{background:var(--bg);border-radius:16px;margin:10px 0;box-shadow:var(--shadow);overflow:hidden}
+.pc .pt{margin:0;box-shadow:none;background:none;border-radius:16px 16px 0 0;padding-bottom:8px}
+.pc .qk{padding:0 16px 14px}.pc .qk button{display:inline-block;margin:0 8px 0 0;background:var(--card);box-shadow:none;min-height:40px;padding:6px 16px}
+ul.news{margin:8px 0 14px;padding-left:20px}ul.news li{margin:8px 0;line-height:1.4}
+.tag[data-need]{padding:6px 11px;margin-top:6px}
+.stat .tap{cursor:pointer}.stat .tap:focus-visible{outline:3px solid var(--ld17);outline-offset:2px}.stat .tap[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accink)}
+.need{margin:10px 0 0}.need button{margin:6px 6px 0 0;background:var(--ld7);color:var(--ink);font-size:14px;min-height:40px;padding:6px 12px}
+details.fold>summary{cursor:pointer;list-style:none;min-height:32px;padding:6px 26px 6px 0;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);position:relative}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:'';position:absolute;right:6px;top:12px;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
+details.fold[open]>summary::after{top:16px;transform:rotate(225deg)}
+details.fold[open]>summary{margin-bottom:8px}
+details.fold>summary:focus-visible{outline:2px solid var(--ld17);outline-offset:2px;border-radius:4px}
+.sg{display:none;font-size:12px;font-weight:600;margin-top:4px;color:var(--ld17)}label.f.auto .sg{display:block}
+.flash{animation:flash 1.4s ease-out}@keyframes flash{0%,60%{box-shadow:0 0 0 4px var(--acc)}100%{box-shadow:0 0 0 4px transparent}}
 #lock{position:fixed;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px;box-sizing:border-box;border:0;border-radius:0;background:var(--card);color:var(--ink);transform:none;overflow:auto}
 #lock .lk{max-width:320px;margin:18vh auto 0}#lock .lk>*{display:block;margin:0 0 14px}#lock input{width:100%;box-sizing:border-box;font-size:20px;background:var(--bg)}#lock #lkE{color:var(--bad);font-weight:600;min-height:20px}#lock .pri{width:100%}
 button.txt{all:unset;box-sizing:border-box;cursor:pointer;color:var(--ld17);font-size:14px;font-weight:600;padding:12px 0;min-height:44px}
@@ -287,7 +303,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.8';
+const VERSION='3.9';
 
 /* ---------- storage ---------- */
 let S;
@@ -427,6 +443,23 @@ function costGuess(x){
   if(is(/ ssg | split (skin|thickness)/))return 'SSG';
   if(is(/gastrectomy|gastrojejun|colectomy|jejunostomy|ileostomy|colostomy|whipple|anterior resection|bowel resection|resection (and|&) anastomosis/))return '?';
   return ''}
+/* the usual OT class of an operation, only where the name leaves little doubt; '' = let the PG choose */
+function otGuess(x){
+  const t=' '+String(x.name||'').toLowerCase().replace(/[^a-z0-9\/]+/g,' ')+' ',is=r=>r.test(t);
+  if(x.minor)return '';
+  if(is(/ emergency /))return 'Emergency';
+  if(is(/ hernio(plasty|rrhaphy)| hernia | meshplasty|tapp| e?tep | ipom /))return 'Hernia';
+  if(is(/amputation|disarticulation/))return 'Amputations';
+  if(is(/chole?cystectomy| lap chole |whipple|pancreat|hepatectomy|hepatico| cbd /))return 'HPB';
+  if(is(/mastectomy| mrm |breast|fibroadenoma|microdochectomy/))return 'Breast';
+  if(is(/thyroid|parotid|neck dissection|submandibular/))return 'Head and neck';
+  if(is(/evla|varicose|trendelenburg|foam sclero/))return 'Venous';
+  if(is(/ av fistula|embolectomy|endarterectomy|(femoro|aorto|popliteal).*bypass/))return 'Arterial';
+  if(is(/ha?emorr?hoid|fistulectomy|fistulotomy|fissurectomy|sphincterotomy|perianal/))return 'Perineal';
+  if(is(/colectomy|anterior resection|abdominoperineal|hartmann|colostomy/))return 'Colorectal';
+  if(is(/gastrectomy|gastrojejun|fundoplication|esophagectomy/))return 'Upper GI';
+  if(is(/thoracotomy|decortication| vats /))return 'Thoracic';
+  return ''}
 /* ---------- what is missing for a patient ---------- */
 function gaps(p){
   const g=[];
@@ -451,7 +484,8 @@ const relevant=(p,m=M)=>{const im=d=>ym(d)===m;return !p.discharged||im(p.dod)||
 
 /* ---------- PATIENTS view ---------- */
 function vWard(){
-  const list=S.patients.filter(p=>wardTab==='in'?!p.discharged:wardTab==='all'?true:(p.discharged&&inM(p.dod)))
+  if(wardTab==='gap'&&!S.patients.some(p=>relevant(p)&&gaps(p).length))wardTab='in';
+  const list=S.patients.filter(p=>wardTab==='in'?!p.discharged:wardTab==='all'?true:wardTab==='gap'?relevant(p)&&gaps(p).length:(p.discharged&&inM(p.dod)))
     .filter(p=>!filter||(p.name+' '+p.ip+' '+p.dx).toLowerCase().includes(filter.toLowerCase()))
     .sort((a,b)=>(b.doa||'').localeCompare(a.doa||''));
   const inward=S.patients.filter(p=>!p.discharged).length;
@@ -461,28 +495,30 @@ function vWard(){
   <div class="stat">
     <div><b>${inward}</b><span>in ward now</span></div>
     <div><b>${dis}</b><span>discharged in ${MN[+M.slice(5)-1]}</span></div>
-    <div class="${gapN?'hl':''}"><b>${gapN}</b><span>with missing details</span></div>
+    ${gapN?`<div class="hl tap" role="button" tabindex="0" id="gapT" aria-pressed="${wardTab==='gap'}"><b>${gapN}</b><span>with missing details ›</span></div>`:`<div><b>0</b><span>with missing details</span></div>`}
   </div>
   <button class="pri" id="add" aria-label="Add patient"><span aria-hidden="true" class="fp">+</span><span class="fl">Add patient</span></button>
   <input id="q" type="search" placeholder="Search name, IP no, diagnosis" value="${esc(filter)}" style="margin:12px 0 0">
   <div class="seg" role="tablist">
     ${[['in','In ward'],['dis','Discharged'],['all','All']].map(([k,l])=>`<label><input type="radio" name="wt" value="${k}" ${wardTab===k?'checked':''}>${l}</label>`).join('')}
   </div>
-  ${list.length?list.map(card).join(''):`<p class="note keep">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}<div class="fab-pad"></div>`;
+  ${wardTab==='gap'?'<p class="note keep">Patients with missing details. Tap a yellow tag to fill it in.</p>':''}
+  ${list.length?list.map(card).join(''):wardTab==='gap'?'<p class="note keep">None of them match the search.</p>':`<p class="note keep">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}<div class="fab-pad"></div>`;
 }
 function card(p){
   const g=gaps(p);
   const pr=(p.procs||[]).map(x=>x.name).filter(Boolean).join(', ');
-  return `<button class="pt" data-id="${p.id}">
+  const quick=!p.discharged;
+  return `<div class="pc"><button class="pt" data-id="${p.id}">
     <b>${esc(p.name)||'Unnamed'}</b> <span class="m">· IP ${esc(p.ip)} · ${p.type==='OP'?'OP':esc(p.room||'ward?')}</span><br>
     <span class="m">${esc(p.dx)}${pr?' → '+esc(pr):''}</span><br>
     <span class="tag">${p.discharged?'Discharged '+fmtD(p.dod):'Admitted '+fmtD(p.doa)}</span>
     ${p.discharged&&late(p)?`<span class="tag w">T2−T1 ${delay(p)} min</span>`:''}
     ${problems(p).map(x=>`<span class="tag w">${esc(x)}</span>`).join('')}
     ${(p.morb||[]).length?`<span class="tag w">${p.morb.length} morbidity</span>`:''}
-    ${g.length?g.map(x=>`<span class="tag w">Needs ${esc(x)}</span>`).join(''):'<span class="tag ok">Complete</span>'}
+    ${g.length?g.map(x=>`<span class="tag w" data-need="${esc(x)}">Needs ${esc(x)}</span>`).join(''):'<span class="tag ok">Complete</span>'}
     ${byLine(p)?`<br><span class="m" style="font-size:12px">${byLine(p)}</span>`:''}
-  </button>`;
+  </button>${quick?`<div class="qk"><button class="sm" data-ot="${p.id}" aria-label="Add OT for ${esc(p.name)}">+ OT</button>${p.type==='OP'?'':`<button class="sm" data-dis="${p.id}" aria-label="Discharge ${esc(p.name)}">Discharge</button>`}</div>`:''}</div>`;
 }
 /* "added by … · last changed by …" (shown once more than one person is on the unit, or a name was recorded) */
 function byLine(r){
@@ -496,8 +532,27 @@ function bindWard(){
   $('#add').onclick=()=>{editing={id:uid(),type:'IP',unit:S.unit,doa:today(),room:'General Ward',procs:[],scopies:[],res:[],morb:[],discharged:false,_new:true};render()};
   $('#q').oninput=e=>{filter=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(pos,pos)};
   document.querySelectorAll('input[name=wt]').forEach(r=>r.onchange=()=>{wardTab=r.value;render()});
-  document.querySelectorAll('.pt').forEach(b=>b.onclick=()=>{editing=structuredClone(S.patients.find(p=>p.id===b.dataset.id));render();scrollTo(0,0)});
+  const open=id=>editing=structuredClone(S.patients.find(p=>p.id===id));
+  document.querySelectorAll('.pt').forEach(b=>b.onclick=e=>{const p=open(b.dataset.id),n=e.target.closest('[data-need]');render();scrollTo(0,0);if(n)jump(needField(p,n.dataset.need))});
+  document.querySelectorAll('[data-ot]').forEach(b=>b.onclick=()=>{const p=open(b.dataset.ot);p.procs=p.procs||[];
+    let i=p.procs.findIndex(x=>!x.name);if(i<0)i=p.procs.push({date:today()})-1;render();jump('#pn'+i)});
+  document.querySelectorAll('[data-dis]').forEach(b=>b.onclick=()=>{const p=open(b.dataset.dis);p.discharged=true;p.dod=p.dod||today();render();form0='';draftSoon();jump('#t1')});
+  const gt=$('#gapT');if(gt){gt.onclick=()=>{wardTab=wardTab==='gap'?'in':'gap';render()};gt.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();gt.click();const g=$('#gapT');if(g)g.focus()}}}
 }
+/* the field that fills a "Needs …" */
+function needField(p,g){
+  const L=p.procs||[],i=f=>Math.max(0,L.findIndex(f));
+  if(/IP number/.test(g))return '#ip';if(g==='Ward type')return '#room';
+  if(g==='OT class')return '#pc'+i(x=>!x.minor&&!x.otClass);
+  if(g==='WHO/incision time'){const k=i(x=>!x.minor&&(!x.who||!x.inc));return (L[k]&&L[k].who?'#pi':'#pw')+k}
+  if(g==='cost slide')return '#pk'+i(x=>!x.pkg&&costGuess(x));
+  if(g==='T1/T2')return p.t1?'#t2':'#t1';
+  if(g==='Bill amount')return '#bill';if(/^reason/.test(g))return '#drem';if(/^T2/.test(g))return '#t2';if(/^Discharge date/.test(g))return '#dod';
+  if(g==='SSI grades'){const k=Math.max(0,(p.morb||[]).findIndex(m=>m.type==='Surgical site infection'&&(!m.cd||!m.sh)));return ((p.morb[k]||{}).cd?'#ms':'#mc')+k}
+  return '#ip'}
+/* go to a field of the open form, once the screen has finished sliding in */
+function jump(q){setTimeout(()=>{const e=editing&&$(q);if(!e)return;const d=e.closest('details');if(d)d.open=true;
+  e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1500)},REDUCE.matches?0:380)}
 
 /* ---------- PATIENT FORM ---------- */
 const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${opts.map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(lbl(o))}</option>`).join('')}</select>`;
@@ -505,12 +560,16 @@ const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${opts.map(o=>`<optio
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
 const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
+const SUG='<span class="sg">Suggested from the name. Please check.</span>';
+/* a form section that stays closed until it is needed or already filled in */
+const fold=(k,title,filled,inner)=>`<fieldset><details class="fold" data-f="${k}" ${(k in folds?folds[k]:filled)?'open':''}><summary>${title}</summary>${inner}</details></fieldset>`;
 function vForm(){
-  const p=editing;
+  const p=editing;if(formOf!==p)folds={};
   return `
   <div class="row"><button id="back">← Back</button><h2 class="grow" style="margin:0">${p._new?'New patient':esc(p.name||'Patient')}</h2></div>
   ${byLine(p)?`<p class="note" style="margin:4px 0">${byLine(p)}</p>`:''}
   ${lockedFor(p)?`<div class="warn"><b>${esc(mLabel(ym(p.dod)))} is signed off.</b> Interns can look but not change it. Ask a PG of the unit to reopen the month if something is wrong.</div>`:''}
+  ${!p._new&&!lockedFor(p)&&gaps(p).length?`<div class="need" role="group" aria-label="Still missing">${gaps(p).map(x=>`<button type="button" data-need="${esc(x)}">Needs ${esc(x)}</button>`).join('')}</div>`:''}
   <fieldset><legend>Admission</legend>
     <div class="grid">
       ${fld('IP number',`<input id="ip" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 digits" value="${esc(p.ip)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)">`)}
@@ -525,36 +584,36 @@ function vForm(){
 
   <fieldset><legend>Procedures</legend>
     ${(p.procs||[]).map((x,i)=>`<div class="sub-item" data-proc="${i}">
-      <div class="grid">
-        ${fld('Procedure',inp('pn'+i,x.name))}
+      ${fld('Procedure',inp('pn'+i,x.name))}
+      <div class="grid" style="margin-top:8px">
         ${fld('Date',inp('pd'+i,x.date,'date'))}
+        ${fld('OT classification',sel('pc'+i,['',...OT_CLASSES],x.otClass)+SUG)}
       </div>
-      <div class="chk" style="margin:8px 0">
+      <div class="chk" style="margin:12px 0">
         <label><input type="checkbox" id="pm${i}" ${x.minor?'checked':''}>Minor procedure (not dressing)</label>
         <label><input type="checkbox" id="pr${i}" ${x.robotic?'checked':''}>Robotic</label>
         <label><input type="checkbox" id="pse${i}" ${x.srpE?'checked':''}>SRP eligible</label>
         <label><input type="checkbox" id="psd${i}" ${x.srpD?'checked':''}>SRP done</label>
       </div>
-      <div class="grid">
-        ${fld('OT classification',sel('pc'+i,['',...OT_CLASSES],x.otClass))}
-        ${fld('Cost slide in PPT'+infoB('About the cost slide','<p><b>Cost slide in the PPT</b></p><p>Pick the operation if it is on this list. The PPT shows the price for each one done in the general ward.</p><p>This is not about insurance or schemes. If the operation is not on the list, choose Not applicable.</p>'),sel('pk'+i,['',...PACKAGES],x.pkg))}
+      ${fld('Cost slide in PPT'+infoB('About the cost slide','<p><b>Cost slide in the PPT</b></p><p>Pick the operation if it is on this list. The PPT shows the price for each one done in the general ward.</p><p>This is not about insurance or schemes. If the operation is not on the list, choose Not applicable.</p>'),sel('pk'+i,['',...PACKAGES],x.pkg)+SUG)}
+      <div class="grid" style="margin-top:8px">
         ${fld('WHO checklist time',inp('pw'+i,x.who,'time'))}
         ${fld('Incision time',inp('pi'+i,x.inc,'time'))}
       </div>
-      <div class="grid" style="margin-top:8px">${fld('WHO remark if not followed',inp('pwr'+i,x.whoRem,'text','e.g. Emergency'))}</div>
+      <div style="margin-top:8px">${fld('WHO remark if not followed',inp('pwr'+i,x.whoRem,'text','e.g. Emergency'))}</div>
       <button class="sm dan" data-delproc="${i}" style="margin-top:8px">Remove procedure</button>
     </div>`).join('')}
     <button id="addProc">+ Add procedure</button>
   </fieldset>
 
-  <fieldset><legend>Scopies &amp; new resources</legend>
+  ${fold('sc','Scopies &amp; new resources',(p.scopies||[]).length||(p.res||[]).length||p.scopyDate,`
     <div class="chk">${SCOPIES.map((s,i)=>`<label><input type="checkbox" id="sc${i}" ${(p.scopies||[]).includes(s)?'checked':''}>${s}</label>`).join('')}</div>
     <p class="note" style="margin:6px 0">Scopy date (if different from admission)</p>
     ${inp('scd',p.scopyDate,'date')}
     <div class="chk" style="margin-top:10px">${RESOURCES.map((s,i)=>`<label><input type="checkbox" id="rs${i}" ${(p.res||[]).includes(s)?'checked':''}>${s}</label>`).join('')}</div>
-  </fieldset>
+  `)}
 
-  <fieldset><legend>Morbidity</legend>
+  ${fold('mo','Morbidity',(p.morb||[]).length,`
     ${(p.morb||[]).map((m,i)=>`<div class="sub-item">
       <div class="grid">
         ${fld('Type',sel('mt'+i,MORB,m.type))}
@@ -566,9 +625,9 @@ function vForm(){
       <button class="sm dan" data-delmorb="${i}" style="margin-top:8px">Remove</button>
     </div>`).join('')}
     <button id="addMorb">+ Add morbidity</button>
-  </fieldset>
+  `)}
 
-  <fieldset><legend>Pancreatitis &amp; carcinoma (only if applicable)</legend>
+  ${fold('pa','Pancreatitis &amp; carcinoma',p.pan||p.ca,`
     <div class="chk"><label><input type="checkbox" id="pan" ${p.pan?'checked':''}>Acute pancreatitis</label><label><input type="checkbox" id="ca" ${p.ca?'checked':''}>Carcinoma resection (LN yield)</label></div>
     ${p.pan?`<div class="grid" style="margin-top:8px">
       ${fld('Type / cause',inp('panT',p.panT,'text','e.g. Gall stone induced'))}
@@ -579,7 +638,7 @@ function vForm(){
       ${fld('LN yield (positive/total)',inp('caY',p.caY,'text','e.g. 5/24'))}
       ${fld('Standard yield',inp('caS',p.caS,'text','e.g. 12'))}
     </div>`:''}
-  </fieldset>
+  `)}
 
   <fieldset><legend>Discharge &amp; bill</legend>
     <div class="chk"><label><input type="checkbox" id="dis" ${p.discharged?'checked':''}>Discharged</label></div>
@@ -622,7 +681,7 @@ function readForm(){
 /* ---------- unsaved entries ----------
    While a patient form is open, what has been typed is kept on this phone, so closing the app does not lose it. */
 const DK='sal.draft';
-let formOf=null,form0='',afterSave=null,draftT=0;
+let folds={},formOf=null,form0='',afterSave=null,draftT=0;
 const dirty=()=>{if(!editing||!$('#back')||lockedFor(editing))return false;readForm();return JSON.stringify(editing)!==form0};
 const draftDrop=()=>{clearTimeout(draftT);draftT=0;formOf=null;try{localStorage.removeItem(DK)}catch(e){}};
 function draftKeep(){clearTimeout(draftT);draftT=0;if(!editing)return;
@@ -670,21 +729,26 @@ const fmtFull=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
 const askSlips=(L,yes)=>dialog(`<h3 style="margin-top:0">Is this right?</h3><ul>${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="pri" id="slF">Go back and fix</button><button id="slY">Yes, save it</button></div>`,d=>{$('#slF').onclick=()=>d.close();$('#slY').onclick=()=>{d.close();yes()}});
 function bindForm(){
   const rerender=()=>{readForm();render()};
-  if(formOf!==editing){formOf=editing;readForm();form0=JSON.stringify(editing)}
+  if(formOf!==editing){formOf=editing;folds={};readForm();form0=JSON.stringify(editing)}
   draftSoon();
   $('#back').onclick=()=>leave(()=>{editing=null;render()});
+  document.querySelectorAll('.need [data-need]').forEach(b=>b.onclick=()=>jump(needField(editing,b.dataset.need)));
+  document.querySelectorAll('details.fold>summary').forEach(e=>e.addEventListener('click',()=>{folds[e.parentNode.dataset.f]=!e.parentNode.open}));
   $('#addProc').onclick=()=>{readForm();editing.procs.push({date:today()});render()};
   $('#addMorb').onclick=()=>{readForm();editing.morb.push({type:MORB[0],date:today()});render()};
   document.querySelectorAll('[data-delproc]').forEach(b=>b.onclick=()=>{readForm();editing.procs.splice(+b.dataset.delproc,1);render()});
   document.querySelectorAll('[data-delmorb]').forEach(b=>b.onclick=()=>{readForm();editing.morb.splice(+b.dataset.delmorb,1);render()});
   ['pan','ca','dis'].forEach(id=>$('#'+id).onchange=rerender);
   ['dod','t1','t2','doa'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=()=>{readForm();const h=$('#dhint');if(h)h.innerHTML=dHint(editing);const dd=$('#dod');if(dd)dd.min=editing.doa||''}});
-  /* fill in the cost slide from the operation's name; never over a choice the PG has made */
-  (editing.procs||[]).forEach((x,i)=>{const n=$('#pn'+i),k=$('#pk'+i);if(!n||!k)return;
-    const go=()=>{if(k.value&&k.value!==k.dataset.auto)return;
-      const c=costGuess({name:n.value,robotic:$('#pr'+i).checked,minor:$('#pm'+i).checked}),v=c==='?'?'':c;
-      if(v||k.dataset.auto){k.value=v;k.dataset.auto=v}};
-    n.onchange=go;['pr','pm'].forEach(q=>$('#'+q+i).addEventListener('change',go));k.addEventListener('change',()=>{delete k.dataset.auto})});
+  /* suggest the OT class and cost slide from the operation's name; never over a choice the PG has made */
+  (editing.procs||[]).forEach((x,i)=>{const n=$('#pn'+i);if(!n)return;
+    const set=(q,f)=>{const k=$(q+i),L=k.closest('label');
+      const go=()=>{if(k.value&&k.value!==k.dataset.auto)return;
+        const c=f({name:n.value,robotic:$('#pr'+i).checked,minor:$('#pm'+i).checked}),v=c==='?'?'':c;
+        if(v||k.dataset.auto){k.value=v;k.dataset.auto=v}L.classList.toggle('auto',!!v)};
+      n.addEventListener('change',go);['pr','pm'].forEach(o=>$('#'+o+i).addEventListener('change',go));
+      k.addEventListener('change',()=>{delete k.dataset.auto;L.classList.remove('auto')})};
+    set('#pk',costGuess);set('#pc',otGuess)});
   /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
   if(lockedFor(editing)){document.querySelectorAll('#app input,#app select,#app textarea,#app button:not(#back)').forEach(e=>e.disabled=true);return}
   $('#savePt').onclick=()=>{
@@ -1553,11 +1617,15 @@ function vMore(){
   <p><a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a></p>
   ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
   <h2>App updates</h2>
-  <p>Android app version <b>1.${apkVer()}</b>${apkLatest?(apkLatest>apkVer()?` · <span class="tag w">version 1.${apkLatest} is available</span>`:' · <span class="tag ok">up to date</span>'):''}. The screens and features update by themselves whenever there is internet; this checks for a newer Android app.</p>
+  <p>Screens and features: version <b>${VERSION}</b></p>
+  <p>Android app: version <b>1.${apkVer()}</b>${apkLatest?(apkLatest>apkVer()?` · <span class="tag w">version 1.${apkLatest} is available</span>`:' · <span class="tag ok">up to date</span>'):''}.</p>
+  <p class="note">The button checks both. New screens and features also arrive by themselves when there is internet; a new Android app has to be installed.</p>
   <div class="chk" style="margin:8px 0"><label><input type="checkbox" id="upAuto" ${updPrefs().auto?'checked':''}>Check for app updates automatically</label></div>
   <button id="upNow">${apkLatest>apkVer()?'Update now':'Check for updates'}</button>`:
   `${SIMPLE?'<details class="more"><summary>More options</summary>':''}<h2>Android app (optional)</h2><p class="note">An Android app version adds automatic backups that survive uninstalling. Your data in this browser does not move across by itself: back up here first, then restore the file in the app.</p><p><a href="${APK_URL}">Download the Android app (APK)</a></p>`}
   ${installHTML()}
+  ${!IN_APK&&'serviceWorker' in navigator&&window.top===window?`<h2>App updates</h2><p>You have version <b>${VERSION}</b>.</p><button id="upNow">Check for updates</button>`:''}
+  <p><button id="newsGo">What’s new</button></p>
   <h2>Handing over to the next PG</h2>
   <p class="note">Back up here, send the file to the next PG, and they restore it on their phone. Everything carries over, including patients still in the ward.</p>
   ${SIMPLE&&!IN_APK?'</details>':''}
@@ -1580,8 +1648,9 @@ function bindMore(){
   bindCloud();
   const i2=$('#instGo2');if(i2)i2.onclick=doInstall;
   const ua=$('#upAuto');if(ua)ua.onchange=()=>{setUpd({auto:ua.checked});toast(ua.checked?'Will check for updates automatically':'Automatic update checks are off')};
-  const un=$('#upNow');if(un)un.onclick=()=>{setUpd({skip:0});checkApk(true)};
-  $('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
+  const un=$('#upNow');if(un)un.onclick=async()=>{setUpd({skip:0});un.disabled=true;un.textContent='Checking…';
+    try{await checkAll()}finally{if(un.isConnected){un.disabled=false;un.textContent=apkLatest>apkVer()&&IN_APK?'Update now':'Check for updates'}}};
+  $('#newsGo').onclick=()=>newsBox(NEWS.slice(0,3));$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
   const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{const u=S.unit;S=blank();S.unit=UNITS.includes(u)?u:'III';save(false);fillHeader();render();if(cloudOn())syncNow()});
 }
@@ -1613,10 +1682,13 @@ const TOURS={
   {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.',x:`<a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a>`},
   {v:'ward',el:'#unitSel',t:'Pick your unit',b:'Choose your unit here once. The month next to it decides which month the report shows.'},
   {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
-  {v:'ward',el:'.pt||.stat',t:'OT day and discharge',b:'Tap a patient to add procedures (OT class, cost slide, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
+  {v:'ward',el:'[data-ot]||.stat',t:'OT day',b:'Tap + OT on the patient. Type the operation and the app suggests the OT class and cost slide: check them, add the WHO and incision times, then Save. The button appears once you have added a patient.'},
+  {v:'ward',el:'[data-dis]||.stat',t:'Discharge',b:'Tap Discharge on the patient. Enter T1 (staff confirmed discharge) and T2 (copies and filled orange sheet given to the sisters), then Save.'},
+  {v:'ward',el:'#gapT||.stat',t:'What is still missing',b:'Yellow “Needs …” tags show what a patient still needs: tap one to go straight to it. Tap “with missing details” to see only those patients.'},
+  {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it.'},
   {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
   {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (with Drive sync on, the presenter can load it from Drive).'},
-  {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Entries are saved on this phone. Sign in to Drive sync here (optional) to keep an encrypted copy and share with your unit, or back up every week and send the file to yourself. You can replay this walkthrough from here.'},
+  {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Entries are saved on this phone. Sign in to Drive sync here (optional) to keep an encrypted copy and share with your unit, or back up every week and send the file to yourself. This page also has What’s new, Check for updates and this walkthrough.'},
   {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and tap Undo if you delete something by mistake. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
  pres:[
   {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. Work top to bottom.'},
@@ -1626,6 +1698,7 @@ const TOURS={
   {v:'pres',el:'#pT',t:'Last month\'s presentation',b:'Load last month\'s final .pptx. Its numbers become the ones in brackets.'},
   {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos of the signed Discharge and WHO sheets.'},
   {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation, read the warnings, save it, and look through every slide before presenting.'}]};
+const newer=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
 let TS=null;
 function tourSeen(k,v){try{const o=JSON.parse(localStorage.getItem('sal.tour')||'{}');if(v){o[k]=1;localStorage.setItem('sal.tour',JSON.stringify(o))}return !!o[k]}catch(e){return true}}
 function tour(k){TS={k,i:0};editing=null;tourStep()}
@@ -1759,7 +1832,21 @@ S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
 window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
-lockNow();fillHeader();render();setTimeout(draftOffer,700);
+/* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
+const NEWS=[
+ ['3.9',['<b>+ OT</b> and <b>Discharge</b> buttons on each patient take you straight there.','Tap <b>with missing details</b> to see only those patients. Tap a yellow <b>Needs…</b> tag to fill it in.','The patient form is shorter: scopies, morbidity and pancreatitis stay folded until needed.','OT class and cost slide are suggested from the operation’s name. Please check them.','<b>Check for updates</b> now really checks, and this list appears after each update.','The walkthrough covers all of this: Backup → How to use.']],
+ ['3.8',['Leaving a form asks before losing what you typed.','The app opens even when the Wi-Fi is not working.','Likely slips, such as a future admission date, are questioned before saving.','Beta: lock the app with a PIN.']]];
+const NK='sal.news',newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0"><b>Version ${v}</b></p>`:''}<ul class="news">${x.map(t=>`<li>${t}</li>`).join('')}</ul>`).join('');
+function newsBox(L){dialog(`<h3 style="margin-top:0">What’s new${L.length>1?'':' in version '+L[0][0]}</h3>${newsLi(L)}<div class="row"><button class="pri" id="nwOk">Got it</button></div>`,d=>{$('#nwOk').onclick=()=>d.close()})}
+function newsDue(){try{const o=localStorage.getItem(NK);
+  if(!o&&!tourSeen('unit')){localStorage.setItem(NK,VERSION);return []}   // a new user: nothing is "new" to them
+  return o?NEWS.filter(x=>newer(x[0],o)).slice(0,3):NEWS.slice(0,1)}catch(e){return []}}
+function newsOffer(n=0){
+  if(!newsDue().length)return;
+  if(locked||TS||editing||document.querySelector('dialog[open]')){if(n<400)setTimeout(()=>newsOffer(n+1),1500);return}
+  const L=newsDue();try{localStorage.setItem(NK,VERSION)}catch(e){return}
+  newsBox(L)}
+lockNow();fillHeader();render();setTimeout(newsOffer,450);setTimeout(draftOffer,700);
 if(!tourSeen('unit')&&!location.hash.includes('connect='))setTimeout(()=>tour('unit'),400);
 snapTake();
 if(cloudOn()&&!S.demo)setTimeout(()=>syncNow(),3000);
@@ -1770,13 +1857,33 @@ const updPrefs=()=>{try{return Object.assign({auto:true},JSON.parse(localStorage
 const setUpd=o=>{try{localStorage.setItem(UK,JSON.stringify({...updPrefs(),...o}))}catch(e){}};
 const apkVer=()=>{try{return window.AndroidBridge.version?+window.AndroidBridge.version():1}catch(e){return 1}};
 let apkLatest=null;
+/* ---------- screens and features (this web app): is the site ahead of what is running? ---------- */
+const UPT='sal.upto';
+async function siteVersion(){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);
+  try{const r=await fetch('index.html?fresh='+Date.now(),{cache:'no-store',signal:ac.signal});if(!r.ok)throw 0;
+    const m=(await r.text()).match(/const VERSION='([\d.]+)'/);if(!m)throw 0;return m[1]}finally{clearTimeout(t)}}
+/* fetch the new version completely first, then reopen the app on it */
+async function siteUpdate(v){toast('Updating to version '+v+'…');try{sessionStorage.setItem(UPT,v)}catch(e){}
+  try{const r=await navigator.serviceWorker.getRegistration();if(r){await r.update();const w=r.installing||r.waiting;
+    if(w)await new Promise(ok=>{setTimeout(ok,20000);const f=()=>{if(w.state==='activated'||w.state==='redundant')ok()};w.addEventListener('statechange',f);f()})}}catch(e){}
+  location.reload()}
+async function checkAll(){
+  let v;try{v=await siteVersion()}catch(e){toast('Could not check for updates. Check the internet.');return}
+  if(newer(v,VERSION))return siteUpdate(v);
+  if(IN_APK)await checkApk(true);else toast('You have the newest version ('+VERSION+')')}
+/* after an update: say whether it really arrived */
+{let v=null;try{v=sessionStorage.getItem(UPT);sessionStorage.removeItem(UPT)}catch(e){}
+  if(v&&(newer(v,VERSION)||!newsDue().length))setTimeout(()=>toast(newer(v,VERSION)?'The update did not finish. Check the internet and try again.':'Updated to version '+VERSION),900)}
+/* the Android app can stay open for days: look for new screens when it is brought back to the front */
+{let at=Date.now();document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||Date.now()-at<10*6e4||!('serviceWorker' in navigator))return;at=Date.now();
+  navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})})}
 async function checkApk(manual){
   if(!IN_APK)return;
   try{const r=await fetch('https://api.github.com/repos/gensurshema/surgery-audit-log/releases/latest',{cache:'no-store'});
     const n=+((String((await r.json()).tag_name||'').match(/apk-(\d+)/)||[])[1]);if(!n)throw 0;
     apkLatest=n;setUpd({last:Date.now()});
-    if(n>apkVer()){if(manual||updPrefs().skip!==n)updBox(n)}else if(manual)toast('The app is up to date');
-  }catch(e){if(manual)toast('Could not check for updates. Check the internet.')}
+    if(n>apkVer()){if(manual||updPrefs().skip!==n)updBox(n)}else if(manual)toast('You have the newest version ('+VERSION+')');
+  }catch(e){if(manual)toast('Screens are up to date ('+VERSION+'). Could not check the Android app: check the internet.')}
   if(view==='more'&&!editing&&!document.querySelector('dialog[open]')&&!document.activeElement.closest('#app'))render();
 }
 function updBox(n){
