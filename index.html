@@ -282,7 +282,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.7';
+const VERSION='3.7.1';
 
 /* ---------- storage ---------- */
 let S;
@@ -402,6 +402,26 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.h
  $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').close()});
  setTimeout(()=>delete rb.dataset.held,0);}
 
+/* Which cost slide of the presentation an operation belongs to, from its name.
+   '' = none recognised; '?' = it has a cost slide but the name does not say which one, so the PG must choose. */
+function costGuess(x){
+  const t=' '+String(x.name||'').toLowerCase().replace(/[^a-z0-9\/]+/g,' ')+' ',is=r=>r.test(t);
+  const robot=!!x.robotic||is(/ robot/),lap=is(/ lap|tapp|tep /),open=is(/ open|lichtenstein/),both=is(/ bilat| b\/l | both /),one=is(/ left | right | lt | rt | unilat| u\/l /);
+  if(x.minor||is(/ av fistula| fistulogram/))return '';
+  if(is(/chole?cystectomy| lap chole /))return robot?'Robotic cholecystectomy':lap&&!open?'Laparoscopic cholecystectomy':open?'':'?';
+  if(is(/ hernio(plasty|rrhaphy)| hernia (repair|mesh)| mesh (repair|plasty)| meshplasty|tapp| e?tep | ipom /)){
+    if(robot)return '?';
+    if(is(/ventral|incisional|umbilical|epigastric|ipom/))return lap||is(/ipom/)?'Laparoscopic ventral hernioplasty':open?'Open ventral hernioplasty':'?';
+    if((lap||open)&&(both||one))return (lap?'Laparoscopic':'Open')+' hernioplasty – '+(both?'bilateral':'unilateral');
+    return '?'}
+  if(is(/append[ie]c/))return 'Appendicectomy';
+  if(is(/fistulectomy/))return 'Fistulectomy';
+  if(is(/ mrm |modified radical mastectomy/))return 'Modified radical mastectomy';
+  if(is(/ha?emorr?hoidectomy/))return 'Hemorrhoidectomy';
+  if(is(/amputation|disarticulation/))return 'Amputations';
+  if(is(/ ssg | split (skin|thickness)/))return 'SSG';
+  if(is(/gastrectomy|gastrojejun|colectomy|jejunostomy|ileostomy|colostomy|whipple|anterior resection|bowel resection|resection (and|&) anastomosis/))return '?';
+  return ''}
 /* ---------- what is missing for a patient ---------- */
 function gaps(p){
   const g=[];
@@ -410,6 +430,7 @@ function gaps(p){
   (p.procs||[]).forEach(x=>{
     if(!x.minor&&!x.otClass)g.push('OT class');
     if(!x.minor&&(!x.who||!x.inc))g.push('WHO/incision time');
+    if(p.room==='General Ward'&&!x.pkg&&costGuess(x))g.push('cost slide');
   });
   if(p.discharged){
     if(!p.dod)g.push('Discharge date');
@@ -511,7 +532,7 @@ function vForm(){
       </div>
       <div class="grid">
         ${fld('OT classification',sel('pc'+i,['',...OT_CLASSES],x.otClass))}
-        ${fld('Package (cost slides)',sel('pk'+i,['',...PACKAGES],x.pkg))}
+        ${fld('Cost slide in PPT'+infoB('About the cost slide','<p><b>Cost slide in the PPT</b></p><p>Pick the operation if it is on this list. The PPT shows the price for each one done in the general ward.</p><p>This is not about insurance or schemes. If the operation is not on the list, choose Not applicable.</p>'),sel('pk'+i,['',...PACKAGES],x.pkg))}
         ${fld('WHO checklist time',inp('pw'+i,x.who,'time'))}
         ${fld('Incision time',inp('pi'+i,x.inc,'time'))}
       </div>
@@ -568,7 +589,7 @@ function vForm(){
       ${fld('Bill amount (Rs)',inp('bill',p.bill,'number'))}
       ${fld('Bill note / scheme',inp('billN',p.billN,'text','e.g. ABARK, prolonged stay'))}
     </div>
-    <p class="note">Bill is needed only for general ward patients with a package. You can fill it at month end.</p>`:''}
+    <p class="note">Bill is needed for every general ward patient whose operation has a cost slide in the PPT (cholecystectomy, hernia, appendicectomy, amputation and so on), with or without a scheme. You can fill it at month end.</p>`:''}
   </fieldset>
 
   <div class="row sticky">
@@ -602,6 +623,12 @@ function bindForm(){
   document.querySelectorAll('[data-delmorb]').forEach(b=>b.onclick=()=>{readForm();editing.morb.splice(+b.dataset.delmorb,1);render()});
   ['pan','ca','dis'].forEach(id=>$('#'+id).onchange=rerender);
   ['dod','t1','t2','doa'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=()=>{readForm();const h=$('#dhint');if(h)h.innerHTML=dHint(editing);const dd=$('#dod');if(dd)dd.min=editing.doa||''}});
+  /* fill in the cost slide from the operation's name; never over a choice the PG has made */
+  (editing.procs||[]).forEach((x,i)=>{const n=$('#pn'+i),k=$('#pk'+i);if(!n||!k)return;
+    const go=()=>{if(k.value&&k.value!==k.dataset.auto)return;
+      const c=costGuess({name:n.value,robotic:$('#pr'+i).checked,minor:$('#pm'+i).checked}),v=c==='?'?'':c;
+      if(v||k.dataset.auto){k.value=v;k.dataset.auto=v}};
+    n.onchange=go;['pr','pm'].forEach(q=>$('#'+q+i).addEventListener('change',go));k.addEventListener('change',()=>{delete k.dataset.auto})});
   /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
   if(lockedFor(editing)){document.querySelectorAll('#app input,#app select,#app textarea,#app button:not(#back)').forEach(e=>e.disabled=true);return}
   $('#savePt').onclick=()=>{
@@ -762,9 +789,9 @@ function vReport(){
   <h3>Lymph node yield in carcinoma</h3>
   ${R.ca.length?`<table class="stack"><thead><tr><th>Case</th><th>Procedure</th><th>LN yield</th><th>Standard</th></tr></thead><tbody>${R.ca.map(p=>`<tr><td>${esc(p.dx)}</td><td>${esc(p.caP)}</td><td>${esc(p.caY)}</td><td>${esc(p.caS)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
 
-  <h3>Package costs (general ward)</h3>
+  <h3>Cost slides (general ward)</h3>
   <button class="pri noprint" id="goBills">Enter bills quickly (${billList(M).filter(x=>!x.p.bill).length} missing)</button>
-  <table class="stack"><thead><tr><th>Package</th><th>No.</th><th>Cost</th></tr></thead><tbody>
+  <table class="stack"><thead><tr><th>Operation</th><th>No.</th><th>Cost</th></tr></thead><tbody>
   ${Object.entries(R.pkg).filter(([k,l])=>l.length).map(([k,l])=>`<tr><td>${esc(k)}</td><td>${l.length}</td><td>${l.map((x,i)=>`${i+1}) ${x.p.bill?rupee(x.p.bill):'<b>bill missing</b>'}${x.p.billN?' ('+esc(x.p.billN)+')':''}`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="3">Nil</td></tr>'}
   </tbody></table>
 
@@ -801,7 +828,7 @@ function reportText(){
   L.push(`OPD DAYS ${R.opdDays} | OPD PATIENTS ${R.opdPts} | ADMISSIONS ${R.adm} | GW ADMISSIONS ${R.gwAdm}`);
   L.push('','PANCREATITIS');R.pan.length?R.pan.forEach(p=>L.push(`IP-${p.ip} ${p.panT||p.dx} | ${p.panA||''} | ${p.panAb||'Nil'}`)):L.push('Nil');
   L.push('','LN YIELD');R.ca.length?R.ca.forEach(p=>L.push(`${p.dx} | ${p.caP||''} | ${p.caY||''} | std ${p.caS||''}`)):L.push('Nil');
-  L.push('','PACKAGE COSTS (GW)');Object.entries(R.pkg).forEach(([k,l])=>{if(l.length)L.push(`${k}: ${l.length} – ${l.map(x=>(rupee(x.p.bill)||'bill missing')+(x.p.billN?' ('+x.p.billN+')':'')).join('; ')}`)});
+  L.push('','COST SLIDES (GW)');Object.entries(R.pkg).forEach(([k,l])=>{if(l.length)L.push(`${k}: ${l.length} – ${l.map(x=>(rupee(x.p.bill)||'bill missing')+(x.p.billN?' ('+x.p.billN+')':'')).join('; ')}`)});
   L.push('','NEW RESOURCES');RESOURCES.forEach(r=>R.res[r]&&L.push(`${r}: ${R.res[r]}`));
   return L.join('\n');
 }
@@ -923,7 +950,7 @@ function vBills(){
   const groups={};L.filter(x=>!billQ||(x.p.ip+' '+x.p.name).toLowerCase().includes(billQ.toLowerCase())).forEach(x=>(groups[x.pkg]=groups[x.pkg]||[]).push(x));
   return `<div class="row"><button id="bBack">← Report</button><h2 class="grow" style="margin:0">Bills · ${esc(mLabel(M))}</h2></div>
   <div class="stat"><div class="${done<L.length?'hl':''}"><b>${done} / ${L.length}</b><span>bills entered</span></div></div>
-  <p class="note">Only general ward patients with a cost-slide package are listed. Amounts save as you type.</p>
+  <p class="note">Every general ward patient whose operation has a cost slide in the PPT is listed, with or without a scheme. Amounts save as you type.</p>
   <input id="bq" placeholder="Search IP number or name" value="${esc(billQ)}" inputmode="search">
   ${L.length?Object.entries(groups).map(([k,l])=>`<h3>${esc(k)}</h3>${l.map(x=>`<div class="sub-item">
     <div><b>${esc(x.p.name)}</b> <span class="note">· IP ${esc(x.p.ip)} · ${x.p.discharged?'disch. '+fmtD(x.p.dod):'in ward'}</span></div>
@@ -1474,7 +1501,7 @@ const TOURS={
   {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.',x:`<a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a>`},
   {v:'ward',el:'#unitSel',t:'Pick your unit',b:'Choose your unit here once. The month next to it decides which month the report shows.'},
   {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
-  {v:'ward',el:'.pt||.stat',t:'OT day and discharge',b:'Tap a patient to add procedures (OT class, package, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
+  {v:'ward',el:'.pt||.stat',t:'OT day and discharge',b:'Tap a patient to add procedures (OT class, cost slide, WHO and incision times), morbidity, and at discharge the date, T1 and T2. Yellow “Needs …” tags show what is still missing.'},
   {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
   {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (with Drive sync on, the presenter can load it from Drive).'},
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Entries are saved on this phone. Sign in to Drive sync here (optional) to keep an encrypted copy and share with your unit, or back up every week and send the file to yourself. You can replay this walkthrough from here.'},

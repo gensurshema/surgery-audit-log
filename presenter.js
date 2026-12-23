@@ -51,7 +51,7 @@ function manualView(u){
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
   ${sec('Pancreatitis',rows('pan',[['ip','IP number'],['dx','Diagnosis'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['ab','Antibiotics used + reason']]))}
   ${sec('Lymph node yield',rows('ca',[['dx','Case'],['p','Procedure'],['y','LN yield, e.g. 5/24'],['s','Standard']]))}
-  ${sec('Package costs (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="none">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
+  ${sec('Cost slides (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="none">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
   <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
 }
 function bindManual(u){
@@ -154,7 +154,7 @@ function applyAI(u,j){
   if(j.pkg&&typeof j.pkg==='object')Object.entries(j.pkg).forEach(([k,v])=>{const key=pick(PACKAGES.slice(1),k);const arr=Array.isArray(v)?v:String(v||'').split('\n');if(key&&arr.filter(Boolean).length){m.pkg[key]=arr.map(String).filter(Boolean).join('\n');n++}});
   m.updated=new Date().toISOString();saveP();result=null;
   aiNotes=Array.isArray(j.notes)?j.notes.map(String):[];
-  ['Morbidity','Endoscopies','OT cases by classification','Minor cases, general ward &amp; OPD','New resources','Pancreatitis','Lymph node yield','Package costs (general ward)'].forEach(s=>openSecs.add(s));
+  ['Morbidity','Endoscopies','OT cases by classification','Minor cases, general ward &amp; OPD','New resources','Pancreatitis','Lymph node yield','Cost slides (general ward)'].forEach(s=>openSecs.add(s));
   return n;
 }
 function aiBox(u){
