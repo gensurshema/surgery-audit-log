@@ -303,7 +303,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='3.9';
+const VERSION='3.9.1';
 
 /* ---------- storage ---------- */
 let S;
@@ -354,8 +354,12 @@ function problems(p){
     if(p.doa&&p.dod&&p.dod<p.doa)e.push('Discharge date is before the admission date');
     if(p.t1&&p.t2&&mins(p.t2)<=mins(p.t1))e.push('T2 must be later than T1');
   }
+  (p.procs||[]).forEach((x,i)=>{if(!x.minor&&incEarly(x))e.push(whoErr(x,i))});
   return e;
 }
+/* the WHO checklist comes first: the incision can never be before it (a case that runs over midnight is fine) */
+function incEarly(x){const w=mins(x.who),c=mins(x.inc);return w!==null&&c!==null&&w>c&&w-c<720}
+const whoErr=(x,i)=>`Incision time (${fmtT(x.inc)}) cannot be before the WHO checklist (${fmtT(x.who)}): ${x.name||'Procedure '+(i+1)}`;
 const rupee=n=>n||n===0?'Rs. '+Number(n).toLocaleString('en-IN'):'';
 const REDUCE=matchMedia('(prefers-reduced-motion: reduce)');
 const IOS_EASE='cubic-bezier(.32,.72,0,1)';
@@ -506,7 +510,7 @@ function vWard(){
   ${list.length?list.map(card).join(''):wardTab==='gap'?'<p class="note keep">None of them match the search.</p>':`<p class="note keep">No patients here yet. Tap “Add patient” when someone is admitted, then update them on OT day and at discharge.</p>`}<div class="fab-pad"></div>`;
 }
 function card(p){
-  const g=gaps(p);
+  const bad=problems(p),g=gaps(p).filter(x=>!bad.includes(x));
   const pr=(p.procs||[]).map(x=>x.name).filter(Boolean).join(', ');
   const quick=!p.discharged;
   return `<div class="pc"><button class="pt" data-id="${p.id}">
@@ -514,9 +518,9 @@ function card(p){
     <span class="m">${esc(p.dx)}${pr?' → '+esc(pr):''}</span><br>
     <span class="tag">${p.discharged?'Discharged '+fmtD(p.dod):'Admitted '+fmtD(p.doa)}</span>
     ${p.discharged&&late(p)?`<span class="tag w">T2−T1 ${delay(p)} min</span>`:''}
-    ${problems(p).map(x=>`<span class="tag w">${esc(x)}</span>`).join('')}
+    ${problems(p).map(x=>`<span class="tag w" data-need="${esc(x)}">${esc(x)}</span>`).join('')}
     ${(p.morb||[]).length?`<span class="tag w">${p.morb.length} morbidity</span>`:''}
-    ${g.length?g.map(x=>`<span class="tag w" data-need="${esc(x)}">Needs ${esc(x)}</span>`).join(''):'<span class="tag ok">Complete</span>'}
+    ${g.length?g.map(x=>`<span class="tag w" data-need="${esc(x)}">Needs ${esc(x)}</span>`).join(''):bad.length?'':'<span class="tag ok">Complete</span>'}
     ${byLine(p)?`<br><span class="m" style="font-size:12px">${byLine(p)}</span>`:''}
   </button>${quick?`<div class="qk"><button class="sm" data-ot="${p.id}" aria-label="Add OT for ${esc(p.name)}">+ OT</button>${p.type==='OP'?'':`<button class="sm" data-dis="${p.id}" aria-label="Discharge ${esc(p.name)}">Discharge</button>`}</div>`:''}</div>`;
 }
@@ -544,6 +548,7 @@ function needField(p,g){
   const L=p.procs||[],i=f=>Math.max(0,L.findIndex(f));
   if(/IP number/.test(g))return '#ip';if(g==='Ward type')return '#room';
   if(g==='OT class')return '#pc'+i(x=>!x.minor&&!x.otClass);
+  if(/^Incision time/.test(g))return '#pi'+Math.max(0,L.findIndex((x,k)=>!x.minor&&incEarly(x)&&whoErr(x,k)===g));
   if(g==='WHO/incision time'){const k=i(x=>!x.minor&&(!x.who||!x.inc));return (L[k]&&L[k].who?'#pi':'#pw')+k}
   if(g==='cost slide')return '#pk'+i(x=>!x.pkg&&costGuess(x));
   if(g==='T1/T2')return p.t1?'#t2':'#t1';
@@ -560,6 +565,7 @@ const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${opts.map(o=>`<optio
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
 const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
+const WHOH='The incision cannot be before the WHO checklist.';
 const SUG='<span class="sg">Suggested from the name. Please check.</span>';
 /* a form section that stays closed until it is needed or already filled in */
 const fold=(k,title,filled,inner)=>`<fieldset><details class="fold" data-f="${k}" ${(k in folds?folds[k]:filled)?'open':''}><summary>${title}</summary>${inner}</details></fieldset>`;
@@ -569,7 +575,7 @@ function vForm(){
   <div class="row"><button id="back">← Back</button><h2 class="grow" style="margin:0">${p._new?'New patient':esc(p.name||'Patient')}</h2></div>
   ${byLine(p)?`<p class="note" style="margin:4px 0">${byLine(p)}</p>`:''}
   ${lockedFor(p)?`<div class="warn"><b>${esc(mLabel(ym(p.dod)))} is signed off.</b> Interns can look but not change it. Ask a PG of the unit to reopen the month if something is wrong.</div>`:''}
-  ${!p._new&&!lockedFor(p)&&gaps(p).length?`<div class="need" role="group" aria-label="Still missing">${gaps(p).map(x=>`<button type="button" data-need="${esc(x)}">Needs ${esc(x)}</button>`).join('')}</div>`:''}
+  ${!p._new&&!lockedFor(p)&&gaps(p).length?`<div class="need" role="group" aria-label="Still missing">${gaps(p).map(x=>`<button type="button" data-need="${esc(x)}">${problems(p).includes(x)?'':'Needs '}${esc(x)}</button>`).join('')}</div>`:''}
   <fieldset><legend>Admission</legend>
     <div class="grid">
       ${fld('IP number',`<input id="ip" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 digits" value="${esc(p.ip)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)">`)}
@@ -600,6 +606,7 @@ function vForm(){
         ${fld('WHO checklist time',inp('pw'+i,x.who,'time'))}
         ${fld('Incision time',inp('pi'+i,x.inc,'time'))}
       </div>
+      <p id="wh${i}" class="note" aria-live="polite" style="margin:6px 0 0;color:var(--bad);font-weight:700">${!x.minor&&incEarly(x)?WHOH:''}</p>
       <div style="margin-top:8px">${fld('WHO remark if not followed',inp('pwr'+i,x.whoRem,'text','e.g. Emergency'))}</div>
       <button class="sm dan" data-delproc="${i}" style="margin-top:8px">Remove procedure</button>
     </div>`).join('')}
@@ -662,7 +669,7 @@ function vForm(){
   </div>`;
 }
 function dHint(p){
-  const pb=problems(p);if(pb.length)return `<b style="color:var(--bad)">${pb.map(esc).join('. ')}</b>`;
+  const pb=problems({...p,procs:[]});if(pb.length)return `<b style="color:var(--bad)">${pb.map(esc).join('. ')}</b>`;
   const d=delay(p);if(d===null)return '';
   return late(p)?`<b style="color:var(--bad)">T2 − T1 = ${d} min: more than 20 minutes, will be flagged. Add the reason in Remarks.</b>`:`T2 − T1 = ${d} min`;
 }
@@ -720,8 +727,7 @@ function slips(p){
   if(p.discharged)f(p.dod,'Discharge date');
   (p.procs||[]).forEach((x,i)=>{const n=x.name||'Procedure '+(i+1);f(x.date,`${n}: date`);
     if(x.date&&p.doa&&x.date<p.doa&&p.type!=='OP')e.push(`${n} is dated before the admission (${fmtFull(x.date)})`);
-    if(x.date&&p.discharged&&p.dod&&x.date>p.dod&&p.type!=='OP')e.push(`${n} is dated after the discharge (${fmtFull(x.date)})`);
-    const w=mins(x.who),c=mins(x.inc);if(w!==null&&c!==null&&w>c&&w-c<720)e.push(`${n}: the WHO checklist is after the incision (${fmtT(x.who)}, ${fmtT(x.inc)})`)});
+    if(x.date&&p.discharged&&p.dod&&x.date>p.dod&&p.type!=='OP')e.push(`${n} is dated after the discharge (${fmtFull(x.date)})`);});
   (p.morb||[]).forEach(m=>{f(m.date,`${m.type}: date`);if(m.date&&p.doa&&m.date<p.doa&&p.type!=='OP')e.push(`${m.type} is dated before the admission (${fmtFull(m.date)})`)});
   if(p.bill!==undefined&&p.bill!==''&&+p.bill<0)e.push('Bill amount is below zero');
   return e}
@@ -748,7 +754,8 @@ function bindForm(){
         if(v||k.dataset.auto){k.value=v;k.dataset.auto=v}L.classList.toggle('auto',!!v)};
       n.addEventListener('change',go);['pr','pm'].forEach(o=>$('#'+o+i).addEventListener('change',go));
       k.addEventListener('change',()=>{delete k.dataset.auto;L.classList.remove('auto')})};
-    set('#pk',costGuess);set('#pc',otGuess)});
+    set('#pk',costGuess);set('#pc',otGuess);
+    ['pw','pi','pm'].forEach(o=>['input','change'].forEach(ev=>$('#'+o+i).addEventListener(ev,()=>{$('#wh'+i).textContent=!$('#pm'+i).checked&&incEarly({who:$('#pw'+i).value,inc:$('#pi'+i).value})?WHOH:''})))});
   /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
   if(lockedFor(editing)){document.querySelectorAll('#app input,#app select,#app textarea,#app button:not(#back)').forEach(e=>e.disabled=true);return}
   $('#savePt').onclick=()=>{
@@ -1834,6 +1841,7 @@ window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SC
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 const NEWS=[
+ ['3.9.1',['The <b>incision time</b> can no longer be before the <b>WHO checklist</b> time. Correct it to save.']],
  ['3.9',['<b>+ OT</b> and <b>Discharge</b> buttons on each patient take you straight there.','Tap <b>with missing details</b> to see only those patients. Tap a yellow <b>Needs…</b> tag to fill it in.','The patient form is shorter: scopies, morbidity and pancreatitis stay folded until needed.','OT class and cost slide are suggested from the operation’s name. Please check them.','<b>Check for updates</b> now really checks, and this list appears after each update.','The walkthrough covers all of this: Backup → How to use.']],
  ['3.8',['Leaving a form asks before losing what you typed.','The app opens even when the Wi-Fi is not working.','Likely slips, such as a future admission date, are questioned before saving.','Beta: lock the app with a PIN.']]];
 const NK='sal.news',newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0"><b>Version ${v}</b></p>`:''}<ul class="news">${x.map(t=>`<li>${t}</li>`).join('')}</ul>`).join('');
