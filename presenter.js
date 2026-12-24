@@ -256,7 +256,7 @@ function view(){
   <label class="f" style="max-width:260px">Month being presented<input type="month" id="pM" value="${esc(P.month)}"></label>
 
   <h3>1 · Unit files (${loaded.length} of 6)</h3>
-  ${A.cloud&&A.cloud.on()?`<p><button class="pri" id="pDr" ${busy?'disabled':''}>Load all units from Drive</button></p><p class="note">Or add files sent by units that don't use Drive sync:</p>`:'<p class="note">Tip: with Drive sync on (Backup tab), all units can be loaded from Drive in one tap.</p>'}
+  ${A.cloud&&A.cloud.ready()?`<p><button class="pri" id="pDr" ${busy?'disabled':''}>Load all units</button></p><p class="note keep">${A.cloud.on()?'':'You will be asked for the presenter key. '}Or add files sent by units that have not joined with a PIN:</p>`:'<p class="note">Load the files the units sent you.</p>'}
   <label class="f">Add unit files<input type="file" id="pF" multiple accept=".json,application/json"></label>
   <table class="stack"><thead><tr><th>Unit</th><th>Status</th><th>Checks</th><th></th></tr></thead><tbody>
   ${UNITS.map(u=>{const D=P.units[u];return `<tr><td><b>${u}</b></td><td>${D?`${D.patients.length} patients · exported ${esc(new Date(D.exported).toLocaleDateString('en-IN'))}${D.signedBy?' · signed: '+esc(D.signedBy):''}`:P.manual[u]?'<span class="tag">Entered manually</span>':'<span class="tag w">Not loaded</span>'}</td>
@@ -306,11 +306,11 @@ function bind(){
       P.units[d.unit]=d;n++}catch(err){bad.push(f.name)}}
     saveP();result=null;re();toast(`${n} unit file(s) loaded`+(bad.length?`. Skipped: ${bad.join(', ')}`:''));
   };
-  const dr=$('#pDr');if(dr)dr.onclick=async()=>{busy='Loading from Drive…';dr.disabled=true;dr.textContent=busy;
+  const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;
     try{const r=await A.cloud.month(P.month),got=[],empty=[];
       Object.entries(r.units).forEach(([u,d])=>{if(d.patients.length||d.opd.length||d.scopies.length){P.units[u]=d;got.push(u)}else empty.push(u)});
       saveP();result=null;busy='';re();
-      dialog(`<p><b>Loaded from Drive:</b> ${got.length?got.map(u=>'Unit '+u).join(', '):'none'}.</p>${empty.length?`<p>No entries for ${esc(mLabel(P.month))} yet: ${empty.map(u=>'Unit '+u).join(', ')}.</p>`:''}${r.bad.length?`<p class="warn">${r.bad.map(esc).join('<br>')}</p>`:''}<button id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());
+      dialog(`<p><b>Loaded:</b> ${got.length?got.map(u=>'Unit '+u).join(', '):'none'}.</p>${empty.length?`<p>No entries for ${esc(mLabel(P.month))} yet: ${empty.map(u=>'Unit '+u).join(', ')}.</p>`:''}${r.bad.length?`<p class="warn">${r.bad.map(esc).join('<br>')}</p>`:''}<button id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());
     }catch(e){busy='';re();toast(e.message)}};
   document.querySelectorAll('[data-rmu]').forEach(b=>b.onclick=()=>{delete P.units[b.dataset.rmu];saveP();result=null;re()});
   document.querySelectorAll('[data-cpu]').forEach(b=>b.onclick=async()=>{const u=b.dataset.cpu,c=checks(u);

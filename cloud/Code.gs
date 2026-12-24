@@ -1,14 +1,23 @@
 /*
- * Surgery audit log – encrypted Google Drive sync with PG sign-in
+ * Surgery audit log – unit PINs and encrypted storage in a Google Sheet
  *
- * The app locks (encrypts) every unit's data on the phone with the department
- * passphrase before sending it. This script only stores those locked files in a
- * Drive folder. It never sees the passphrase and cannot read patient data.
+ * Who can do what:
+ *   Unit PIN (6 digits)   open one unit, add and update its entries. Many phones at once.
+ *   Unit master key       the same, and delete, restore from Trash, and change the PIN.
+ *   Presenter key         read all six units for the presentation. Cannot change anything.
+ *   Access key            the software manager's own key: makes and resets the PINs and keys above.
  *
- * Sign-in: a PG types their email in the app, gets a 6-digit code by email,
- * and enters it. Only emails listed in the "Approved PGs" sheet can sign in.
- * The only personal detail kept is the email address (in the sheet you fill
- * and in the sign-in log).
+ * Every patient, OPD day and scopy is one row in the sheet "Audit log data", locked (encrypted) on the
+ * phone before it is sent. The sheet shows dates, times and units, never patient details or names.
+ *   Unit I … Unit VI      the current entries
+ *   Trash                 deleted entries, with the date and time. Nothing is ever removed from here.
+ *   History               the earlier version each time an entry is changed
+ *   Log                   phones joining, PIN changes, locked PINs
+ * This script refuses a delete that does not come with the unit's master key.
+ *
+ * PINs and keys are never stored here, only one-way fingerprints of them. The keys that open the data are
+ * stored locked, in the script's own settings and not in the sheet. Whoever controls this Google account
+ * controls the audit: protect it with 2-Step Verification.
  *
  * Feedback sent from the app goes to a separate sheet, "Audit log feedback", with no name or email.
  *
@@ -16,39 +25,29 @@
  *   1. Run setup() and allow access when Google asks.
  *   2. Copy the access key from the Execution log.
  *   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
- *   4. Add the PGs' emails to the "Approved PGs" sheet in the Drive folder.
- *      Access column: III = a PG of Unit III, "III intern" = an intern of Unit III
- *      (can add and update, cannot delete, sign off or change a signed-off month),
- *      presenter = can load all units, all = everything.
+ *   4. In the app: Backup > Unit sync > Software manager. Paste the address and the access key.
  *
- * Updating this script: paste the new version over the old one, save, then
- * Deploy > Manage deployments > pencil > Version: New version > Deploy.
- * The web app address stays the same, so phones need nothing new.
+ * Updating this script: paste the new version over the old one, save, run setup() once, then
+ * Deploy > Manage deployments > pencil > Version: New version > Deploy. The address stays the same.
  */
 
 var FOLDER_NAME = 'Surgery audit log sync';
 var UNITS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
-var KEEP_DAYS = 180;          // history copies older than this go to the bin
-var SESSION_DAYS = 180;       // a phone stays signed in this long
+var KINDS = ['patients', 'opd', 'scopies', 'conflicts', 'signoffs'];
+var KIND_NAMES = { patients: 'Patient', opd: 'OPD day', scopies: 'OPD scopy', conflicts: 'Edit to review', signoffs: 'Month sign-off' };
+var SESSION_DAYS = 180;       // a phone not used for this long has to enter the PIN again
+var TRIES = 5;                // wrong PINs in a row before a pause
+var PAUSES = [15, 60, 360];   // minutes: first pause, second, every later one
+var TRIES_PER_DAY = 30;       // wrong PINs a day for one unit
+var ZONE = 'Asia/Kolkata';
 
 function setup() {
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('KEY')) p.setProperty('KEY', rnd_());
-  var f = folder_(), sh = sheet_();
-  var me = Session.getEffectiveUser().getEmail();
-  if (me && !roleOf_(me)) sh.getSheetByName('Approved PGs').appendRow([me, 'all', 'Set up the sync']);
-  Logger.log('Drive folder: ' + f.getName());
-  Logger.log('Approved PGs sheet: ' + sh.getUrl());
-  Logger.log('Access key: ' + p.getProperty('KEY'));
-}
-
-/* Replace the access key (if a setup link leaks). Every phone then needs the new link. */
-function newKey() { PropertiesService.getScriptProperties().deleteProperty('KEY'); setup(); }
-
-/* Sign every phone out. */
-function signOutEveryone() {
-  var p = PropertiesService.getScriptProperties(), all = p.getProperties();
-  Object.keys(all).forEach(function (k) { if (k.indexOf('T_') === 0) p.deleteProperty(k); });
+  if (!p.getProperty('SALT')) p.setProperty('SALT', rnd_());
+  folder_();
+  Logger.log('Audit log data sheet: ' + data_().getUrl());
+  Logger.log('Access key (only for the software manager): ' + p.getProperty('KEY'));
 }
 
 function doGet() {
@@ -59,126 +58,292 @@ function doPost(e) {
   try {
     var b = JSON.parse(e.postData.contents);
     var P = PropertiesService.getScriptProperties();
-    if (!P.getProperty('KEY')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
-    if (b.action === 'feedback') return out_(feedback_(b));   // no sign-in: anyone using the app can send it
-    if (b.key !== P.getProperty('KEY')) return out_({ ok: false, auth: 'key', error: 'Wrong access key.' });
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 4 });
-
-    /* ----- sign-in ----- */
-    if (b.action === 'login') {
-      var em = clean_(b.email);
-      if (!roleOf_(em)) return out_({ ok: false, error: 'This email is not on the approved list. Ask the PG who manages the audit to add it.' });
-      var c = CacheService.getScriptCache(), sent = +(c.get('N_' + em) || 0);
-      if (sent >= 5) return out_({ ok: false, error: 'Too many codes asked for. Try again in an hour.' });
-      var code = String(Math.floor(100000 + Math.random() * 900000));
-      c.put('C_' + em, JSON.stringify({ code: code, tries: 0 }), 600);
-      c.put('N_' + em, String(sent + 1), 3600);
-      MailApp.sendEmail(em, 'Audit log sign-in code: ' + code,
-        'Your sign-in code for the Surgery audit log is ' + code + '.\n\nIt works for 10 minutes. If you did not ask for it, ignore this email.');
-      log_(em, 'code sent', '');
-      return out_({ ok: true });
-    }
-    if (b.action === 'verify') {
-      var ev = clean_(b.email), cache = CacheService.getScriptCache(), s = cache.get('C_' + ev);
-      if (!s) return out_({ ok: false, error: 'The code has expired. Ask for a new one.' });
-      s = JSON.parse(s);
-      if (String(b.code).trim() !== s.code) {
-        s.tries++;
-        if (s.tries >= 5) cache.remove('C_' + ev); else cache.put('C_' + ev, JSON.stringify(s), 600);
-        return out_({ ok: false, error: s.tries >= 5 ? 'Too many wrong codes. Ask for a new one.' : 'That code is not right.' });
-      }
-      cache.remove('C_' + ev);
-      var tok = rnd_();
-      P.setProperty('T_' + hash_(tok), JSON.stringify({ email: ev, at: Date.now() }));
-      log_(ev, 'signed in', '');
-      return out_({ ok: true, token: tok, email: ev, role: roleOf_(ev) });
+    if (!P.getProperty('KEY') || !P.getProperty('SALT')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
+    if (b.action === 'feedback') return out_(feedback_(b));
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 5, salt: P.getProperty('SALT'),
+      units: UNITS.filter(function (u) { var x = unit_(P, u); return x && x.pin; }) });
+    if (b.action === 'join') return out_(join_(P, b));
+    if (b.action === 'admin') {
+      if (!b.key || hash_(String(b.key)) !== hash_(P.getProperty('KEY'))) return out_({ ok: false, auth: 'key', error: 'Wrong access key.' });
+      return out_(admin_(P, b));
     }
 
-    /* ----- everything else needs a signed-in phone ----- */
-    var t = P.getProperty('T_' + hash_(String(b.token || '')));
+    /* ----- everything else needs a phone that has joined ----- */
+    var th = 'T_' + hash_(String(b.token || '')), t = P.getProperty(th);
     t = t && JSON.parse(t);
-    if (!t || Date.now() - t.at > SESSION_DAYS * 864e5) return out_({ ok: false, auth: 'login', error: 'Please sign in again.' });
-    var who = t.email, role = roleOf_(who);
-    if (!role) return out_({ ok: false, auth: 'login', error: 'Your email has been removed from the approved list.' });
-    var canAll = /\ball\b/.test(role), canRead = function (u) { return canAll || /presenter/.test(role) || has_(role, u) || u === '_check'; };
-    var canWrite = function (u) { return canAll || has_(role, u) || u === '_check'; };
+    if (!t || Date.now() - t.at > SESSION_DAYS * 864e5) return out_({ ok: false, auth: 'login', error: 'This phone has to join again: enter the PIN.' });
+    var pres = t.lvl === 'presenter', unit = pres ? String(b.unit) : t.unit, U = unit_(P, unit);
+    var ep = pres ? (JSON.parse(P.getProperty('PRES') || '{}').ep || 0) : (U && U.ep && U.ep[t.lvl]) || 0;
+    if (t.ep !== ep) return out_({ ok: false, auth: 'login', error: 'The PIN or key was changed. Join again with the new one.' });
+    if (Date.now() - t.at > 7 * 864e5) { t.at = Date.now(); P.setProperty(th, JSON.stringify(t)); }
+    if (!U) return out_({ ok: false, error: 'Unit ' + unit + ' has not been set up yet.' });
+    if (!pres && b.unit && b.unit !== t.unit) return out_({ ok: false, error: 'This phone joined Unit ' + t.unit + ', not Unit ' + b.unit + '.' });
 
-    var root = folder_();
+    if (b.action === 'pull') return out_(pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev)));
+    if (pres) return out_({ ok: false, error: 'The presenter key can only read.' });
+    if (b.action === 'push') return out_(push_(P, unit, t.lvl, b));
 
-    if (b.action === 'whoami') return out_({ ok: true, email: who, role: role });
-
-    if (b.action === 'list') {
-      if (!canAll && !/presenter/.test(role)) return out_({ ok: false, error: 'Only the presenter can load all units. Ask for "presenter" to be added next to your email in the sheet.' });
-      var it = root.getFiles(), units = [];
-      while (it.hasNext()) {
-        var f = it.next(), m = /^unit_(I|II|III|IV|V|VI)\.json$/.exec(f.getName());
-        if (m) { var d0 = JSON.parse(f.getBlob().getDataAsString()); units.push({ unit: m[1], updated: d0.updated, by: d0.by || '' }); }
-      }
-      log_(who, 'loaded all units', '');
-      return out_({ ok: true, units: units });
-    }
-
-    var unit = String(b.unit);
-    if (UNITS.indexOf(unit) < 0 && unit !== '_check') return out_({ ok: false, error: 'Unknown unit.' });
-    var name = 'unit_' + unit + '.json';
-
-    if (b.action === 'get') {
-      if (!canRead(unit)) return out_({ ok: false, error: 'Your email is not approved for Unit ' + unit + '.' });
-      var g = file_(root, name);
-      if (!g) return out_({ ok: true, missing: true, devs: seen_(unit, who, b.dev, role) });
-      var d = JSON.parse(g.getBlob().getDataAsString());
-      if (unit !== '_check' && !b.why) log_(who, 'downloaded', unit);
-      return out_({ ok: true, updated: d.updated, by: d.by || '', data: d.data, devs: seen_(unit, who, b.dev, role) });
-    }
-
-    if (b.action === 'put') {
-      if (!canWrite(unit)) return out_({ ok: false, error: 'Your email is approved for Unit ' + role + ', not Unit ' + unit + '. Check the unit at the top of the app.' });
-      if (!b.data || typeof b.data.ct !== 'string' || typeof b.data.iv !== 'string') return out_({ ok: false, error: 'Only locked (encrypted) data is accepted.' });
-      var lock = LockService.getScriptLock();
-      lock.waitLock(20000);
-      try {
-        var cur = file_(root, name), old = cur ? cur.getBlob().getDataAsString() : null, oj = old ? JSON.parse(old) : null;
-        if (cur && !b.force && oj.updated !== b.base) return out_({ ok: false, conflict: true, updated: oj.updated, by: oj.by || '' });
-        var now = new Date().toISOString();
-        var txt = JSON.stringify({ unit: unit, updated: now, by: who, data: b.data });
-        if (unit !== '_check') {
-          var h = sub_(root, 'history');
-          if (cur && b.force) { h.createFile('unit_' + unit + '_replaced_' + oj.updated.replace(/[:.]/g, '-') + '.json', old, 'application/json'); log_(who, 'replaced the Drive copy', unit); }
-          put_(h, 'unit_' + unit + '_' + now.slice(0, 10) + '.json', txt);
-          prune_(h);
-          var dk = 'L_' + hash_(who + unit + now.slice(0, 10)), cc = CacheService.getScriptCache();
-          if (!cc.get(dk)) { cc.put(dk, '1', 21600); log_(who, 'synced', unit); }
-        }
-        put_(root, name, txt);
-        return out_({ ok: true, updated: now, devs: seen_(unit, who, b.dev, role) });
-      } finally { lock.releaseLock(); }
-    }
-
+    /* ----- master key only ----- */
+    if (t.lvl !== 'master') return out_({ ok: false, auth: 'master', error: 'Only the unit\'s master key can do this.' });
+    if (b.action === 'trash') return out_(trash_(unit));
+    if (b.action === 'restore') return out_(restore_(P, unit, String(b.id)));
+    if (b.action === 'history') return out_(history_(unit, String(b.id)));
+    if (b.action === 'setpin') return out_(setPin_(P, unit, b, 'master key holder'));
+    if (b.action === 'unlock') { P.deleteProperty('X_' + unit); log_('PIN unlocked by the master key holder', unit); return out_({ ok: true }); }
     return out_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     return out_({ ok: false, error: String((err && err.message) || err) });
   }
 }
 
-/* ---------- which phones of a unit have synced, and when (shown to the unit in the app) ----------
-   Kept per unit: email, a random device number made by the app, "Android app" / "Computer" and so on,
-   the time of the last sync, and how many changes the device still had to send. Nothing else. */
-function seen_(unit, who, dev, role) {
-  if (!dev || !dev.id || unit === '_check') return [];
-  var P = PropertiesService.getScriptProperties(), k = 'D_' + unit, lock = LockService.getScriptLock();
-  var got = lock.tryLock(5000);
+/* ---------- joining with a PIN, a master key or the presenter key ----------
+   The phone never sends the PIN itself, only a fingerprint made from it. */
+function join_(P, b) {
+  return locked_(function () {
+    var lvl = String(b.lvl), a = String(b.auth || ''), tok = rnd_(), i;
+    if (!/^[A-Za-z0-9+\/=]{40,100}$/.test(a)) return { ok: false, error: 'Enter the PIN.' };
+    if (lvl === 'presenter') {
+      var R = JSON.parse(P.getProperty('PRES') || '{}');
+      if (!R.h) return { ok: false, error: 'The presenter key has not been made yet. Ask the software manager.' };
+      if (R.h !== hash_(a)) return { ok: false, error: 'That presenter key is not right.' };
+      var w = {};
+      UNITS.forEach(function (u) { var x = unit_(P, u); if (x && x.pw) w[u] = x.pw; });
+      clean_(P);
+      P.setProperty('T_' + hash_(tok), JSON.stringify({ lvl: lvl, at: Date.now(), ep: R.ep || 0 }));
+      log_('Presenter key used on a phone', '');
+      return { ok: true, token: tok, lvl: lvl, w: w };
+    }
+    var unit = String(b.unit), U = unit_(P, unit);
+    if (!U || !U[lvl === 'master' ? 'master' : 'pin']) return { ok: false, error: 'Unit ' + unit + ' has no PIN yet. Ask the software manager.' };
+    if (lvl === 'master') {
+      if (U.master.h !== hash_(a)) return { ok: false, error: 'That master key is not right for Unit ' + unit + '.' };
+    } else {
+      lvl = 'pin';
+      var X = JSON.parse(P.getProperty('X_' + unit) || '{}'), now = Date.now(), day = day_();
+      if (X.day !== day) { X.day = day; X.dn = 0; }
+      if (X.until > now) return { ok: false, wait: Math.ceil((X.until - now) / 6e4), error: 'Too many wrong PINs for Unit ' + unit + '. Try again in ' + mins_(X.until - now) + ', or ask the master key holder to unlock it. Phones that have already joined keep working.' };
+      if (U.pin.h !== hash_(a)) {
+        X.n = (X.n || 0) + 1; X.dn = (X.dn || 0) + 1;
+        var msg = 'That PIN is not right for Unit ' + unit + '.';
+        if (X.n >= TRIES || X.dn >= TRIES_PER_DAY) {
+          var m = X.dn >= TRIES_PER_DAY ? 1440 : PAUSES[Math.min(X.p || 0, PAUSES.length - 1)];
+          X.until = now + m * 6e4; X.n = 0; X.p = (X.p || 0) + 1;
+          msg += ' Too many tries: wait ' + mins_(m * 6e4) + '.';
+          log_('PIN locked for ' + mins_(m * 6e4) + ' after wrong tries', unit);
+        } else msg += ' ' + (TRIES - X.n) + (TRIES - X.n === 1 ? ' try' : ' tries') + ' left.';
+        P.setProperty('X_' + unit, JSON.stringify(X));
+        return { ok: false, error: msg };
+      }
+      if (X.n || X.p) P.setProperty('X_' + unit, JSON.stringify({ day: X.day, dn: X.dn }));
+    }
+    clean_(P);
+    P.setProperty('T_' + hash_(tok), JSON.stringify({ unit: unit, lvl: lvl, at: Date.now(), ep: (U.ep && U.ep[lvl]) || 0 }));
+    log_(lvl === 'master' ? 'A phone joined with the master key' : 'A phone joined with the PIN', unit);
+    return { ok: true, token: tok, unit: unit, lvl: lvl, w: U[lvl].w };
+  });
+}
+
+/* ---------- the software manager: make and reset PINs and keys ---------- */
+function admin_(P, b) {
+  if (b.do === 'status') {
+    var st = {};
+    UNITS.forEach(function (u) {
+      var x = unit_(P, u), X = JSON.parse(P.getProperty('X_' + u) || '{}');
+      st[u] = { ready: !!(x && x.pin && x.master), pinAt: x && x.pin && x.pin.at, masterAt: x && x.master && x.master.at, own: (x && x.own) || null, locked: X.until > Date.now() };
+    });
+    return { ok: true, units: st, presAt: JSON.parse(P.getProperty('PRES') || '{}').at || null, sheet: data_().getUrl() };
+  }
+  return locked_(function () {
+    var now = new Date().toISOString();
+    if (b.do === 'unit') {
+      if (UNITS.indexOf(b.unit) < 0) return { ok: false, error: 'Unknown unit.' };
+      var U = unit_(P, b.unit) || { ep: {} };
+      if (!U.own) { if (!wrap_(b.own)) return { ok: false, error: 'Missing unit key.' }; U.own = b.own; }
+      else if (b.own && JSON.stringify(b.own) !== JSON.stringify(U.own)) return { ok: false, error: 'Unit ' + b.unit + ' was set up from another phone a moment ago. Open this page again.' };
+      ['pin', 'master'].forEach(function (k) {
+        var n = b[k]; if (!n) return;
+        if (!n.auth || !wrap_(n.w)) throw new Error('Incomplete ' + k + '.');
+        U[k] = { h: hash_(n.auth), w: n.w, at: now };
+        if (n.out) U.ep[k] = (U.ep[k] || 0) + 1;
+      });
+      if (b.pw) { if (!wrap_(b.pw)) throw new Error('Incomplete presenter key.'); U.pw = b.pw; }
+      P.setProperty('U_' + b.unit, JSON.stringify(U));
+      P.deleteProperty('X_' + b.unit);
+      if (b.pin) log_('PIN set by the software manager', b.unit);
+      if (b.master) log_('Master key set by the software manager', b.unit);
+      return { ok: true };
+    }
+    if (b.do === 'presenter') {
+      if (!b.auth) return { ok: false, error: 'Missing key.' };
+      UNITS.forEach(function (u) { var x = unit_(P, u), w = (b.w || {})[u]; if (x && w) { if (!wrap_(w)) throw new Error('Incomplete presenter key.'); x.pw = w; P.setProperty('U_' + u, JSON.stringify(x)); } });
+      var R = JSON.parse(P.getProperty('PRES') || '{}');
+      P.setProperty('PRES', JSON.stringify({ h: hash_(b.auth), at: now, ep: (R.ep || 0) + 1 }));
+      log_('Presenter key set by the software manager', '');
+      return { ok: true };
+    }
+    if (b.do === 'unlock') { P.deleteProperty('X_' + b.unit); return { ok: true }; }
+    if (b.do === 'signout') {
+      var S = unit_(P, b.unit); if (!S) return { ok: false, error: 'Unknown unit.' };
+      S.ep = { pin: ((S.ep || {}).pin || 0) + 1, master: ((S.ep || {}).master || 0) + 1 };
+      P.setProperty('U_' + b.unit, JSON.stringify(S));
+      log_('All phones signed out by the software manager', b.unit);
+      return { ok: true };
+    }
+    if (b.do === 'newkey') {
+      var nk = String(b.newKey || '');
+      if (!/^[0-9a-f]{64}$/.test(nk)) return { ok: false, error: 'Bad new key.' };
+      UNITS.forEach(function (u) { if (unit_(P, u) && !wrap_((b.own || {})[u])) throw new Error('Unit ' + u + ' is missing from the new key.'); });
+      UNITS.forEach(function (u) { var x = unit_(P, u); if (x) { x.own = b.own[u]; P.setProperty('U_' + u, JSON.stringify(x)); } });
+      P.setProperty('KEY', nk);
+      log_('Access key replaced by the software manager', '');
+      return { ok: true };
+    }
+    return { ok: false, error: 'Unknown action.' };
+  });
+}
+function setPin_(P, unit, b, who) {
+  return locked_(function () {
+    var U = unit_(P, unit), n = b.pin;
+    if (!n || !n.auth || !wrap_(n.w)) return { ok: false, error: 'Incomplete PIN.' };
+    U.pin = { h: hash_(n.auth), w: n.w, at: new Date().toISOString() };
+    if (n.out) U.ep.pin = (U.ep.pin || 0) + 1;
+    P.setProperty('U_' + unit, JSON.stringify(U));
+    P.deleteProperty('X_' + unit);
+    log_('PIN changed by the ' + who + (n.out ? '; phones signed out' : ''), unit);
+    return { ok: true };
+  });
+}
+
+/* ---------- entries ----------
+   Columns of a unit's tab: ID, What, Number, Saved, Status, Locked data. "Number" goes up by one with every
+   change in the unit, so a phone only asks for what is newer than the last number it has. */
+var COL = 6;
+function pull_(P, unit, since, devs) {
+  var max = +P.getProperty('R_' + unit) || 0, r = { ok: true, unit: unit, max: max, rows: [] };
+  if (devs) r.devs = devs;
+  if (since >= max) { if (since > max) { r.reset = true; since = 0; } else return r; }
+  return locked_(function () {
+    var sh = tab_(unit), n = sh.getLastRow() - 1;
+    r.max = +P.getProperty('R_' + unit) || 0;
+    if (n < 1) return r;
+    var meta = sh.getRange(2, 1, n, 5).getValues(), hit = [], i;
+    for (i = 0; i < n; i++) if (+meta[i][2] > since) hit.push(i);
+    if (!hit.length) return r;
+    var a = hit[0], z = hit[hit.length - 1], ct = sh.getRange(a + 2, 6, z - a + 1, 1).getValues();
+    hit.forEach(function (k) { r.rows.push(row_(meta[k], ct[k - a][0])); });
+    return r;
+  });
+}
+function row_(m, ct) {
+  var o = { id: String(m[0]).slice(1), k: String(m[1]), rev: +m[2] };
+  if (m[4] === 'Deleted') o.del = 1; else o.ct = String(ct).slice(2);
+  return o;
+}
+function push_(P, unit, lvl, b) {
+  var ops = b.ops || [];
+  if (!ops.length || ops.length > 400) return { ok: false, error: 'Nothing to save.' };
+  /* an entry that cannot be taken is refused by itself, so that it never holds back the others */
+  var bad = [];
+  ops = ops.filter(function (o) {
+    var why = !/^[\w-]{1,60}$/.test(o.id) || KINDS.indexOf(o.k) < 0 || (o.del && o.who && !ct_(o.who)) ? 'Bad entry.' :
+      o.del ? '' : !ct_(o.ct) ? 'Only locked (encrypted) entries are accepted.' :
+      o.ct.length > 49000 ? 'It is too long to save. Shorten its text.' : '';
+    if (why) bad.push({ id: String(o.id).slice(0, 60), bad: why });
+    return !why;
+  });
+  return locked_(function () {
+    var sh = tab_(unit), n = sh.getLastRow() - 1, max = +P.getProperty('R_' + unit) || 0, now = new Date();
+    var meta = n > 0 ? sh.getRange(2, 1, n, 5).getValues() : [], at = {}, res = [], add = [], hist = [], bin = [], upd = [];
+    meta.forEach(function (m, i) { at[String(m[0]).slice(1)] = i; });
+    var done = {};
+    ops.forEach(function (o) {
+      if (done[o.id]) return; done[o.id] = 1;
+      var i = at[o.id], has = i !== undefined, m = has ? meta[i] : null;
+      if (o.del && lvl !== 'master') { res.push({ id: o.id, denied: 1 }); return; }
+      if (!has) {
+        if (o.del) { res.push({ id: o.id, rev: 0 }); return; }
+        max++; add.push(['#' + o.id, o.k, max, now, '', 'x:' + o.ct]); res.push({ id: o.id, rev: max }); return;
+      }
+      if (m[1] !== o.k) { res.push({ id: o.id, bad: 'Bad entry.' }); return; }
+      if (m[4] === 'Deleted') { res.push(o.del ? { id: o.id, rev: +m[2] } : { id: o.id, conflict: 1, cur: row_(m) }); return; }
+      var ct = String(sh.getRange(i + 2, 6, 1, 1).getValues()[0][0]);
+      if (+m[2] !== +o.base) { res.push({ id: o.id, conflict: 1, cur: row_(m, ct) }); return; }
+      max++;
+      if (o.del) { bin.push([now, 'Unit ' + unit, KIND_NAMES[o.k], '#' + o.id, '', 'x:' + (o.who || ''), ct]); upd.push([i, [m[0], m[1], max, now, 'Deleted', '']]); }
+      else { hist.push([now, 'Unit ' + unit, KIND_NAMES[o.k], '#' + o.id, ct]); upd.push([i, [m[0], m[1], max, now, '', 'x:' + o.ct]]); }
+      res.push({ id: o.id, rev: max });
+    });
+    /* the copy in Trash or History is written first: if Google stops half way, nothing is lost */
+    addRows_(data_().getSheetByName('History'), hist);
+    addRows_(data_().getSheetByName('Trash'), bin);
+    if (max > (+P.getProperty('R_' + unit) || 0)) P.setProperty('R_' + unit, String(max));
+    upd.forEach(function (x) { sh.getRange(x[0] + 2, 1, 1, COL).setValues([x[1]]); });
+    addRows_(sh, add);
+    if (bin.length) log_(bin.length + (bin.length === 1 ? ' entry' : ' entries') + ' moved to Trash with the master key', unit);
+    return { ok: true, res: res.concat(bad), max: max };
+  });
+}
+function addRows_(sh, rows) {
+  if (!rows.length) return;
+  var last = sh.getLastRow(), short = last + rows.length - sh.getMaxRows();
+  if (short > 0) sh.insertRowsAfter(sh.getMaxRows(), short + 200);
+  sh.getRange(last + 1, 1, rows.length, rows[0].length).setValues(rows);
+}
+
+/* ---------- Trash and History (read in the app with the master key) ---------- */
+function trash_(unit) {
+  var sh = data_().getSheetByName('Trash'), n = sh.getLastRow() - 1, L = [];
+  if (n > 0) sh.getRange(2, 1, n, 7).getValues().forEach(function (r) {
+    if (r[1] === 'Unit ' + unit) L.push({ at: iso_(r[0]), kind: r[2], id: String(r[3]).slice(1), back: r[4] ? iso_(r[4]) : '', who: String(r[5]).slice(2), ct: String(r[6]).slice(2) });
+  });
+  return { ok: true, list: L.slice(-300).reverse() };
+}
+function restore_(P, unit, id) {
+  return locked_(function () {
+    var T = data_().getSheetByName('Trash'), n = T.getLastRow() - 1, r = n > 0 ? T.getRange(2, 1, n, 7).getValues() : [], i;
+    for (i = n - 1; i >= 0; i--) if (r[i][1] === 'Unit ' + unit && r[i][3] === '#' + id) break;
+    if (i < 0) return { ok: false, error: 'That entry is not in the Trash.' };
+    if (r[i][4]) return { ok: false, error: 'That entry has already been restored.' };
+    var sh = tab_(unit), m = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues(), max = (+P.getProperty('R_' + unit) || 0) + 1, now = new Date();
+    for (var k = 0; k < m.length; k++) if (m[k][0] === '#' + id) {
+      P.setProperty('R_' + unit, String(max));
+      sh.getRange(k + 2, 1, 1, COL).setValues([[m[k][0], m[k][1], max, now, '', r[i][6]]]);
+      T.getRange(i + 2, 5, 1, 1).setValues([[now]]);
+      log_('An entry was restored from Trash', unit);
+      return { ok: true };
+    }
+    return { ok: false, error: 'That entry could not be found.' };
+  });
+}
+function history_(unit, id) {
+  var sh = data_().getSheetByName('History'), n = sh.getLastRow() - 1, L = [];
+  if (n > 0) {
+    var m = sh.getRange(2, 1, n, 4).getValues();
+    for (var i = n - 1; i >= 0 && L.length < 30; i--) if (m[i][3] === '#' + id && m[i][1] === 'Unit ' + unit)
+      L.push({ at: iso_(m[i][0]), ct: String(sh.getRange(i + 2, 5, 1, 1).getValues()[0][0]).slice(2) });
+  }
+  return { ok: true, list: L };
+}
+
+/* ---------- which phones of a unit have synced, and when ----------
+   The person's name and role arrive locked, like the entries: only the unit's own phones can read them. */
+function seen_(unit, dev) {
+  if (!dev || !/^[\w-]{4,20}$/.test(dev.id) || !ct_(dev.ct) || dev.ct.length > 600) return [];
+  var P = PropertiesService.getScriptProperties(), k = 'D_' + unit, lock = LockService.getScriptLock(), got = lock.tryLock(3000);
   try {
-    var m = JSON.parse(P.getProperty(k) || '{}'), cut = Date.now() - 60 * 864e5;
-    m[who + '|' + String(dev.id).slice(0, 20)] = { email: who, id: String(dev.id).slice(0, 20), label: String(dev.label || '').slice(0, 30),
-      pend: Math.max(0, Math.min(99999, +dev.pend || 0)), at: new Date().toISOString(), intern: /intern/i.test(role) && !has_(role.replace(/\b\w+ intern\b/gi, ''), unit) };
-    Object.keys(m).forEach(function (x) { if (new Date(m[x].at).getTime() < cut) delete m[x]; });
-    if (got) P.setProperty(k, JSON.stringify(m));
-    return Object.keys(m).map(function (x) { return m[x]; });
+    var m = JSON.parse(P.getProperty(k) || '{}'), cut = Date.now() - 60 * 864e5, now = Date.now();
+    Object.keys(m).forEach(function (x) { if (!m[x].t || m[x].t < cut) delete m[x]; });
+    var ids = Object.keys(m).sort(function (a, b) { return m[a].t - m[b].t; });
+    while (ids.length > 24) delete m[ids.shift()];                       // a setting holds 9 KB at most
+    var old = m[dev.id];
+    m[dev.id] = { ct: dev.ct, pend: Math.max(0, Math.min(99999, +dev.pend || 0)), t: now };
+    if (got && (!old || now - old.t > 5 * 6e4 || old.pend !== m[dev.id].pend)) P.setProperty(k, JSON.stringify(m));
+    return Object.keys(m).map(function (x) { return { id: x, ct: m[x].ct, pend: m[x].pend, at: new Date(m[x].t).toISOString() }; });
   } finally { if (got) lock.releaseLock(); }
 }
 
 /* ---------- feedback from the app ----------
-   Kept in its own sheet, "Audit log feedback", so it can be read or shared without the approved list.
+   Kept in its own sheet, "Audit log feedback", so it can be read or shared on its own.
    Opinions on beta changes go here too. The same random voter number twice for one change = a changed mind: the last row counts.
    No email or name is taken. It can only add rows: nothing can be read back through the web address. */
 var FEEDBACK_PER_DAY = 100;
@@ -197,7 +362,7 @@ function feedback_(b) {
     var day = new Date().toISOString().slice(0, 10), n = String(P.getProperty('FBN') || '').split('|');
     var count = n[0] === day ? +n[1] : 0;
     if (count >= FEEDBACK_PER_DAY) return { ok: false, error: 'The feedback box is full for today. Try again tomorrow.' };
-    feedbackSheet_().appendRow([new Date(), kind, plain_(text), plain_(String(b.ver || '').slice(0, 12)), plain_(String(b.device || '').slice(0, 20)), '',
+    feedbackSheet_().appendRow([new Date(), kind, plain_(text), 'v' + String(b.ver || '').replace(/[^\w.]/g, '').slice(0, 12), plain_(String(b.device || '').slice(0, 20)), '',
       isBeta ? change : '', isBeta ? vote : '', isBeta ? String(b.voter || '').replace(/[^\w-]/g, '').slice(0, 40) : '']);
     P.setProperty('FBN', day + '|' + (count + 1));
     c.put(id, '1', 21600);
@@ -218,35 +383,50 @@ function feedbackSheet_() {
   return t;
 }
 
-/* ---------- approved list and log (a Google Sheet in the folder) ---------- */
-function sheet_() {
-  var p = PropertiesService.getScriptProperties(), id = p.getProperty('SHEET');
-  if (id) { try { var s0 = SpreadsheetApp.openById(id); if (!DriveApp.getFileById(id).isTrashed()) return s0; } catch (e) {} }
-  var s = SpreadsheetApp.create('Audit sync – approved PGs and sign-in log');
-  var a = s.getSheets()[0];
-  a.setName('Approved PGs');
-  a.appendRow(['Email', 'Access: a unit such as III (PG), "III intern", "presenter" or "all"', 'Note']);
-  a.setFrozenRows(1);
-  var l = s.insertSheet('Log');
-  l.appendRow(['Time', 'Email', 'What', 'Unit']);
-  l.setFrozenRows(1);
+/* ---------- the sheet ---------- */
+var book_ = null;
+function data_() {
+  if (book_) return book_;
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('DATA');
+  if (id) {
+    /* never make a second sheet because the first could not be opened for a moment: that would look like lost data */
+    try { if (DriveApp.getFileById(id).isTrashed()) throw 0; } catch (e) { throw new Error('The "Audit log data" sheet cannot be opened. If it is in the Google Drive bin, restore it.'); }
+    return (book_ = SpreadsheetApp.openById(id));
+  }
+  var s = SpreadsheetApp.create('Audit log data');
+  s.setSpreadsheetTimeZone(ZONE);
+  var add = function (name, head, dates, i) {
+    var t = i === 0 ? s.getSheets()[0].setName(name) : s.insertSheet(name);
+    t.appendRow(head); t.setFrozenRows(1);
+    dates.forEach(function (c) { t.getRange(c + '2:' + c).setNumberFormat('dd/MM/yyyy HH:mm:ss'); });
+  };
+  UNITS.forEach(function (u, i) { add('Unit ' + u, ['ID', 'What', 'Number', 'Saved', 'Status', 'Locked data'], ['D'], i); });
+  add('Trash', ['Deleted', 'Unit', 'What', 'ID', 'Restored', 'Deleted by (locked)', 'Locked data'], ['A', 'E']);
+  add('History', ['Changed', 'Unit', 'What', 'ID', 'Locked earlier version'], ['A']);
+  add('Log', ['Time', 'What', 'Unit'], ['A']);
   DriveApp.getFileById(s.getId()).moveTo(folder_());
-  p.setProperty('SHEET', s.getId());
-  return s;
+  p.setProperty('DATA', s.getId());
+  return (book_ = s);
 }
-function roleOf_(email) {
-  if (!email) return '';
-  var v = sheet_().getSheetByName('Approved PGs').getDataRange().getValues();
-  var roles = [];
-  for (var i = 1; i < v.length; i++) if (clean_(v[i][0]) === email && String(v[i][1]).trim()) roles.push(String(v[i][1]).trim());
-  return roles.join(', ');
-}
-function has_(role, u) { return role.split(/[\s,;]+/).indexOf(u) >= 0; }
-function log_(email, what, unit) {
-  try { sheet_().getSheetByName('Log').appendRow([new Date(), email, what, unit]); } catch (e) {}
-}
+function tab_(u) { return data_().getSheetByName('Unit ' + u); }
+function log_(what, unit) { try { data_().getSheetByName('Log').appendRow([new Date(), what, unit ? 'Unit ' + unit : '']); } catch (e) {} }
 
 /* ---------- helpers ---------- */
+function unit_(P, u) { if (UNITS.indexOf(u) < 0) return null; var t = P.getProperty('U_' + u); return t ? JSON.parse(t) : null; }
+function ct_(s) { return typeof s === 'string' && /^[A-Za-z0-9+\/=.]{20,}$/.test(s); }
+function wrap_(s) { return ct_(s) && s.length < 400; }
+function locked_(fn) {
+  var l = LockService.getScriptLock();
+  l.waitLock(25000);
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { l.releaseLock(); }
+}
+function clean_(P) {   // forget phones that have not synced for SESSION_DAYS
+  var all = P.getProperties(), cut = Date.now() - SESSION_DAYS * 864e5;
+  Object.keys(all).forEach(function (k) { if (k.indexOf('T_') === 0) { var t = JSON.parse(all[k]); if (!t.lvl || t.at < cut) P.deleteProperty(k); } });
+}
+function mins_(ms) { var m = Math.max(1, Math.ceil(ms / 6e4)); return m < 60 ? m + (m === 1 ? ' minute' : ' minutes') : Math.round(m / 60) + (m < 90 ? ' hour' : ' hours'); }
+function day_() { return Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd'); }
+function iso_(d) { return d instanceof Date ? d.toISOString() : new Date(d).toISOString(); }
 function folder_() {
   var p = PropertiesService.getScriptProperties(), id = p.getProperty('FOLDER');
   if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
@@ -254,14 +434,6 @@ function folder_() {
   p.setProperty('FOLDER', n.getId());
   return n;
 }
-function sub_(parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
-function file_(folder, name) { var it = folder.getFilesByName(name); return it.hasNext() ? it.next() : null; }
-function put_(folder, name, txt) { var f = file_(folder, name); if (f) f.setContent(txt); else folder.createFile(name, txt, 'application/json'); }
-function prune_(h) {
-  var cut = Date.now() - KEEP_DAYS * 864e5, it = h.getFiles();
-  while (it.hasNext()) { var f = it.next(); if (f.getDateCreated().getTime() < cut) f.setTrashed(true); }
-}
-function clean_(s) { return String(s || '').trim().toLowerCase(); }
 function rnd_() { return Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); }
 function hash_(s) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s).map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');

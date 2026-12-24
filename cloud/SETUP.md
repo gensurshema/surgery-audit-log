@@ -1,108 +1,72 @@
-# Drive sync: one-time setup
+# Unit sync: setup for the software manager
 
-Drive sync is **optional**. Without it, the app works as before and the data stays on each phone.
+Only the software manager (the person who looks after the app) needs this page. Everyone else joins inside the app with their unit's PIN, their name and their role. They need no account and no email.
 
-With it:
-- Every unit's entries are kept as an encrypted copy in one Google Drive folder that you own.
-- The presenter can load all units in one tap.
-- A PG who changes or resets their phone can get their unit's data back.
-- Several people on one unit (PGs and interns) can log patients at the same time on their own phones. Their entries are joined record by record.
-
-**Who can see what**
-- Data is encrypted on the phone with a department passphrase before it is sent. Google, and anyone who opens the Drive folder, see only scrambled text.
-- Each PG signs in with an email address that you have approved. They type a 6-digit code that is emailed to them. Only the email address is recorded. No Google account login is needed and nothing else is taken.
-
-The setup takes about 10 minutes, on a computer.
-
-## 1. Create the script
-
-1. Sign in to Google with the account that will own the data. **Use a personal Gmail account made for the department** (for example, surgery.audit.yourdept@gmail.com), in an incognito window. Hospital (Workspace) accounts usually cannot publish the script to "Anyone" (see step 3).
-2. Go to **script.google.com** and click **New project**.
-3. Delete everything in the editor. Paste the whole of [`Code.gs`](Code.gs) from this folder. Click the **Save** icon.
-4. Click the project name at the top and rename it to **Audit log sync**.
-
-## 2. Run setup once
-
-1. In the toolbar, pick **setup** in the function list, then click **Run**.
-2. Google asks for permission. Click **Review permissions** and choose your account.
-   - If you see "Google hasn't verified this app", click **Advanced**, then **Go to Audit log sync (unsafe)**. It is your own script, so this is expected.
-   - Then click **Allow**. The script asks for access to Drive (to store the files), Sheets (the approved list), and sending email as you (the sign-in codes).
-3. The **Execution log** at the bottom shows three lines. Copy the **Access key** (a long string of letters and numbers).
-
-Setup creates two things in your Drive:
-- A folder called **Surgery audit log sync**.
-- Inside it, a Google Sheet called **Audit sync – approved PGs and sign-in log**. Your own email is already in it with access **all**.
-
-## 3. Publish it as a web app
-
-1. Click **Deploy**, then **New deployment**.
-2. Click the gear icon next to "Select type" and choose **Web app**.
-3. Set **Execute as: Me** first, then **Who has access: Anyone**.
-   - **"Anyone" only appears when Execute as is "Me".** With "User accessing the web app", the list stops at "Anyone with Google account", and the app cannot use that.
-   - Still no "Anyone"? You are probably in the hospital account without knowing it (Google opens the first account you signed in to). Open an incognito window, sign in to the personal Gmail only, and open the script from there. Check the top-right picture shows the Gmail account.
-   - "Anyone" only lets the app reach the script. Without the access key, a signed-in approved email and the passphrase, nobody can read or change anything.
-   - If your hospital account doesn't offer "Anyone", the hospital's Google admin has blocked it. Use the department account or a personal Gmail account for now.
-4. Click **Deploy** and copy the **Web app URL**. It ends in `/exec`.
-
-## 4. Approve the PGs
-
-Open the Sheet in the Drive folder. Add one row per PG:
-
-| Email | Access | Note |
+| Who | What they hold | What it allows |
 |---|---|---|
-| pg.unit1@… | I | |
-| pg.unit3@… | III | |
-| intern.a@… | III intern | |
-| presenter@… | presenter | |
+| PGs and interns of a unit | Unit PIN (6 digits) | Add and update their unit's entries, many phones at once |
+| One person per unit | Unit master key | The same, and delete, restore from Trash, and change the PIN |
+| The presenter | Presenter key | Read all six units for the presentation. Cannot change anything |
+| Software manager | Access key | Make and reset all of the above |
 
-- **A unit (I to VI)**: a PG of that unit. They can add, change and delete entries, join duplicates, sign off the month and reopen it.
-- **A unit followed by `intern`** (for example `III intern`): an intern of that unit. They can add and update patients, OPD days and scopies. They cannot delete anything, sign off a month or change a month that a PG has signed off.
-- **presenter**: the PG can load every unit in presenter mode. Use `III, presenter` for a PG who does both.
-- **all**: full access, for you.
+Without unit sync the app still works, and the data stays on each phone.
 
-To remove someone, delete their row. Their phone stops syncing at its next attempt. The **Log** tab shows who signed in, synced, or loaded the units, and when.
+## Updating from the older script (email sign-in)
 
-## 5. Connect your own phone
+1. Open your script at **script.google.com**, signed in to the same Google account as before.
+2. Select everything in the editor and delete it. Paste the whole of [`Code.gs`](Code.gs) and click **Save**.
+3. Pick **setup** in the function list and click **Run**. Allow access if Google asks. Your access key stays the same and is shown in the Execution log.
+4. Click **Deploy**, then **Manage deployments**, then the pencil icon. Choose **Version: New version** and click **Deploy**. The web address stays the same.
+5. Continue with "Make the PINs" below.
 
-1. In the app, open the **Backup** tab, then **Drive sync**.
-2. Open "Setting it up for the first time?". Paste the **Web app URL** and the **Access key**, then tap **Next**.
-3. Type your email and tap **Email me a code**. Enter the 6-digit code.
-4. Choose the **department passphrase**: at least 10 characters, easy to say aloud, hard to guess (for example, three unrelated words and a number).
-   - The first phone sets the passphrase. Every other phone must use the same one.
-   - **If it is forgotten, nobody can open the Drive copies.** Keep it written down somewhere safe.
-5. Tap **Share setup link** and send the link to the PGs on WhatsApp. The link holds the web address and access key, **not** the passphrase. Tell them the passphrase in person.
+Email sign-in stops working once this is done. Entries already on the phones stay there, and are sent to the unit when the phone joins with the PIN. The older files in the Drive folder are not touched or used.
 
-## What each PG does
+## Setting it up for the first time
 
-1. Open the setup link on their phone. If they use the Android app, copy the link and paste it into Backup, then Drive sync.
-2. Enter their email and the code they receive.
-3. Enter the department passphrase.
+Do this on a computer. It takes about 10 minutes.
 
-After that, the phone syncs about 30 seconds after each change, whenever it has internet.
+1. Sign in to Google with a personal Gmail account made for the department, in an incognito window. Hospital accounts usually cannot publish the script to "Anyone".
+2. Go to **script.google.com** and click **New project**. Delete what is there, paste the whole of [`Code.gs`](Code.gs), and click **Save**.
+3. Pick **setup** in the function list and click **Run**. Click **Review permissions** and choose your account. If you see "Google hasn't verified this app", click **Advanced**, then **Go to … (unsafe)**. It is your own script, so this is expected. Then click **Allow**.
+4. Copy the **Access key** from the Execution log at the bottom.
+5. Click **Deploy**, then **New deployment**, then the gear icon, then **Web app**. Set **Execute as: Me** first, then **Who has access: Anyone**. "Anyone" only appears when Execute as is "Me".
+6. Click **Deploy** and copy the **Web app URL**. It ends in `/exec`.
+
+## Make the PINs
+
+1. In the app, open **Backup**, then **Software manager**. Paste the Web app URL and the access key, and tap **Open**.
+2. Tap **Make the PINs and keys**. The app makes a PIN and a master key for each unit, and one presenter key.
+3. They are shown **only until you leave the page**. Tap **Send** beside each one, or **Copy all** and keep the copy somewhere safe.
+
+A lost PIN or key cannot be looked up, but you can make a new one here at any time. The entries stay as they are.
+
+## The Google Sheet
+
+The sheet **Audit log data** in your Drive has these tabs:
+
+- **Unit I to Unit VI**: one row for each current entry.
+- **Trash**: deleted entries, with the date, time and unit. The script never removes anything from here.
+- **History**: the earlier version each time an entry is changed.
+- **Log**: phones joining, PIN changes and paused PINs.
+
+The patient details, and the names of the people entering them, are scrambled in every tab. They are read in the app: the master key holder opens Trash from the Backup tab, and earlier versions from the patient's page. Do not edit, sort or delete rows by hand.
+
+## Safety
+
+- **Turn on 2-Step Verification for this Google account.** Whoever controls the account, or has the access key, can reset every PIN and so open the data. The sheet by itself cannot be read.
+- PINs and keys are never stored in Google, only one-way fingerprints of them.
+- Five wrong PINs pause joining for that unit for 15 minutes, then longer each time. Phones that have already joined are not affected. You can unlock it on the Software manager page.
+- The PIN does not have to change when someone leaves. To remove their access, change the PIN and choose to sign out the other phones.
+- Names and roles are typed by each person and are not checked. The limits for interns (no month sign-off) are kept by the app, not by Google. Deleting is different: the script itself refuses it without the master key.
+- **Access key seen by the wrong person**: Software manager page, then **Replace the access key**.
 
 ## Several people on one unit
 
-- Everyone signs in with their own email, so each entry shows who added it and who last changed it.
-- Each phone sends its changes about 30 seconds after an edit, and picks up the others' changes when the app is opened.
-- If two people change the same patient before syncing, the newer change is kept. The other version goes to **Check team entries** (on the Patients tab) for a PG to look at.
-- The same IP number entered twice, or the same OPD day logged twice, shows as a **possible duplicate**. A PG joins them in one tap. Details from both are kept.
-- The Backup tab lists each person's devices and when each last synced. A device that has not synced for 2 days is flagged, because its entries are not in the unit's copy yet.
-- Intern limits are kept by the app. The server cannot read the encrypted data, so it cannot check them. Only approve people you trust with the unit's data.
-
-## If something goes wrong
-
-- **A setup link was shared with the wrong people**: in the script, run **newKey**, then share the new link with your PGs. To also sign every phone out, run **signOutEveryone**.
-- **Old copies**: the `history` folder keeps a daily copy of each unit for 180 days.
-- **Changed `Code.gs`** (an app update, such as team sync in version 3.1): paste the new code, then go to **Deploy**, then **Manage deployments**, click the pencil icon, choose **Version: New version**, and click **Deploy**. The URL stays the same.
+- Each phone sends a change within seconds when it has internet, and looks for the others' changes about every minute and a half while the app is open. Without internet, changes wait on the phone.
+- If two people change different details of one patient, both are kept. If they change the same detail, the newer one is kept and the other is shown under "edits to review" for a PG.
+- The same IP number entered twice shows as a possible duplicate. The master key holder can join them.
+- The Backup tab lists the unit's phones and when each last synced.
 
 ## Feedback
 
-Anyone using the app can send feedback from the Backup tab, without signing in. It is added to a sheet called **Audit log feedback** in the same Drive folder (created when the first feedback arrives). No name, email or unit is recorded, and long numbers are removed. This needs version 4 of `Code.gs`; until the script is updated, feedback waits on each phone and is sent by itself afterwards.
-
-Opinions on beta changes (Like or Dislike, with an optional reason) go to the same sheet. If someone changes their mind, the last row with the same voter number counts.
-
-## Moving to the department account
-
-1. Do steps 1 to 4 with the department account. You get a new URL, key and Sheet.
-2. Each PG opens the new setup link, signs in, and enters the same passphrase. Their phone uploads everything it holds to the new Drive.
-3. When all units show in the new folder, delete the old script's deployment (**Deploy**, then **Manage deployments**, then **Archive**) and the old folder.
+Feedback from the Backup tab goes to a separate sheet, **Audit log feedback**. No name, email or unit is recorded, and long numbers are removed. Likes and dislikes of beta changes go to the same sheet. If someone changes their mind, the last row with the same voter number counts.
