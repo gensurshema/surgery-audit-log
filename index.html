@@ -356,7 +356,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.12';
+const VERSION='4.13';
 
 /* ---------- storage ---------- */
 let S;
@@ -669,6 +669,32 @@ document.addEventListener('change',e=>{const w=e.target.closest&&e.target.closes
 const gtShow=k=>{const g=GT[k];dialog(`<h3 style="margin-top:0">${g.t}</h3><p class="note keep">${g.n}</p><table class="gt"><thead><tr><th>Grade</th><th>Meaning</th></tr></thead><tbody>${g.r.map(([a,b,h])=>`<tr${h?' class="h"':''}><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
   <p class="note keep"><b>Reference:</b> ${g.f} <a href="${g.u}" target="_blank" rel="noopener">Open the paper</a></p><div class="row popf"><button class="pri" id="gtX">Close</button></div>`,d=>{$('#gtX').onclick=()=>d.close();setTimeout(()=>{d.scrollTop=0},60)},'low')};
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gt]');if(b){e.preventDefault();e.stopPropagation();gtShow(b.dataset.gt)}},true);
+/* standard lymph node yield: number, operation, who recommends it, paper that quotes it */
+const LY=[['10','Breast: axillary dissection, levels I and II','NCCN','10.1001/jamanetworkopen.2024.46345'],
+  ['12','Colon and rectum','AJCC, CAP','10.3389/fmed.2025.1611170'],['12','Appendix: right hemicolectomy','NCCN','10.3390/life15071047'],
+  ['16','Stomach','AJCC','10.3389/fonc.2025.1642302'],['15','Oesophagus','NCCN','10.3389/fsurg.2022.864593'],
+  ['12','Whipple’s: pancreas, ampulla, distal bile duct','AJCC','10.1186/s12957-016-1005-3'],
+  ['6','Gallbladder and intrahepatic bile duct','AJCC','10.3390/cancers14235770'],
+  ['8','Small bowel: jejunum and ileum','NCCN','10.3389/fonc.2022.865745'],['5','Small bowel: duodenum','NCCN','10.3389/fonc.2022.865745']];
+/* which row a typed case belongs to. The procedure decides, then the diagnosis; anything unclear or without an agreed number gives null */
+const LYK=[[0,/breast|\bMRM\b|mastectom/i],[1,/colon|colectom|colorect|\brect(um|al|o)|caecum|cecum|caecal|sigmoid|anterior resection|\bAPR\b|\bLAR\b|abdomino-?perineal|(hepatic|splenic) flexure/i],[2,/appendix|appendice/i,1],
+  [3,/stomach|gastric|gastrectom|antrum|pylor|\b(OGJ|GEJ|EGJ|OG junction|GE junction)\b/i],[4,/o?esophag|\b(OGJ|GEJ|EGJ|OG junction|GE junction)\b/i],
+  [5,/whipple|pancreat\w*[ -]?duodenectom|\bPPPD\b|ampull|distal (cholangio|bile|CBD)/i],[5,/pancrea/i,1],[6,/gall ?bladder|\bGB\b|intra-?hepatic|(radical|extended) cholecystectom/i],[7,/jejunum|jejunal|ileum|ileal|small (bowel|intestin)/i,1],[8,/duodenum|duodenal/i,1]];
+const LYNO=/sentinel|\bSLNB?\b|\bGIST\b|stromal|lymphoma|sarcoma|neuro-?endocrine|carcinoid|\bNET\b|melanoma|phyllod|thyroid|\banal\b|\banus\b|distal pancrea|(tail|body)( and (tail|body))? of (the )?pancreas/i;
+function lyFor(dx,proc,std){dx=String(dx||'');proc=String(proc||'');if(LYNO.test(dx+' | '+proc))return null;
+  const get=(t,d)=>LYK.filter(([i,r,only])=>(d||!only)&&r.test(t)).map(k=>LY[k[0]]),A=get(proc),B=get(dx,1),one=L=>new Set(L.map(x=>x[0])).size===1?L[0]:null,m=one(A)||one(B);if(!m)return null;
+  const n=(String(std||'').match(/\d+/g)||[]).map(Number);return {n:m[0],t:m[1],w:m[2],ok:[...A,...B].some(x=>n.includes(+x[0]))}}
+const lyB=()=>'<button type="button" class="info lab" data-ly aria-label="Standard lymph node yield: show the list" aria-haspopup="dialog">i</button>';
+function lyOpen(b){const e=b.closest('label').querySelector('input');
+  dialog(`<h3 class="pkh">Standard lymph node yield</h3><p class="note keep">The least number of nodes to be examined. ${e.disabled?'':'Tap the operation to fill in its number, or type another.'}</p>
+    <div class="pkl">${LY.map(([n,t,w],i)=>`<button type="button" class="pk" data-lyn="${i}" ${e.disabled?'disabled':''}><b>${n}</b><span>${t}<small>${w}</small></span></button>`).join('')}
+    <div class="pk"><b>–</b><span>Thyroid and hilar bile duct<small>No agreed number. Type the one your unit uses.</small></span></div></div>
+    <p class="note keep">After chemotherapy or radiotherapy, fewer nodes are often found.</p>
+    <details class="more"><summary>Where the numbers come from</summary><p class="note keep">Guidelines of NCCN, AJCC and CAP, as quoted in these papers. Guidelines change, so check the current edition.</p><ul class="note keep">${LY.map(([n,t,w,d])=>`<li>${t}: <a href="https://doi.org/${d}" target="_blank" rel="noopener">${w}, ${n}</a></li>`).join('')}</ul></details>
+    <div class="row popf"><button type="button" id="lyX">Close</button></div>`,d=>{$('#lyX').onclick=()=>d.close();
+    d.querySelectorAll('[data-lyn]').forEach(x=>x.onclick=()=>{if(d._pk)return;d._pk=1;x.setAttribute('aria-selected','true');e.value=LY[+x.dataset.lyn][0];buzz();['input','change'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})));setTimeout(()=>{d._pk=0;if(d.open&&x.isConnected)d.close()},REDUCE.matches?0:140)});
+    setTimeout(()=>{if(!d._pk)d.scrollTop=0},60)},'low')}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ly]');if(b){e.preventDefault();e.stopPropagation();lyOpen(b)}},true);
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
 const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
@@ -772,7 +798,7 @@ function vForm(){
     </div><div style="margin-top:8px">${fld('Antibiotics used and why (blank = Nil)',`<textarea id="panAb" placeholder="e.g. Inj Piptaz 4.5 g (fever, TC 16,620)">${esc(p.panAb)}</textarea>`)}</div>`:''}
     ${p.ca?`<p class="note keep" style="margin:10px 0 0">The slide shows the diagnosis above as the case. Write the cancer and its site there, e.g. <b>Carcinoma left breast</b>.</p><div style="margin-top:8px">${fld('Procedure',inp('caP',p.caP,'text','e.g. Left MRM'))}</div><div class="grid" style="margin-top:8px">
       ${fld('LN yield (positive/total)',inp('caY',p.caY,'text','e.g. 5/24'))}
-      ${fld('Standard yield',inp('caS',p.caS,'text','e.g. 12'))}
+      ${fld('Standard yield'+lyB(),inp('caS',p.caS,'text','e.g. 12'))}
     </div>`:''}
   `)}
 
@@ -2401,7 +2427,7 @@ const TOURS={
   {v:'pres',el:'#pSl',t:'Slides at a glance',b:'Every table as it will be on the slides. Tap one to open it, so you can check it here without opening the presentation.'},
   {v:'pres',el:'#pT',t:'Two earlier presentations',b:'Load last month\'s final .pptx for the layout, and the one from the same month last year for the numbers in brackets.'},
   {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos of the signed Discharge and WHO sheets.'},
-  {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation, read the warnings, save it, and look through every slide before presenting.'}]};
+  {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation. If a unit\'s standard lymph node yield is not the usual one, you choose which goes on the slide. Then read the warnings, save it, and look through every slide before presenting.'}]};
 const newer=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
 let TS=null;
 function tourSeen(k,v){try{const o=JSON.parse(localStorage.getItem('sal.tour')||'{}');if(v){o[k]=1;localStorage.setItem('sal.tour',JSON.stringify(o))}return !!o[k]}catch(e){return true}}
@@ -2535,13 +2561,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.13",["<b>Standard lymph node yield, one tap away.</b> Tap (i) beside Standard yield to see the number for each cancer, and tap one to fill it in.","<b>For the presenter:</b> if a unit’s standard yield is not the usual number, you are asked which one to use before the presentation is made."]],
  ["4.12",["<b>Much less typing.</b> Type a few letters of a diagnosis or operation and tap the suggestion. For times, tap <b>Now</b>. After saving a new patient, tap <b>Add another</b> for the next one.","<b>Examples in the boxes.</b> Where it was not clear what to type, such as lymph node yield and antibiotics, the box now shows an example."]],
  ["4.11",["<b>Presenter: less to type for a unit with paper sheets.</b> The form asks only for what is on each slide. Sunday duty is no longer asked twice."]],
  ["4.10",["<b>Sundays are now in soft red</b> in the OPD list and the presenter’s calendar.","<b>Morbidities ask only for the classifications they need:</b> Clavien-Dindo and Southampton for wound infection and dehiscence, Clavien-Dindo for seroma, just a number for superficial thrombophlebitis. Tap the grade field to choose from a list with every meaning, or (i) for the full table."]],

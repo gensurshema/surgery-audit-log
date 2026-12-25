@@ -1,7 +1,7 @@
 /* Presenter mode: combine the six unit files, check them, and fill last month's presentation. */
 (()=>{
 const A=window.AUDIT;if(!A)return;
-const {compute,gaps,delay,late,mins,UNITS,OT_CLASSES,SCOPIES,RESOURCES,PACKAGES,MN,mLabel,esc,toast,dialog,saveFile,fmtD,fmtT,rupee,ym}=A;
+const {compute,gaps,delay,late,mins,UNITS,OT_CLASSES,SCOPIES,RESOURCES,PACKAGES,MN,mLabel,esc,toast,dialog,saveFile,fmtD,fmtT,rupee,ym,lyFor}=A;
 const $=s=>document.querySelector(s);
 const PK='sal.pres';
 let P=null;try{P=JSON.parse(localStorage.getItem(PK))}catch(e){}
@@ -25,7 +25,11 @@ const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();toast('Edit
 /* ---------- numbers per unit ---------- */
 P.manual=P.manual||{};
 let manualU=null;const openSecs=new Set(['Morbidity']);
-const RU=u=>P.units[u]?compute(P.month,P.units[u]):P.manual[u]?manualR(P.manual[u]):null;
+const RU0=u=>P.units[u]?compute(P.month,P.units[u]):P.manual[u]?manualR(P.manual[u]):null;
+/* standard lymph node numbers: the presenter's choice changes the slide only, never the unit's entry */
+const lnKey=(u,p)=>[P.month,u,p.dx,p.caP,p.caS].map(x=>String(x||'').trim()).join('|');
+const RU=u=>{const r=RU0(u);if(r&&r.ca&&r.ca.length&&P.lnStd)r.ca=r.ca.map(p=>{const v=P.lnStd[lnKey(u,p)],m=v&&lyFor(p.dx,p.caP,p.caS);return m&&!m.ok?{...p,caS:m.n}:p});return r};
+const lnOdd=()=>UNITS.flatMap(u=>((RU0(u)||{}).ca||[]).map(p=>({u,p,k:lnKey(u,p),s:String(p.caS||'').trim(),m:lyFor(p.dx,p.caP,p.caS)}))).filter(x=>x.m&&!x.m.ok&&(x.s||/\d/.test(x.p.caY||''))).filter((x,i,a)=>a.findIndex(y=>y.k===x.k)===i);
 const has=u=>!!(P.units[u]||P.manual[u]);
 
 /* ---------- manual entry (for units that don't use the app) ---------- */
@@ -75,7 +79,7 @@ function manualView(u){
     <p class="note keep">Count the unit’s Sunday duty in the number of OPDs. General ward admissions follows General ward cases: type it only if the sheet gives a different number.</p>`)}
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
   ${sec('Pancreatitis',rows('pan',[['ip','IP number','8 digits'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['dx','Diagnosis','e.g. Acute pancreatitis',1],['ab','Antibiotics used and why (blank = Nil)','e.g. Piptaz 4.5 g (fever)',1]]))}
-  ${sec('Lymph node yield',rows('ca',[['dx','Case: the cancer and its site','e.g. Carcinoma left breast',1],['p','Procedure','e.g. Left MRM',1],['y','LN yield (positive/total)','e.g. 5/24'],['s','Standard yield','e.g. 12']]))}
+  ${sec('Lymph node yield',rows('ca',[['dx','Case: the cancer and its site','e.g. Carcinoma left breast',1],['p','Procedure','e.g. Left MRM',1],['y','LN yield (positive/total)','e.g. 5/24'],['s','Standard yield'+A.lyB(),'e.g. 12']]))}
   ${sec('Cost slides (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="${esc({'Other GI surgery':'e.g. 39515 (Ileostomy closure)','Revised surgery package list':'e.g. 18000 (Right open inguinal hernioplasty)'}[k]||'none')}">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
   <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
 }
@@ -391,18 +395,20 @@ function slideMorb(u,mo){const O={},rest=[];Object.entries(mo).forEach(([t,l])=>
 /* asked just before the presentation is made, only if there is something to decide */
 const USG='Intra op USG',usgN=()=>UNITS.map(u=>{const r=RU(u);return [u,r?r.res[USG]:0]}).filter(x=>x[1]);
 const usgIn=()=>!usgN().length||(P.usg||{})[P.month]!==false;
-function askFirst(then){const N=usgN(),L=othList().filter(x=>othSet(x.k)===undefined);if(!N.length&&!L.length)return then();
+function askFirst(then){const N=usgN(),L=othList().filter(x=>othSet(x.k)===undefined);const Y=lnOdd();if(!N.length&&!L.length&&!Y.length)return then();
   const n=N.reduce((a,x)=>a+x[1],0),yn=(k,a,b,v)=>`<div class="chk yn"><label><input type="radio" name="${k}" value="1" ${v===true?'checked':''}>${a}</label><label><input type="radio" name="${k}" value="0" ${v===false?'checked':''}>${b}</label></div>`;
-  dialog(`<h3 style="margin-top:0">Include in the presentation?</h3>
+  dialog(`<h3 style="margin-top:0">${N.length||L.length?'Include in the presentation?':'Check the standard lymph node yield'}</h3>
     ${n?`<div class="sub-item"><b>Intra op USG</b> · ${n} patient${n>1?'s':''}<div class="note keep">New resources slide. ${N.map(([u,k])=>`Unit ${u}: ${k}`).join(', ')}</div>${yn('usg','Include','Leave out',(P.usg||{})[P.month])}</div>`:''}
     ${L.map((x,i)=>`<div class="sub-item"><b>${esc(x.t)}</b> · ${x.n} patient${x.n>1?'s':''}<div class="note keep">Morbidity typed by Unit ${x.u}</div>${yn('ot'+i,'Include by name','Show as Other')}</div>`).join('')}
+    ${Y.length&&(N.length||L.length)?'<h4 class="lnh">Check the standard lymph node yield</h4>':''}
+    ${Y.map((x,i)=>`<div class="sub-item"><b>${esc(x.p.dx||x.p.caP)}</b> · Unit ${x.u}<div class="note keep">${x.p.dx&&x.p.caP?esc(x.p.caP)+'. ':''}${x.s?`Unit entered ${esc(x.s)}`:'Unit left it empty'}. ${x.m.w} standard: ${x.m.n}.</div>${yn('ly'+i,`Use ${x.m.n}`,x.s?`Keep ${esc(x.s)}`:'Leave empty',(P.lnStd||{})[x.k])}</div>`).join('')}
     <p class="warn" id="afE" hidden>Choose one for each.</p>
     <div class="row popf"><button class="pri" id="afG">Make the presentation</button><button id="afX">Cancel</button></div>`,d=>{
     const val=k=>{const e=d.querySelector(`input[name="${k}"]:checked`);return e?e.value==='1':undefined};
     d.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{$('#afE').hidden=true});
     $('#afX').onclick=()=>d.close();
-    $('#afG').onclick=()=>{const inc=n?val('usg'):null,O=L.map((x,i)=>val('ot'+i));if(inc===undefined||O.includes(undefined)){$('#afE').hidden=false;return}
-      if(n)P.usg={...(P.usg||{}),[P.month]:inc};P.morbAdd={...(P.morbAdd||{})};L.forEach((x,i)=>{P.morbAdd[x.k]=O[i]?x.t:''});saveP();d.close();then()};
+    $('#afG').onclick=()=>{const inc=n?val('usg'):null,O=L.map((x,i)=>val('ot'+i));const S=Y.map((x,i)=>val('ly'+i));if(inc===undefined||O.includes(undefined)||S.includes(undefined)){$('#afE').hidden=false;return}
+      if(n)P.usg={...(P.usg||{}),[P.month]:inc};P.lnStd={...(P.lnStd||{})};Y.forEach((x,i)=>{P.lnStd[x.k]=S[i]});P.morbAdd={...(P.morbAdd||{})};L.forEach((x,i)=>{P.morbAdd[x.k]=O[i]?x.t:''});saveP();d.close();then()};
     setTimeout(()=>{d.scrollTop=0},60)})}
 const isUsg=t=>/^INTRA[ -]?OP(ERATIVE)? USG$/.test(norm(t));
 /* put the column in before the total, or take it out; the table keeps its width */
