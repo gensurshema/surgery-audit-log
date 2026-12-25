@@ -3,7 +3,9 @@
  *
  * Who can do what:
  *   Unit PIN (6 digits)   open one unit, add and update its entries. Many phones at once.
- *   Unit master key       the same, and delete, restore from Trash, and change the PIN.
+ *   Unit master key       for the unit's PGs: the same, and OPD numbers, delete, restore from Trash, and change the PIN.
+ *                         It works on two phones of the unit each month. On the 1st both places are free again and the
+ *                         key is entered once more. Only the app developer can free a place in between.
  *   Presenter key         read all six units for the presentation. Cannot change anything.
  *   Access key            the app developer's own key: makes and resets the PINs and keys above. Each time it also
  *                         needs a 6-digit code, which this script emails to the Google account that owns it.
@@ -16,7 +18,7 @@
  *   Log                   phones joining, PIN changes, locked PINs
  * Each row also has the ID of the phone that saved it, so that a wrong entry can be traced to a phone. The ID is made
  * from a random secret that stays on that phone. It says nothing about the phone or its owner, and cannot be borrowed.
- * This script refuses a delete that does not come with the unit's master key.
+ * This script refuses a delete or an OPD number that does not come from a phone holding the unit's master key this month.
  *
  * PINs and keys are never stored here, only one-way fingerprints of them. The keys that open the data are
  * stored locked, in the script's own settings and not in the sheet. Whoever controls this Google account
@@ -40,6 +42,7 @@ var UNITS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 var KINDS = ['patients', 'opd', 'scopies', 'conflicts', 'signoffs'];
 var KIND_NAMES = { patients: 'Patient', opd: 'OPD day', scopies: 'OPD scopy', conflicts: 'Edit to review', signoffs: 'Month sign-off' };
 var SESSION_DAYS = 180;       // a phone not used for this long has to enter the PIN again
+var MASTER_PHONES = 2;        // phones of one unit that can use the master key in one month
 var TRIES = 5;                // wrong PINs in a row before a pause
 var PAUSES = [15, 60, 360];   // minutes: first pause, second, every later one
 var TRIES_PER_DAY = 30;       // wrong PINs a day for one unit
@@ -74,7 +77,7 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || !P.getProperty('SALT')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
     if (b.action === 'feedback') return out_(feedback_(b));
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 8, salt: P.getProperty('SALT'),
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 9, salt: P.getProperty('SALT'),
       units: UNITS.filter(function (u) { var x = unit_(P, u); return x && x.pin; }) });
     if (b.action === 'join') return out_(join_(P, b));
     if (b.action === 'admin') {
@@ -100,12 +103,15 @@ function doPost(e) {
     if (!U) return out_({ ok: false, error: 'Unit ' + unit + ' has not been set up yet.' });
     if (!pres && b.unit && b.unit !== t.unit) return out_({ ok: false, error: 'This phone joined Unit ' + t.unit + ', not Unit ' + b.unit + '.' });
 
-    if (b.action === 'pull') return out_(pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev, ph), ph));
+    var lvl = t.lvl === 'master' && !holds_(P, unit, ph) ? 'pin' : t.lvl;   // the master key has to be entered again each month
+
+    if (b.action === 'pull') { var got = pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev, ph), ph); if (!pres) { got.mon = month_(); got.mk = lvl === 'master'; } return out_(got); }
     if (pres) return out_({ ok: false, error: 'The presenter key can only read.' });
-    if (b.action === 'push') return out_(push_(P, unit, t.lvl, b, ph));
+    if (b.action === 'push') return out_(push_(P, unit, lvl, b, ph));
 
     /* ----- master key only ----- */
-    if (t.lvl !== 'master') return out_({ ok: false, auth: 'master', error: 'Only the unit\'s master key can do this.' });
+    if (t.lvl === 'master' && lvl !== 'master') return out_({ ok: false, auth: 'month', error: 'The master key has to be entered once each month. Enter it again on this phone.' });
+    if (lvl !== 'master') return out_({ ok: false, auth: 'master', error: 'Only the unit\'s master key can do this.' });
     if (b.action === 'trash') return out_(trash_(unit));
     if (b.action === 'restore') return out_(restore_(P, unit, String(b.id), ph));
     if (b.action === 'trace') return out_(trace_(unit));
@@ -152,12 +158,31 @@ function join_(P, b) {
       if (lvl === 'master') { if (U.master.h !== hash_(a)) return { ok: false, error: 'That master key is not right for Unit ' + unit + '.' }; }
       else { var bad = guess_(P, unit, U.pin.h === hash_(a)); if (bad) return bad; }
     }
+    if (lvl === 'master') { var full = take_(P, unit, me); if (full) return full; }
     clean_(P);
     P.setProperty('T_' + hash_(tok), JSON.stringify({ unit: unit, lvl: lvl, at: Date.now(), ep: (U.ep && U.ep[lvl]) || 0, ph: me }));
     log_(lvl === 'master' ? 'A phone joined with the master key' : 'A phone joined with the PIN', unit, me);
-    return { ok: true, token: tok, unit: unit, lvl: lvl, w: U[lvl].w };
+    return { ok: true, token: tok, unit: unit, lvl: lvl, w: U[lvl].w, mon: month_() };
   });
 }
+
+/* ---------- the master key works on two phones of a unit each month ----------
+   Only the phone's ID and the time are kept. A new month starts with an empty list. */
+function holders_(P, unit) { var h = JSON.parse(P.getProperty('M_' + unit) || '{}'); return h.mon === month_() ? h.L : []; }
+function holds_(P, unit, ph) { return holders_(P, unit).some(function (x) { return x.ph === ph; }); }
+function take_(P, unit, me) {
+  if (!me) return { ok: false, error: 'Update the app first, then enter the master key.' };
+  var L = holders_(P, unit);
+  if (L.some(function (x) { return x.ph === me; })) return null;
+  if (L.length >= MASTER_PHONES) {
+    log_('Master key refused: already on ' + MASTER_PHONES + ' phones this month', unit, me);
+    return { ok: false, full: 1, error: 'Unit ' + unit + '\'s master key is already in use on ' + MASTER_PHONES + ' phones this month. If a PG has changed phones, contact the app developer to free a place.' };
+  }
+  L.push({ ph: me, at: new Date().toISOString() });
+  P.setProperty('M_' + unit, JSON.stringify({ mon: month_(), L: L }));
+  return null;
+}
+function month_() { return day_().slice(0, 7); }
 
 /* counts wrong PINs, for one unit or ('ANY') for joining without naming the unit. Returns the refusal, or nothing if all is well */
 function guess_(P, who, right) {
@@ -218,10 +243,11 @@ function devVerify_(P, b) {
 function status_(P) {
   var st = {}, any = JSON.parse(P.getProperty('X_ANY') || '{}').until > Date.now();
   UNITS.forEach(function (u) {
-    var x = unit_(P, u), X = JSON.parse(P.getProperty('X_' + u) || '{}');
-    st[u] = { ready: !!(x && x.pin && x.master), pinAt: x && x.pin && x.pin.at, masterAt: x && x.master && x.master.at, own: (x && x.own) || null, locked: any || X.until > Date.now() };
+    var x = unit_(P, u), X = JSON.parse(P.getProperty('X_' + u) || '{}'), D = JSON.parse(P.getProperty('D_' + u) || '{}'), last = {};
+    Object.keys(D).forEach(function (k) { var d = D[k]; if (d.ph && d.t) last[d.ph] = new Date(d.t).toISOString(); });
+    st[u] = { ready: !!(x && x.pin && x.master), pinAt: x && x.pin && x.pin.at, masterAt: x && x.master && x.master.at, own: (x && x.own) || null, mk: holders_(P, u).map(function (h) { return { ph: h.ph, at: h.at, seen: last[h.ph] || null }; }), locked: any || X.until > Date.now() };
   });
-  return { ok: true, units: st, presAt: JSON.parse(P.getProperty('PRES') || '{}').at || null, sheet: 'https://docs.google.com/spreadsheets/d/' + P.getProperty('DATA') };
+  return { ok: true, max: MASTER_PHONES, mon: month_(), units: st, presAt: JSON.parse(P.getProperty('PRES') || '{}').at || null, sheet: 'https://docs.google.com/spreadsheets/d/' + P.getProperty('DATA') };
 }
 function admin_(P, b) {
   if (b.do === 'status') return status_(P);
@@ -241,6 +267,7 @@ function admin_(P, b) {
       if (b.pw) { if (!wrap_(b.pw)) throw new Error('Incomplete presenter key.'); U.pw = b.pw; }
       P.setProperty('U_' + b.unit, JSON.stringify(U));
       P.deleteProperty('X_' + b.unit);
+      if (b.master) P.deleteProperty('M_' + b.unit);   // a new key starts with both places free
       if (b.pin) log_('PIN set by the app developer', b.unit);
       if (b.master) log_('Master key set by the app developer', b.unit);
       return { ok: true };
@@ -254,6 +281,13 @@ function admin_(P, b) {
       return { ok: true };
     }
     if (b.do === 'unlock') { P.deleteProperty('X_' + b.unit); P.deleteProperty('X_ANY'); return { ok: true }; }
+    if (b.do === 'mkfree') {
+      if (UNITS.indexOf(b.unit) < 0) return { ok: false, error: 'Unknown unit.' };
+      var left = holders_(P, b.unit).filter(function (x) { return x.ph !== String(b.phone); });
+      P.setProperty('M_' + b.unit, JSON.stringify({ mon: month_(), L: left }));
+      log_('Master key place freed by the app developer', b.unit, String(b.phone).slice(0, 12));
+      return { ok: true };
+    }
     if (b.do === 'signout') {
       var S = unit_(P, b.unit); if (!S) return { ok: false, error: 'Unknown unit.' };
       S.ep = { pin: ((S.ep || {}).pin || 0) + 1, master: ((S.ep || {}).master || 0) + 1 };
@@ -334,6 +368,7 @@ function push_(P, unit, lvl, b, ph) {
       if (done[o.id]) return; done[o.id] = 1;
       var i = at[o.id], has = i !== undefined, m = has ? meta[i] : null;
       if (o.del && lvl !== 'master') { res.push({ id: o.id, denied: 1 }); return; }
+      if (o.k === 'opd' && lvl !== 'master') { res.push({ id: o.id, held: 1 }); return; }   // OPD numbers: only a PG's phone with the master key
       if (!has) {
         if (o.del) { res.push({ id: o.id, rev: 0 }); return; }
         max++; add.push(['#' + o.id, o.k, max, now, '', 'x:' + o.ct, ph]); res.push({ id: o.id, rev: max }); return;

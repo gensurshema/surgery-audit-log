@@ -5,7 +5,7 @@ Only the app developer (the person who looks after the app) needs this page. Eve
 | Who | What they hold | What it allows |
 |---|---|---|
 | PGs and interns of a unit | Unit PIN (6 digits) | Add and update their unit's entries, many phones at once |
-| One person per unit | Unit master key | The same, and delete, restore from Trash, and change the PIN |
+| The unit's PGs | Unit master key, on two phones of the unit each month | The same, and enter OPD numbers, delete, restore from Trash, and change the PIN |
 | The presenter | Presenter key | Read all six units for the presentation. Cannot change anything |
 | App developer | Access key, and a code from the script's Gmail each time | Make and reset all of the above |
 
@@ -41,6 +41,10 @@ The App developer page asks for a 6-digit code each time. The script emails it t
 
 A lost PIN or key cannot be looked up, but you can make a new one here at any time. The entries stay as they are.
 
+## The master key: two phones a month
+
+Each unit's master key works on two phones in a calendar month, one for each PG. On the 1st both places are free again, and each PG enters the same key once more. If a PG changes phones, open the App developer page and tap **Free this place** beside the old phone's ID. A new master key also frees both places.
+
 ## The Google Sheet
 
 The sheet **Audit log data** in your Drive has these tabs:
@@ -50,7 +54,7 @@ The sheet **Audit log data** in your Drive has these tabs:
 - **History**: the earlier version each time an entry is changed.
 - **Log**: phones joining, PIN changes and paused PINs.
 
-The patient details, and the names of the people entering them, are scrambled in every tab. They are read in the app: the master key holder opens Trash from the Backup tab, and earlier versions from the patient's page. Do not edit, sort or delete rows by hand.
+The patient details, and the names of the people entering them, are scrambled in every tab. They are read in the app: a PG with the master key opens Trash from the Backup tab, and earlier versions from the patient's page. Do not edit, sort or delete rows by hand.
 
 ## Safety
 
@@ -58,14 +62,14 @@ The patient details, and the names of the people entering them, are scrambled in
 - PINs and keys are never stored in Google, only one-way fingerprints of them.
 - Five wrong PINs pause joining for that unit for 15 minutes, then longer each time. Phones that have already joined are not affected. You can unlock it on the App developer page.
 - The PIN does not have to change when someone leaves. To remove their access, change the PIN and choose to sign out the other phones.
-- Names and roles are typed by each person and are not checked. The limits for interns (no month sign-off) are kept by the app, not by Google. Deleting is different: the script itself refuses it without the master key.
+- Names and roles are typed by each person and are not checked. The limits for interns (no month sign-off) are kept by the app, not by Google. Deleting is different: the script itself refuses it without the master key, and the same goes for OPD numbers.
 - **Access key seen by the wrong person**: App developer page, then **Replace the access key**.
 
 ## Several people on one unit
 
 - Each phone sends a change within seconds when it has internet, and looks for the others' changes about every minute and a half while the app is open. Without internet, changes wait on the phone.
 - If two people change different details of one patient, both are kept. If they change the same detail, the newer one is kept and the other is shown under "edits to review" for a PG.
-- The same IP number entered twice shows as a possible duplicate. The master key holder can join them.
+- The same IP number entered twice shows as a possible duplicate. A PG with the master key can join them.
 - The Backup tab lists the unit's phones and when each last synced.
 
 ## Feedback

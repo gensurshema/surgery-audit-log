@@ -59,7 +59,7 @@ function manualView(u){
   ${sec('Morbidity',rows('morb',[['t','Type',['',...MORB_T]],['n','Number'],['g','Grades / details (optional)']]),true)}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
   ${sec('OT cases by classification',`<div class="grid">${OT_CLASSES.map(k=>num('ot.'+k,k)).join('')}</div>`)}
-  ${sec('Minor cases, general ward &amp; OPD',`<div class="grid">${num('minor.ip','Minor – IP patients')}${num('minor.op','Minor – OPD patients')}${num('gw.adm','General ward cases (admissions)')}${num('gw.ot','OT cases (general ward)')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP done')}${num('opd.days','OPD days')}${num('opd.pts','OPD patients')}${num('opd.adm','Total admissions')}</div>`)}
+  ${sec('Minor cases, general ward &amp; OPD',`<div class="grid">${num('minor.ip','Minor – IP patients')}${num('minor.op','Minor – OPD patients')}${num('gw.adm','General ward cases (admissions)')}${num('gw.ot','OT cases (general ward)')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP done')}${num('opd.days',`OPD days (${A.opdPlan(u,P.month).fixed.length} ${A.opdPlan(u,P.month).wd}s, plus a Sunday if any)`)}<label class="f">Sunday duty<select data-m="opd.sun"><option value="">Not known</option><option value="none" ${m.opd.sun==='none'?'selected':''}>None this month</option>${A.opdPlan(u,P.month).sundays.map(d=>`<option value="${d}" ${m.opd.sun===d?'selected':''}>${A.fmtW(d)}</option>`).join('')}</select></label>${num('opd.pts','OPD patients')}${num('opd.adm','Total admissions')}</div>`)}
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
   ${sec('Pancreatitis',rows('pan',[['ip','IP number'],['dx','Diagnosis'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['ab','Antibiotics used + reason']]))}
   ${sec('Lymph node yield',rows('ca',[['dx','Case'],['p','Procedure'],['y','LN yield, e.g. 5/24'],['s','Standard']]))}
@@ -227,7 +227,7 @@ const prevMonth=m=>{let[y,mm]=m.split('-').map(Number);mm--;if(!mm){mm=12;y--}re
 
 /* ---------- checks ---------- */
 function checks(u){
-  const D=P.units[u];if(!D)return P.manual[u]?{r:manualR(P.manual[u]),L:[['info','Entered manually by the presenter from the unit\'s sheets (no automatic checks)']]}:null;
+  const D=P.units[u];if(!D)return P.manual[u]?{r:manualR(P.manual[u]),L:[['info','Entered manually by the presenter from the unit\'s sheets (only the OPD days are checked)'],...opdRow(u).L.map(t=>['warn',t])]}:null;
   const m=P.month,im=d=>ym(d)===m,r=compute(m,D),L=[];
   const who=p=>`${p.name||'?'} (${p.ip||'no IP'})`;
   if(D.month!==m)L.push(['bad',`This file is for ${mLabel(D.month)}, not ${mLabel(m)}`]);
@@ -249,14 +249,89 @@ function checks(u){
     const ok=stamped.filter(p=>(new Date(p.createdAt)-new Date(p.doa+'T00:00'))/864e5<=2).length,pc=Math.round(ok*100/stamped.length);
     L.push([pc<60?'warn':'info',`${pc}% of admissions were entered within 2 days of admission (${ok} of ${stamped.length})`]);
   }
+  opdRow(u).L.forEach(t=>L.push(['warn',t]));
   return {r,L};
 }
+/* ---------- are all OPD days accounted for? ----------
+   Units I to VI have Monday to Saturday; each Sunday belongs to one unit, as per the roster. So every day of the month is one unit's OPD day. */
+const over=()=>P.month<ym(A.today());   // the month is finished
+function opdRow(u){const D=P.units[u],M=P.manual[u],pl=A.opdPlan(u,P.month),L=[],W=l=>l.map(A.fmtW).join(', ');
+  if(D){const E=(D.opd||[]).filter(x=>ym(x.date)===P.month&&!x.off),has=E.filter(A.opdHas),sun=[...new Set(E.filter(x=>A.wdOf(x.date)===0).map(x=>x.date))].sort(),miss=A.opdMiss({...D,unit:u},P.month);
+    const odd=has.filter(x=>A.wdOf(x.date)!==0&&!pl.fixed.includes(x.date)).map(x=>x.date),dup=[...new Set(has.filter((x,i)=>has.findIndex(y=>y.date===x.date)!==i).map(x=>x.date))];
+    if(miss.length)L.push(`OPD: no number for ${W(miss)}`);if(odd.length)L.push(`OPD: ${W(odd)} entered, but the unit's day is ${pl.wd}`);if(dup.length)L.push(`OPD: ${W(dup)} entered twice`);if(sun.length>1)L.push(`OPD: more than one Sunday duty (${W(sun)})`);
+    return {u,pl,sun,days:has.length,past:has.filter(x=>over()||x.date<A.today()).length,pts:has.reduce((a,x)=>a+(+x.n||0),0),L}}
+  if(M){const n=nv(M.opd.days),s=M.opd.sun||'',on=s&&s!=='none'&&pl.sundays.includes(s),want=pl.fixed.length+(on?1:0);
+    if(over()&&n!==want)L.push(n===want+1&&!s?`OPD: ${n} days typed, but the month has ${pl.fixed.length} ${pl.wd}s. Choose its Sunday duty`:`OPD: ${n} days typed, but ${pl.fixed.length} ${pl.wd}s${on?' and one Sunday':''} make ${want}`);
+    return {u,pl,sun:on?[s]:[],days:n,past:n,pts:nv(M.opd.pts),L}}
+  return {u,pl,sun:[],days:null,past:0,pts:0,L}}
+function opdTally(){const T=UNITS.map(opdRow),L=[],pl=T[0].pl,none=T.filter(x=>x.days===null).map(x=>x.u),done=over();
+  const S=pl.sundays.map(d=>({d,u:T.filter(x=>x.sun.includes(d)).map(x=>x.u)}));
+  S.filter(x=>x.u.length>1).forEach(x=>L.push(`${A.fmtW(x.d)}: Units ${x.u.join(' and ')} both say it was their Sunday duty`));
+  const free=S.filter(x=>!x.u.length&&(done||x.d<A.today())).map(x=>x.d);if(free.length&&!none.length)L.push(`No unit has entered a duty for ${free.map(A.fmtW).join(', ')}`);
+  T.forEach(x=>x.L.forEach(t=>L.push(`Unit ${x.u}: ${t.replace(/^OPD: /,'')}`)));
+  const due=pl.all.filter(d=>done||d<A.today()).length,got=T.reduce((a,x)=>a+x.past,0);
+  if(!none.length&&got!==due)L.push(`${got} OPD days are entered in all, but ${done?'the month has':'so far there should be'} ${due}`);
+  return {T,S,L,due,got,none,done,free}}
+/* the month as a calendar: one column for each unit's day, so a gap or an overlap stands out */
+let calD='';
+function opdCal(t){const T=Object.fromEntries(t.T.map(x=>[x.u,x])),lead=(A.wdOf(T.I.pl.all[0])+6)%7,past=d=>t.done||d<A.today();
+  const on=(u,d)=>P.units[u]?(P.units[u].opd||[]).filter(x=>x.date===d&&!x.off):[];
+  const cell=d=>{const wd=A.wdOf(d),own=wd?[UNITS[wd-1]]:UNITS.filter(u=>T[u].sun.includes(d)),also=UNITS.filter(u=>!own.includes(u)&&on(u,d).some(A.opdHas)),all=[...own,...also],hand=u=>!P.units[u]&&!!P.manual[u];
+    let k='ok',m='';const nums=all.map(u=>{const l=on(u,d).filter(A.opdHas);return hand(u)?`Unit ${u}: only its total was typed`:T[u].days===null?`Unit ${u}: not loaded`:l.length?`Unit ${u}: ${l.map(x=>x.n).join(' and ')} patients`:`Unit ${u}: no number`});
+    if(all.length>1){k='two';m='Two units on one day. '}
+    else if(!own.length){k=past(d)?'gap':'no';m=past(d)?(t.none.length?'No unit so far.':'No unit has this Sunday.'):'No unit yet.'}
+    else{const u=own[0],l=on(u,d).filter(A.opdHas);if(T[u].days===null)k='no';else if(hand(u))k=T[u].L.length?'ask':'ok';else if(l.length>1){k='two';m='Entered twice. '}else if(!l.length)k=past(d)?'gap':'no';}
+    const sum=all.reduce((a,u)=>a+on(u,d).filter(A.opdHas).reduce((b,x)=>b+(+x.n||0),0),0);
+    return {d,k,t:`${A.fmtW(d)}: ${m}${nums.join(', ')}`,u:all.join('+')||'?',n:k==='gap'?'missing':k==='two'?'overlap':k==='ask'?'check':k==='no'?'':all.some(hand)?'✓':sum}};
+  const L=T.I.pl.all.map(cell),cur=L.find(x=>x.d===calD)||null,has=k=>L.some(x=>x.k===k);
+  return `<div class="ocal" role="grid" aria-label="OPD days of ${esc(mLabel(P.month))}">${UNITS.map((u,i)=>`<span class="och">${['Mon','Tue','Wed','Thu','Fri','Sat'][i]}<b>${u}</b></span>`).join('')}<span class="och">Sun<b>roster</b></span>${'<span></span>'.repeat(lead)}${L.map(x=>`<button class="oc ${x.k}" data-cd="${x.d}" aria-label="${esc(x.t)}" aria-pressed="${x.d===calD}"><i>${+x.d.slice(8)}</i><b>${x.u}</b><small>${x.n}</small></button>`).join('')}</div>
+    <p class="note keep" id="calT" aria-live="polite">${cur?esc(cur.t):'Tap a day for details. The small number is the patients seen.'}</p>
+    <p class="ockey note keep">${[['ok','entered'],['gap','missing'],['two','overlap'],['ask','total does not match'],['no','not yet, or unit not loaded']].filter(x=>has(x[0])).map(([k,l])=>`<span><i class="oc ${k}"></i>${l}</span>`).join('')}</p>`}
+function opdBox(){const t=opdTally(),bad=t.L.length;if(t.none.length===6)return '';
+  return `<details class="sub-item" id="pOpd" data-acc="chk" data-k="opd" ${chkOpen('opd',bad)}><summary><b>OPD days: ${t.got} of ${t.due}</b> · ${bad?`${bad} to check`:t.none.length?`waiting for Unit ${t.none.join(', ')}`:'all accounted for ✓'}</summary>
+    ${bad?`<ul>${t.L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+    ${opdCal(t)}
+    <div class="scroll"><table class="slt"><thead><tr><th>Unit</th><th>OPD day</th><th class="n">In month</th><th>Sunday</th><th class="n">Entered</th></tr></thead><tbody>
+    ${t.T.map(x=>`<tr><td><b>${x.u}</b></td><td>${x.pl.wd}</td><td class="n">${x.pl.fixed.length}</td><td>${x.sun.length?x.sun.map(d=>A.fmtW(d).slice(4)).join(', '):x.days===null?'':'–'}</td><td class="n">${x.days===null?'?':x.L.length?`<span class="tag w">${x.days}</span>`:x.days}</td></tr>`).join('')}</tbody></table></div>
+    </details>`}
+/* one row open at a time: the one last opened, else the first that needs attention */
+let chkSeen=false;
+const chkOpen=(k,bad)=>{const a=A.acOpen.chk;if(a?a===k:bad&&!chkSeen){chkSeen=true;return 'open'}return ''};
+
+/* ---------- the slides' tables, as they will be filled: same numbers and words as in the presentation ---------- */
+let tplPrev={};
+function readPrev(deck){const o={};deck.slides.forEach(sl=>{const T=norm([titleOf(sl),shapeText(sl)].join(' '));An(sl.doc,'tbl').forEach(tbl=>{const rows=rowsOf(tbl);if(!rows.length)return;const H=rows[0].map(textOf),c=norm(H.join(' | ')).includes('CLASSIFICATION');if(!c&&!T.includes('ENDOSCOP'))return;
+  rows.slice(1).forEach(r=>{const l=norm(textOf(r[0])),k=(c?'c|':'e|')+(isTotal(l)?'T':c?l:scKey(l)||l);r.forEach((x,i)=>{const u=i&&(isTotal(H[i])?'T':unitOf(H[i]));if(u)o[k+'|'+u]=firstNum(textOf(x))})})})});return o}
+const scKey=l=>l.includes('UGI')||l.includes('ENDO')?'UGI scopy':l.includes('COLON')?'Colonoscopy':l.includes('SIGMOID')?'Sigmoidoscopy':null;
+function morbLines(u,r){const mo=slideMorb(u,r.morb),L=[];Object.entries(mo).forEach(([t,l])=>{const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);const note=r.morbNote&&r.morbNote[t];L.push(`${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}${note?' '+note:''}`)});return L}
+function slideTables(){const R={};UNITS.forEach(u=>R[u]=RU(u));const has1=UNITS.filter(u=>R[u]),tot=f=>has1.reduce((a,u)=>a+f(R[u]),0),val=(u,f)=>R[u]?f(R[u]):'?',morbN=r=>Object.values(r.morb).reduce((a,x)=>a+x.length,0);
+  const pv=(n,k)=>k in tplPrev?`${n} (${tplPrev[k]})`:n,cols=(L,p,f)=>L.map(([k,lab])=>[lab,...UNITS.map(u=>R[u]?pv(f(R[u],k),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|${u}`):'?'),pv(tot(r=>f(r,k)),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|T`)]);
+  const rows=fs=>[...UNITS.map(u=>[u,...fs.map(f=>val(u,f))]),['Total',...fs.map(tot)]],num=n=>n===1?'1':String(n),uh=['Unit'];
+  const inc=usgIn()&&(usgN().length||tplUsg),RS=RESOURCES.filter(k=>k!==USG||inc),pn=(r,ks)=>ks.reduce((a,k)=>a+(r.pkg[k]||[]).length,0);
+  const T=[{k:'mo',t:'Morbidity',n:tot(morbN),head:['Unit','Morbidities','Total'],rows:UNITS.map(u=>[u,R[u]?morbLines(u,R[u]).join('\n')||'NIL':'?',val(u,morbN)])},
+    {k:'en',t:'Endoscopies',n:tot(r=>SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0)),head:['',...UNITS,'Total'],rows:cols([...SCOPIES.map(s=>[s,s]),['T','Total']],'e',(r,k)=>k==='T'?SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0):r.scopy[k].total)},
+    {k:'ot',t:'OT cases by classification',n:tot(r=>r.otTotal-r.otUnclassified),head:['',...UNITS,'Total'],rows:cols([...OT_CLASSES.map(c=>[c,c]),['T','Total']],'c',(r,k)=>k==='T'?r.otTotal-r.otUnclassified:r.ot[k])},
+    {k:'mi',t:'Minor cases',n:tot(r=>r.minor.ip+r.minor.op),head:[...uh,'IP patients','OPD patients','Total'],rows:rows([r=>r.minor.ip,r=>r.minor.op,r=>r.minor.ip+r.minor.op])},
+    {k:'gw',t:'General ward cases',n:tot(r=>r.gwAdm),head:[...uh,'General ward cases','OT cases','Eligible for SRP','SRP done'],rows:rows([r=>r.gwAdm,r=>r.gwOt,r=>r.srpE,r=>r.srpD])},
+    {k:'op',t:'OPD and admissions',n:tot(r=>r.opdPts),head:[...uh,'OPD days','OPD patients','Admissions','General ward admissions'],rows:rows([r=>r.opdDays,r=>r.opdPts,r=>r.adm,r=>r.gwAdm])},
+    {k:'pa',t:'Antibiotics in acute pancreatitis',n:tot(r=>r.pan.length),head:['Unit','Case','Revised Atlanta','Antibiotics'],rows:UNITS.map(u=>{const p=R[u]&&R[u].pan;return [u,...(!p?['?','?','?']:!p.length?['Nil','Nil','Nil']:[numbered(p.map(x=>`IP- ${x.ip} ${x.panT||x.dx}`)),numbered(p.map(x=>x.panA||'-')),numbered(p.map(x=>x.panAb||'Nil'))])]})},
+    {k:'ln',t:'Lymph node yield',n:tot(r=>r.ca.length),head:['Unit','Case','Procedure','LN yield','Standard'],rows:UNITS.map(u=>{const c=R[u]&&R[u].ca;return [u,...['dx','caP','caY','caS'].map(k=>!c?'?':!c.length?'Nil':numbered(c.map(x=>x[k]||'-')))]})},
+    {k:'rs',t:'New resources',n:tot(r=>RS.reduce((a,k)=>a+r.res[k],0)),head:[...uh,...RS,'Total'],rows:rows([...RS.map(k=>r=>r.res[k]),r=>RS.reduce((a,k)=>a+r.res[k],0)])}];
+  const cost=PKMAP.map(([,ks])=>({t:ks[0].replace(/ –.*/,''),n:tot(r=>pn(r,ks)),head:['Unit','Patients',...(ks.length===2?['Unilateral','Bilateral']:['Cost'])],rows:UNITS.map(u=>{if(!R[u])return [u,'?',...ks.map(()=>'?')];const l=ks.map(k=>R[u].pkg[k]||[]);return [u,pn(R[u],ks)||'Nil',...l.map(costLines)]})}));
+  T.splice(8,0,{k:'co',t:'Cost slides',n:cost.reduce((a,x)=>a+x.n,0),sub:cost});return T}
+let tplUsg=false;
+function slidesBox(){const tb=x=>`<div class="scroll"><table class="slt ${x.head.length===8&&!x.head[0]?'wd':''}"><thead><tr>${x.head.map((h,i)=>`<th class="${x.rows.every(r=>/^\d+( \(\d+\))?$|^\?$/.test(String(r[i])))?'n':''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${r.map(c=>`<td class="${/^\d+( \(\d+\))?$|^\?$/.test(String(c))?'n':''}">${esc(x.head.length>7?String(c).replace(' (','\n('):String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const issue={op:opdTally().L.length};
+  return `<div id="pSl">${slideTables().map(x=>`<details class="sub-item" data-acc="sl" data-k="${x.k}" ${A.acOpen.sl===x.k?'open':''}><summary><b>${x.t}</b> · ${x.n}${issue[x.k]?' <span class="tag w">OPD days to check</span>':''}</summary>
+    ${x.sub?(x.sub.filter(c=>c.n).map(c=>`<h4>${esc(c.t)} · ${c.n}</h4>${tb({...c,rows:c.rows.filter(r=>r[1]!=='Nil')})}`).join('')||'<p>Nil</p>')+(x.sub.some(c=>!c.n)?`<p class="note keep"><b>None in any unit so far:</b> ${x.sub.filter(c=>!c.n).map(c=>esc(c.t)).join(', ')}</p>`:''):tb(x)}
+    ${x.k==='rs'&&usgN().length&&(P.usg||{})[P.month]===undefined?'<p class="note keep">You will be asked whether to include Intra op USG before the presentation is made.</p>':''}</details>`).join('')}</div>`}
+
 /* patients who may be the same person, in one unit or across units */
 const pairs=()=>{const N=new Set(P.notSame||[]);return A.same?A.same.list(UNITS.filter(u=>P.units[u]).map(u=>({...P.units[u],unit:u})),P.month).filter(x=>!N.has(x.ids.join('|'))):[]};
 const pairLine=x=>`${A.same.title(x)}: ${[x.a,x.b].filter(Boolean).map(z=>A.same.who(z,1)).join(' and ')}. ${x.why.join(', ')}.`;
 function sameBox(){const L=pairs();if(!L.length)return UNITS.some(u=>P.units[u])?'<p><span class="tag ok">OK</span> No patient seems to be entered twice.</p>':'';
   const cross=L.filter(x=>x.b&&x.a.u!==x.b.u).length;
-  return `<details class="sub-item" id="pSame" data-acc="chk" ${L.length<6?'open':''}><summary><b>${L.length} possible double ${L.length>1?'entries':'entry'}</b>${cross?` · ${cross} between units`:''}</summary>
+  return `<details class="sub-item" id="pSame" data-acc="chk" data-k="same" ${chkOpen('same',true)}><summary><b>${L.length} possible double ${L.length>1?'entries':'entry'}</b>${cross?` · ${cross} between units`:''}</summary>
     <p class="note keep">Similar names, dates, operations or IP numbers. Ask the unit to check the file. Nothing is changed by itself.</p>
     ${L.map(x=>`<div class="sub-item"><b>${esc(A.same.title(x))}</b> ${x.lvl===3?'<span class="tag w">likely</span>':''}${[x.a,x.b].filter(Boolean).map(z=>`<div>${esc(A.same.who(z,1))}</div>`).join('')}<div class="note keep">${esc(x.why.join(', '))}</div>${x.b?`<button class="sm" data-ns="${esc(x.ids.join('|'))}">Checked: hide this</button>`:''}</div>`).join('')}
     <button class="sm" id="pSameC">Copy this list</button></details>`}
@@ -265,7 +340,7 @@ const othKey=(u,t)=>`${P.month}|${u}|${A.morbNorm(t)}`;
 const othList=()=>UNITS.filter(u=>P.units[u]).flatMap(u=>{const G={};(RU(u).morb.Other||[]).forEach(x=>{const t=String(x.note||'').trim();if(!t)return;const k=othKey(u,t);(G[k]=G[k]||{k,u,t,n:0}).n++});return Object.values(G)});
 const othSet=k=>(P.morbAdd||{})[k];   // the name for the slide, '' to keep as Other, undefined not decided
 function othBox(){const L=othList();if(!L.length)return '';const w=L.filter(x=>othSet(x.k)===undefined).length;
-  return `<details class="sub-item" id="pOth" data-acc="chk" ${w?'open':''}><summary><b>${L.length} other ${L.length>1?'morbidities':'morbidity'} typed by the units</b>${w?` · ${w} to decide`:''}</summary>
+  return `<details class="sub-item" id="pOth" data-acc="chk" data-k="oth" ${chkOpen('oth',w)}><summary><b>${L.length} other ${L.length>1?'morbidities':'morbidity'} typed by the units</b>${w?` · ${w} to decide`:''}</summary>
     <p class="note keep">Not in the usual list. Add each to its unit’s morbidity slide by name, or keep it counted as Other. You can correct the wording first.</p>
     ${L.map((x,i)=>{const v=othSet(x.k);return `<div class="sub-item"><b>Unit ${x.u}</b> · ${x.n} patient${x.n>1?'s':''}${v?` <span class="tag ok">on the slide</span>`:v===''?' <span class="tag">kept as Other</span>':''}
       <label class="f">Name on the slide<input data-oi="${i}" maxlength="60" value="${esc(v||x.t)}"></label>
@@ -318,7 +393,7 @@ const lvlTag={bad:'Error',warn:'Check',info:'Info'};
 function view(){
   if(manualU&&!edit)manualU=null;
   if(manualU)return manualView(manualU);
-  const loaded=UNITS.filter(has);
+  const loaded=UNITS.filter(has);chkSeen=false;
   const C={};loaded.forEach(u=>C[u]=checks(u));
   const nIssues=u=>C[u]?C[u].L.filter(x=>x[0]!=='info').length:0;
   const sum=(f)=>loaded.reduce((a,u)=>a+f(C[u].r),0);
@@ -341,16 +416,19 @@ function view(){
   </tbody></table>
 
   ${loaded.length?`<h3>2 · Checks</h3>
+  ${opdBox()}
   ${sameBox()}
   ${othBox()}
-  ${loaded.map(u=>`<details class="sub-item" data-acc="chk"><summary><b>Unit ${u}</b> · ${nIssues(u)?nIssues(u)+' item(s) to check':'no problems found'}</summary>
+  ${loaded.map(u=>`<details class="sub-item" data-acc="chk" data-k="u${u}" ${chkOpen('u'+u,false)}><summary><b>Unit ${u}</b> · ${nIssues(u)?nIssues(u)+' item(s) to check':'no problems found'}</summary>
     <ul>${C[u].L.map(([l,t])=>`<li><b style="color:${l==='bad'?'var(--bad)':l==='warn'?'inherit':'var(--mut)'}">${lvlTag[l]}:</b> ${esc(t)}</li>`).join('')}</ul>
     <button class="sm" data-cpu="${u}">Copy list to send to Unit ${u}</button></details>`).join('')}
 
   <h3>3 · Totals</h3>
   <div class="scroll"><table><thead><tr><th></th>${loaded.map(u=>`<th class="n">${u}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
   ${[['Morbidities',morbN],['OT cases',r=>r.otTotal],['Scopies',scN],['Minor cases',r=>r.minor.ip+r.minor.op],['Admissions',r=>r.adm],['Discharges',r=>r.dis.length]].map(([l,f])=>`<tr><td>${l}</td>${loaded.map(u=>`<td class="n">${f(C[u].r)}</td>`).join('')}<td class="n"><b>${sum(f)}</b></td></tr>`).join('')}
-  </tbody></table></div>`:''}
+  </tbody></table></div>
+  <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it.${tpl?' Last month’s numbers are in brackets.':' Load last month’s presentation below to see its numbers in brackets.'}</p>
+  ${slidesBox()}`:''}
 
   <h3>4 · Last month's presentation</h3>
   <p class="note">Load the final presentation from last month (${esc(mLabel(prevMonth(P.month)))}). Its layout is kept exactly; only the numbers and text change, and last month's numbers become the ones in brackets.</p>
@@ -375,6 +453,7 @@ function view(){
 function bind(){
   if(manualU){bindManual(manualU);bindAI(manualU);return}
   const re=()=>A.render();
+  document.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{calD=b.dataset.cd;document.querySelectorAll('[data-cd]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#calT').textContent=b.getAttribute('aria-label')});
   if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;re();toast('View only')};
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
   $('#pM').onchange=e=>{if(e.target.value){P.month=e.target.value;saveP();result=null;re()}};
@@ -404,8 +483,8 @@ function bind(){
     try{tpl=await JSZip.loadAsync(f);tplFile=f;const deck=await openDeck(tpl);
       const title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'';
       const pm=prevMonth(P.month),want=MN[+pm.slice(5)-1].toUpperCase();
-      tplInfo={name:f.name,sums:addUp(deck),slides:deck.slides.length,title,warn:title.includes(want)?'':`The title slide doesn't mention ${want}. Bracketed numbers are copied from this file, so it should be last month's final presentation.`};
-    }catch(err){tpl=null;tplInfo=null;toast('Could not open that presentation')}
+      tplPrev=readPrev(deck);tplUsg=deck.slides.some(sl=>An(sl.doc,'tbl').some(t=>rowsOf(t)[0].some(c=>isUsg(textOf(c)))));tplInfo={name:f.name,sums:addUp(deck),slides:deck.slides.length,title,warn:title.includes(want)?'':`The title slide doesn't mention ${want}. Bracketed numbers are copied from this file, so it should be last month's final presentation.`};
+    }catch(err){tpl=null;tplInfo=null;tplPrev={};tplUsg=false;toast('Could not open that presentation')}
     busy='';result=null;re()};
   document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');photos[u][k]=[...i.files];result=null;re()});
   const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';re();
@@ -488,6 +567,7 @@ async function build(){
   const R={};UNITS.forEach(u=>R[u]=RU(u));
   const missing=UNITS.filter(u=>!R[u]);if(missing.length)warn.push(`No data for Unit ${missing.join(', ')}: shown as “?”.`);
   othList().filter(x=>othSet(x.k)===undefined).forEach(x=>warn.push(`Unit ${x.u}: “${x.t}” is on the slide as Other. To show it by name, choose it under Checks.`));
+  opdTally().L.forEach(x=>warn.push(`OPD days: ${x}.`));
   tplInfo.sums.forEach(x=>warn.push(`Brackets, last month's file: ${x}`));
   const val=(u,f)=>R[u]?f(R[u]):'?';
   const tot=f=>UNITS.reduce((a,u)=>a+(R[u]?f(R[u]):0),0);
