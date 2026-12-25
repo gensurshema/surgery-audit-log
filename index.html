@@ -272,7 +272,7 @@ details.more[open]>summary::after{transform:rotate(90deg)}
   <div class="sub">
     <span>Unit</span><select id="unitSel" aria-label="Unit"></select>
     <span>Month</span><select id="monthSel" aria-label="Month"></select>
-    <span id="demoTag"></span><span style="margin-left:auto;opacity:.7" id="ver"></span>
+    <span id="demoTag"></span><span style="margin-left:auto;opacity:.7;padding:10px 0 10px 16px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none" id="ver"></span>
   </div>
 </header>
 <main id="app"><p>Loading…</p></main>
@@ -303,7 +303,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.0';
+const VERSION='4.0.1';
 
 /* ---------- storage ---------- */
 let S;
@@ -1161,8 +1161,8 @@ function emptyState(){
    Every patient, OPD day and scopy is its own row in the department's Google Sheet. The PIN (or master key)
    never leaves the phone: a fingerprint of it opens the door, and it unlocks the unit's data key, which then
    locks and opens every entry. Only the master key can delete, and the Drive script itself checks that. */
-/* the web app address, so that nobody needs a link (put here once the manager has it) */
-const SYNC_URL='';
+/* the web app address, so that nobody needs a link. It is public: the PINs and keys are what guard the data */
+const SYNC_URL='https://script.google.com/macros/s/AKfycbxCZEHSEu8aYEPjvr12oFA-F2ImFj2LOpyIp91RvXAJ2njMmM2srUokwJHnh9JzSf5T3g/exec';
 const CK='sal.cloud',XK='sal.sync',ITER=200000;
 let C=(()=>{try{return JSON.parse(localStorage.getItem(CK))||{}}catch(e){return {}}})();
 /* what this phone knows about the unit's copy: rec[id]={v:number of its last change, m:_mod then, k:kind, d:deleted},
@@ -1208,18 +1208,18 @@ async function api(body,o={}){
     let framed=false;try{framed=window.top!==window}catch(x){framed=true}
     if(framed)throw new Error('Unit sync cannot run inside this preview (for example inside Claude). Use the app from the website or the Android app.');
     let reached=false;try{await fetch(url,{mode:'no-cors',cache:'no-store'});reached=true}catch(x){}
-    throw new Error(reached?'Google answered, but would not let the app in. For the software manager: in the script, Deploy → Manage deployments → pencil icon → Execute as: "Me", then Who has access: "Anyone" (not "Anyone with a Google account") → Version: New version → Deploy.':
+    throw new Error(reached?'Google answered, but would not let the app in. For the app developer: in the script, Deploy → Manage deployments → pencil icon → Execute as: "Me", then Who has access: "Anyone" (not "Anyone with a Google account") → Version: New version → Deploy.':
       'Could not reach Google. Check the internet and try again.')}
-  let j;try{j=JSON.parse(await r.text())}catch(e){throw new Error('The address answered, but not like the audit script. For the software manager: Deploy → Manage deployments → pencil icon → Execute as: Me → Who has access: Anyone → Deploy.')}
+  let j;try{j=JSON.parse(await r.text())}catch(e){throw new Error('The address answered, but not like the audit script. For the app developer: Deploy → Manage deployments → pencil icon → Execute as: Me → Who has access: Anyone → Deploy.')}
   finally{clearTimeout(tm)}
   if(!j.ok){if(j.auth==='login'&&body.token===undefined){C.token=null;C.err=j.error;saveC()}
     const e=new Error(j.error||'Unit sync failed');e.data=j;throw e}
   return j;
 }
 async function ping(url){const j=await api({action:'ping',token:''},{url});
-  if(!(j.v>=5)||!j.salt)throw new Error('The Drive script is the older version. The software manager has to paste the new one and deploy it.');return j}
+  if(!(j.v>=5)||!j.salt)throw new Error('The Drive script is the older version. The app developer has to paste the new one and deploy it.');return j}
 const okURL=u=>/^https:\/\/script\.google\.com\/(a\/macros\/[^\/\s]+|macros)\/s\/[\w-]+\/exec$/.test(u)||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u);
-/* links: #connect= is the software manager's (address and access key), #join= holds only the address */
+/* links: #connect= is the app developer's (address and access key), #join= holds only the address */
 function parseSetup(t){const m=/#?(connect|join)=([^&\s]+)/.exec(String(t||'').trim());
   if(m){try{const o=JSON.parse(atob(decodeURIComponent(m[2])));if(o.u&&okURL(o.u))return {url:o.u,key:m[1]==='connect'?o.k:undefined}}catch(e){}}return null}
 const appLink=()=>{const b=/github\.io$/.test(location.hostname)||!/^https?:/.test(location.protocol)||location.hostname.includes('claude')?'https://gensurshema.github.io/surgery-audit-log/':location.origin+location.pathname;
@@ -1357,7 +1357,7 @@ async function presJoin(text){
   const s=await secret(keyClean(text),(await ping(syncURL())).salt,'presenter'),j=await api({action:'join',token:'',lvl:'presenter',auth:s.auth}),keys={};
   for(const u of Object.keys(j.w))keys[u]=await open1(j.w[u],s.wk);
   C.pres={token:j.token,keys};saveC()}
-const presAsk=done=>dialog(`<h3 style="margin-top:0">Presenter key</h3><p>It loads all six units for the presentation. It cannot change anything. Ask the software manager for it.</p>
+const presAsk=done=>dialog(`<h3 style="margin-top:0">Presenter key</h3><p>It loads all six units for the presentation. It cannot change anything. Ask the app developer for it.</p>
   <label class="f">Presenter key<input id="pkI" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX"></label><p id="pkE" class="note" style="color:var(--bad);font-weight:700" aria-live="polite"></p>
   <div class="row"><button class="pri" id="pkG">Continue</button><button id="pkX">Cancel</button></div>`,d=>{$('#pkX').onclick=()=>d.close();
   $('#pkG').onclick=async()=>{const b=$('#pkG');b.disabled=true;b.textContent='Checking…';try{await presJoin($('#pkI').value);d.close();done()}catch(e){if($('#pkE'))$('#pkE').textContent=e.message;b.disabled=false;b.textContent='Continue'}}});
@@ -1409,20 +1409,16 @@ function teamHTML(){
 /* ---------- the panel in the Backup tab ---------- */
 let jn={mk:false};
 function cloudHTML(){
-  const mgr=C.mgr&&syncURL()?`<p><button class="sm" id="mgGo">Software manager: unit PINs and keys</button></p>`:
-    `<details class="more" id="mgD"><summary>Software manager</summary><p class="note keep">Only for the person who looks after the app. Paste the web app address and the access key from the script (see the <a href="https://github.com/gensurshema/surgery-audit-log/blob/main/cloud/SETUP.md" target="_blank" rel="noopener">setup guide</a>).</p>
-      <label class="f">Department link, or web app address<input id="cUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
-      <label class="f">Access key<input id="cKey" type="password" autocomplete="off"></label><button id="cL" style="margin-top:8px">Open</button></details>`;
   if(cloudOn())return `<h2 id="cloudH">Unit sync</h2>
     <p>This phone is in <b>Unit ${esc(C.unit)}</b>${isMaster()?' with the <b>master key</b>':''}. You are <b>${esc(whoName(C.who))}</b> <button class="txt" id="cWho" style="display:inline;width:auto;margin:0;padding:4px">Change</button></p>
     <p id="cloudSt">${cloudStatus()}</p>
     <p class="note">Everyone in the unit can log at the same time, each on their own phone. Changes are locked on this phone and sent within seconds when there is internet. If two people change different details of one patient, both are kept.</p>
     <p class="note keep">${isMaster()?'You can delete entries, bring them back from Trash and change the PIN. Keep the master key to yourself.':'Entries can be added and updated by everyone. Only the unit\'s master key can delete.'}${isIntern()?' Interns cannot sign off a month or change a signed-off one.':''}</p>
     <div class="row"><button class="pri" id="cSync">Sync now</button>${isMaster()?'<button id="cTrash">Trash</button><button id="cPin">Change the PIN</button>':'<button id="cMk">I have the master key</button>'}<button class="dan" id="cOff">Leave the unit</button></div>
-    ${teamHTML()}${mgr}`;
+    ${teamHTML()}`;
   if(!syncURL())return `<h2 id="cloudH">Unit sync</h2>
     <p class="note keep">Lets the whole unit log together, each on their own phone, with one unit PIN. It is not switched on in this version yet. If you were sent a link, open it, or paste it here:</p>
-    <div class="row"><input id="cLink" autocomplete="off" placeholder="Paste the link" aria-label="Link" style="flex:1 1 200px"><button id="cLk">Next</button></div>${mgr}`;
+    <div class="row"><input id="cLink" autocomplete="off" placeholder="Paste the link" aria-label="Link" style="flex:1 1 200px"><button id="cLk">Next</button></div>`;
   const w=C.who||{};
   return `<h2 id="cloudH">Unit sync</h2>
   ${C.unit?`<div class="warn"><b>This phone has to join Unit ${esc(C.unit)} again.</b> ${esc(C.err||'')} Your entries are safe on this phone.</div>`:'<p class="note keep">Log together with your unit, each on your own phone. No account or email: ask your unit for its PIN.</p>'}
@@ -1434,7 +1430,7 @@ function cloudHTML(){
   <label class="f" style="margin-top:8px">${jn.mk?'Unit master key':'Unit PIN'}${jn.mk?'<input id="jP" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX">':'<input id="jP" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6 digits" style="letter-spacing:.2em">'}</label>
   <p class="note keep">Your name and role are shown to your unit beside what you enter. They are locked together with the patient data: Google sees only scrambled text.</p>
   <div class="row"><button class="pri" id="jG">Join the unit</button><button class="txt" id="jM" style="width:auto">${jn.mk?'Use the unit PIN':'I have the master key'}</button></div>
-  ${C.unit?'<p><button class="sm" id="cOff">Leave the unit</button></p>':''}${mgr}`;
+  ${C.unit?'<p><button class="sm" id="cOff">Leave the unit</button></p>':''}`;
 }
 const okBox=m=>dialog(`<p>${esc(m)}</p><button class="pri" id="dgX">OK</button>`,d=>$('#dgX').onclick=()=>d.close());
 const busyB=async(b,label,fn)=>{const t=b.textContent;b.disabled=true;b.textContent=label;
@@ -1446,17 +1442,6 @@ function bindCloud(){
   const g=id=>document.getElementById(id);
   if(g('cLk'))g('cLk').onclick=()=>busyB(g('cLk'),'Checking…',async()=>{const s=parseSetup(g('cLink').value);if(!s)throw new Error('That is not the unit sync link. Copy the whole link and paste it again.');
     await ping(s.url);C.url=s.url;if(s.key)C.mgr=s.key;saveC();render()});
-  if(g('cL'))g('cL').onclick=()=>busyB(g('cL'),'Checking…',async()=>{
-    const raw=g('cUrl').value.trim(),s=parseSetup(raw),all=raw+' '+g('cKey').value;
-    if(!s&&/\/dev\b/.test(raw))throw new Error('That is the test address (it ends in /dev). In the script, use Deploy → New deployment → Web app, and copy the address that ends in /exec.');
-    if(!s&&/script\.google\.com\/(home|d\/|.*\/edit)/.test(raw))throw new Error('That is the script editor\'s address. Copy the Web app URL shown after Deploy → New deployment (it ends in /exec).');
-    const url=s?s.url:((all.match(/https?:\/\/\S+/)||[syncURL()])[0]||'').replace(/[?#].*$/,'').replace(/[.,;)]+$/,''),key=(s&&s.key)||(all.replace(/https?:\/\/\S+/g,' ').match(/[0-9a-f]{32,}/i)||[''])[0];
-    if(!okURL(url))throw new Error('Paste the Web app URL from the script. It starts with https://script.google.com/ and ends in /exec.');
-    if(!key)throw new Error('Paste the Access key from the script\'s Execution log (a long code of letters and numbers).');
-    await ping(url);await api({action:'admin',do:'status',token:'',key},{url});
-    if(url!==syncURL()&&joined())throw new Error('This phone has joined a unit at another address. Leave the unit first.');
-    C.url=url;C.mgr=key;saveC();view='mgr';render();scrollTo(0,0)});
-  if(g('mgGo'))g('mgGo').onclick=()=>{view='mgr';render();scrollTo(0,0)};
   if(g('jM'))g('jM').onclick=()=>{C.who={name:g('jN').value.trim(),role:g('jR').value};jn.u=g('jU').value;jn.mk=!jn.mk;render();const e=g('jP');e&&e.focus()};
   if(g('jG')){const go=()=>busyB(g('jG'),'Joining…',async()=>{
       const unit=C.unit||g('jU').value,name=g('jN').value.trim().replace(/\s+/g,' '),role=g('jR').value,text=jn.mk?keyClean(g('jP').value):g('jP').value.trim();
@@ -1519,7 +1504,7 @@ async function versions(id){
     $('#dgX').onclick=()=>d.close();
     d.querySelectorAll('[data-vb]').forEach(b=>b.onclick=()=>{const o=structuredClone(L[+b.dataset.vb].r),i=S.patients.findIndex(p=>p.id===id);if(i<0)return;['_mod','_modBy'].forEach(k=>delete o[k]);S.patients[i]=o;d.close();save();draftDrop();editing=null;render();toast('Earlier version is back')})})}
 
-/* ---------- the software manager's page: make and reset PINs and keys ---------- */
+/* ---------- the app developer's page: make and reset PINs and keys ---------- */
 let MG={st:null,made:[],err:''};
 const mgApi=b=>api({action:'admin',token:'',key:C.mgr,...b});
 const mgSalt=async()=>(await ping(syncURL())).salt;
@@ -1541,8 +1526,13 @@ const mgText=x=>x.pin?`Surgery audit log, Unit ${x.u}\n1. Open the app: ${appLin
   x.mk?`Surgery audit log: master key of Unit ${x.u}\n${x.mk}\nFor one person only. It can delete entries, bring them back and change the unit PIN. Enter it in Backup → Unit sync → I have the master key.`:
   `Surgery audit log: presenter key\n${x.pres}\nIt loads all six units for the presentation and cannot change anything. Hold Month report → Open presenter mode → Load all units.`;
 function vMgr(){
+  if(!C.mgr||!syncURL())return `<div class="row"><button id="mBack">← Backup</button><h2 class="grow" style="margin:0">App developer</h2></div>
+    <p class="note keep">Only for the person who looks after the app. Enter the access key from the script.</p>
+    <label class="f">Access key<input id="cKey" type="password" autocomplete="off"></label>
+    <details class="more"><summary>The script has a new address</summary><label class="f">Department link, or web app address<input id="cUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label></details>
+    <p><button class="pri" id="cL">Open</button></p>`;
   const s=MG.st,none=s&&UNITS.every(u=>!s.units[u].ready),miss=s?UNITS.filter(u=>!s.units[u].ready):[];
-  return `<div class="row"><button id="mBack">← Backup</button><h2 class="grow" style="margin:0">Software manager</h2></div>
+  return `<div class="row"><button id="mBack">← Backup</button><h2 class="grow" style="margin:0">App developer</h2></div>
   ${MG.err?`<div class="warn">${esc(MG.err)}</div>`:''}
   ${MG.made.length?`<h3>New PINs and keys</h3><div class="warn"><b>Shown only until you leave this page.</b> Send each one to the right person now, or copy them all somewhere safe.</div>
     ${MG.made.map((x,i)=>`<div class="sub-item row" style="justify-content:space-between"><span>${x.pres?'Presenter key':x.pin?`Unit ${x.u} PIN`:`Unit ${x.u} master key`}<br><b style="font-size:20px;letter-spacing:.06em" data-made="${x.pres?'pres':x.pin?'pin'+x.u:'mk'+x.u}">${x.pres||x.pin||x.mk}</b></span><button class="sm" data-sh="${i}">Send</button></div>`).join('')}
@@ -1553,12 +1543,24 @@ function vMgr(){
   ${UNITS.map(u=>{const x=s.units[u];return `<div class="sub-item"><b>Unit ${u}</b> ${x.ready?'<span class="tag ok">Ready</span>':'<span class="tag w">No PIN yet</span>'}${x.locked?' <span class="tag w">PIN paused after wrong tries</span>':''}
     ${x.ready?`<div class="note keep">PIN set ${esc(dt(x.pinAt))} · master key set ${esc(dt(x.masterAt))}</div><div class="row" style="margin-top:6px"><button class="sm" data-mp="${u}">New PIN</button><button class="sm" data-mm="${u}">New master key</button>${x.locked?`<button class="sm" data-mu="${u}">Unlock</button>`:''}<button class="sm dan" data-mo="${u}">Sign out all phones</button></div>`:''}</div>`}).join('')}
   <h3>Presenter key</h3><p class="note keep">${s.presAt?'Set '+esc(dt(s.presAt))+'. A new key stops the old one.':'Not made yet.'}</p>${none?'':'<button id="mPres">New presenter key</button>'}
+  <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account, and show them how to open this page (hold the Backup button and the version number together for 3 seconds; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
   <h3>More</h3><p><a href="${esc(s.sheet)}" target="_blank" rel="noopener">Open the data sheet in Google</a> <span class="note">(entries, Trash and History, all locked)</span></p>
   <p class="note keep">Anyone with your access key or your Google account can reset every PIN. Turn on 2-Step Verification for that account.</p>
-  <div class="row"><button id="mKey">Replace the access key</button><button class="dan" id="mOff">Remove manager access from this phone</button></div>`}`}
+  <div class="row"><button id="mKey">Replace the access key</button><button class="dan" id="mOff">Remove developer access from this phone</button></div>`}`}
 function bindMgr(){
   const g=id=>document.getElementById(id);
   g('mBack').onclick=()=>{const go=()=>{MG={st:null,made:[],err:''};view='more';render()};MG.made.length?confirmBox('The new PINs and keys will not be shown again. Have you sent or copied them?',go):go()};
+  if(g('cL'))g('cL').onclick=()=>busyB(g('cL'),'Checking…',async()=>{
+    const raw=g('cUrl').value.trim(),s=parseSetup(raw),all=raw+' '+g('cKey').value;
+    if(!s&&/\/dev\b/.test(raw))throw new Error('That is the test address (it ends in /dev). In the script, use Deploy → New deployment → Web app, and copy the address that ends in /exec.');
+    if(!s&&/script\.google\.com\/(home|d\/|.*\/edit)/.test(raw))throw new Error('That is the script editor\'s address. Copy the Web app URL shown after Deploy → New deployment (it ends in /exec).');
+    const url=s?s.url:((all.match(/https?:\/\/\S+/)||[syncURL()])[0]||'').replace(/[?#].*$/,'').replace(/[.,;)]+$/,''),key=(s&&s.key)||(all.replace(/https?:\/\/\S+/g,' ').match(/[0-9a-f]{32,}/i)||[''])[0];
+    if(!okURL(url))throw new Error('Paste the Web app URL from the script. It starts with https://script.google.com/ and ends in /exec.');
+    if(!key)throw new Error('Paste the Access key from the script\'s Execution log (a long code of letters and numbers).');
+    await ping(url);await api({action:'admin',do:'status',token:'',key},{url});
+    if(url!==syncURL()&&joined())throw new Error('This phone has joined a unit at another address. Leave the unit first.');
+    C.url=url;C.mgr=key;saveC();view='mgr';render();scrollTo(0,0)});
+  if(!C.mgr||!syncURL())return;
   if(!MG.st&&!MG.err)mgLoad();
   if(g('mRe'))g('mRe').onclick=()=>{MG.err='';render()};
   const act=(b,fn)=>busyB(b,'Working…',async()=>{await fn();MG.st=await mgApi({do:'status'});render()});
@@ -1574,8 +1576,21 @@ function bindMgr(){
     const nk=[...rand(32)].map(x=>x.toString(16).padStart(2,'0')).join(''),salt=await mgSalt(),a=await ownKey(salt),b=(await secret(nk,salt,'owner')).wk,own={};MG.st=await mgApi({do:'status'});
     for(const u of UNITS)if(MG.st.units[u].own)own[u]=await lock1(await open1(MG.st.units[u].own,a),b);
     await mgApi({do:'newkey',newKey:nk,own});C.mgr=nk;saveC();toast('Access key replaced. Run setup() in the script to see it.')}));
-  if(g('mOff'))g('mOff').onclick=()=>confirmBox('Remove manager access from this phone? You can come back with the access key (run setup() in the script to see it).',()=>{delete C.mgr;MG={st:null,made:[],err:''};saveC();view='more';render()});
+  if(g('mOff'))g('mOff').onclick=()=>confirmBox('Remove developer access from this phone? You can come back with the access key (run setup() in the script to see it).',()=>{delete C.mgr;MG={st:null,made:[],err:''};saveC();view='more';render()});
 }
+/* the manager's page has no button. One finger on Backup and another on the version number, held for 3 seconds;
+   on a computer, Shift and a long press on the version number. This only keeps it out of sight: the access key guards it. */
+(()=>{let t=0;const V=$('#ver'),off=()=>{clearTimeout(t);t=0},
+    go=()=>{t=0;if(editing||document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on'))return;
+      const eat=e=>{e.preventDefault();e.stopPropagation()};addEventListener('click',eat,true);   // letting go must not press Backup
+      const end=()=>{removeEventListener('touchend',up);removeEventListener('mouseup',up);setTimeout(()=>removeEventListener('click',eat,true),400)},up=e=>{if(!e.touches||!e.touches.length)end()};
+      addEventListener('touchend',up);addEventListener('mouseup',up);
+      view='mgr';render();scrollTo(0,0)},
+    chk=e=>{const L=[...e.touches],on=q=>L.some(x=>x.target.closest&&x.target.closest(q));
+      if(L.length===2&&on('#ver')&&on('nav button[data-v=more]')){if(!t)t=setTimeout(go,3000)}else off()};
+  ['touchstart','touchend','touchcancel'].forEach(n=>addEventListener(n,chk,{passive:true}));
+  V.addEventListener('contextmenu',e=>e.preventDefault());
+  V.addEventListener('mousedown',e=>{if(e.shiftKey&&!t)t=setTimeout(go,3000)});addEventListener('mouseup',off);V.addEventListener('mouseleave',off)})();
 /* a link opened on this phone */
 (()=>{const s=parseSetup(location.hash);if(!s)return;history.replaceState(null,'',location.pathname+location.search);
   if(joined()&&s.url!==syncURL())return;
@@ -1841,7 +1856,7 @@ function bindMore(){
   const ua=$('#upAuto');if(ua)ua.onchange=()=>{setUpd({auto:ua.checked});toast(ua.checked?'Will check for updates automatically':'Automatic update checks are off')};
   const un=$('#upNow');if(un)un.onclick=async()=>{setUpd({skip:0});un.disabled=true;un.textContent='Checking…';
     try{await checkAll()}finally{if(un.isConnected){un.disabled=false;un.textContent=apkLatest>apkVer()&&IN_APK?'Update now':'Check for updates'}}};
-  $('#newsGo').onclick=()=>newsBox(NEWS.slice(0,4));$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
+  $('#newsGo').onclick=()=>newsBox(NEWS.slice(0,6));$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{if(S.patients.length||S.opd.length||S.scopies.length||joined()){okBox('Sample patients can only be loaded into an empty app, so they never mix with real ones. To practise, open the app in another browser or phone.');return}loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
   const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{const u=S.unit;S=blank();S.unit=UNITS.includes(u)?u:'III';cloudReset();save(false);fillHeader();render();if(cloudOn())syncNow()});
 }
@@ -2025,6 +2040,7 @@ window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SC
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 const NEWS=[
+ ['4.0.1',['<b>Unit sync is switched on.</b> Go to Backup → Unit sync and join with your unit’s PIN. No link is needed.','Feedback you wrote earlier is now sent by itself.']],
  ['4.0',['<b>Log together:</b> join your unit with its PIN, your name and role (Backup → Unit sync). No email or account.','Several people can log at the same time. If two people change different details of one patient, both are kept.','Only the unit’s <b>master key</b> can delete. Deleted entries go to Trash and can be brought back.','“Advanced view” is now called <b>Show explanations</b>.']],
  ['3.9.1',['The <b>incision time</b> can no longer be before the <b>WHO checklist</b> time. Correct it to save.']],
  ['3.9',['<b>+ OT</b> and <b>Discharge</b> buttons on each patient take you straight there.','Tap <b>with missing details</b> to see only those patients. Tap a yellow <b>Needs…</b> tag to fill it in.','The patient form is shorter: scopies, morbidity and pancreatitis stay folded until needed.','OT class and cost slide are suggested from the operation’s name. Please check them.','<b>Check for updates</b> now really checks, and this list appears after each update.','The walkthrough covers all of this: Backup → How to use.']],
@@ -2033,7 +2049,7 @@ const NK='sal.news',newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0">
 function newsBox(L){dialog(`<h3 style="margin-top:0">What’s new${L.length>1?'':' in version '+L[0][0]}</h3>${newsLi(L)}<div class="row"><button class="pri" id="nwOk">Got it</button></div>`,d=>{$('#nwOk').onclick=()=>d.close()})}
 function newsDue(){try{const o=localStorage.getItem(NK);
   if(!o&&!tourSeen('unit')){localStorage.setItem(NK,VERSION);return []}   // a new user: nothing is "new" to them
-  return o?NEWS.filter(x=>newer(x[0],o)).slice(0,4):NEWS.slice(0,1)}catch(e){return []}}
+  return o?NEWS.filter(x=>newer(x[0],o)).slice(0,6):NEWS.slice(0,1)}catch(e){return []}}
 function newsOffer(n=0){
   if(!newsDue().length)return;
   if(locked||TS||editing||document.querySelector('dialog[open]')){if(n<400)setTimeout(()=>newsOffer(n+1),1500);return}

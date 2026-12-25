@@ -5,7 +5,7 @@
  *   Unit PIN (6 digits)   open one unit, add and update its entries. Many phones at once.
  *   Unit master key       the same, and delete, restore from Trash, and change the PIN.
  *   Presenter key         read all six units for the presentation. Cannot change anything.
- *   Access key            the software manager's own key: makes and resets the PINs and keys above.
+ *   Access key            the app developer's own key: makes and resets the PINs and keys above.
  *
  * Every patient, OPD day and scopy is one row in the sheet "Audit log data", locked (encrypted) on the
  * phone before it is sent. The sheet shows dates, times and units, never patient details or names.
@@ -25,7 +25,7 @@
  *   1. Run setup() and allow access when Google asks.
  *   2. Copy the access key from the Execution log.
  *   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
- *   4. In the app: Backup > Unit sync > Software manager. Paste the address and the access key.
+ *   4. In the app, open the hidden App developer page and paste the access key.
  *
  * Updating this script: paste the new version over the old one, save, run setup() once, then
  * Deploy > Manage deployments > pencil > Version: New version > Deploy. The address stays the same.
@@ -47,7 +47,7 @@ function setup() {
   if (!p.getProperty('SALT')) p.setProperty('SALT', rnd_());
   folder_();
   Logger.log('Audit log data sheet: ' + data_().getUrl());
-  Logger.log('Access key (only for the software manager): ' + p.getProperty('KEY'));
+  Logger.log('Access key (only for the app developer): ' + p.getProperty('KEY'));
 }
 
 function doGet() {
@@ -104,7 +104,7 @@ function join_(P, b) {
     if (!/^[A-Za-z0-9+\/=]{40,100}$/.test(a)) return { ok: false, error: 'Enter the PIN.' };
     if (lvl === 'presenter') {
       var R = JSON.parse(P.getProperty('PRES') || '{}');
-      if (!R.h) return { ok: false, error: 'The presenter key has not been made yet. Ask the software manager.' };
+      if (!R.h) return { ok: false, error: 'The presenter key has not been made yet. Ask the app developer.' };
       if (R.h !== hash_(a)) return { ok: false, error: 'That presenter key is not right.' };
       var w = {};
       UNITS.forEach(function (u) { var x = unit_(P, u); if (x && x.pw) w[u] = x.pw; });
@@ -114,7 +114,7 @@ function join_(P, b) {
       return { ok: true, token: tok, lvl: lvl, w: w };
     }
     var unit = String(b.unit), U = unit_(P, unit);
-    if (!U || !U[lvl === 'master' ? 'master' : 'pin']) return { ok: false, error: 'Unit ' + unit + ' has no PIN yet. Ask the software manager.' };
+    if (!U || !U[lvl === 'master' ? 'master' : 'pin']) return { ok: false, error: 'Unit ' + unit + ' has no PIN yet. Ask the app developer.' };
     if (lvl === 'master') {
       if (U.master.h !== hash_(a)) return { ok: false, error: 'That master key is not right for Unit ' + unit + '.' };
     } else {
@@ -143,7 +143,7 @@ function join_(P, b) {
   });
 }
 
-/* ---------- the software manager: make and reset PINs and keys ---------- */
+/* ---------- the app developer: make and reset PINs and keys ---------- */
 function admin_(P, b) {
   if (b.do === 'status') {
     var st = {};
@@ -169,8 +169,8 @@ function admin_(P, b) {
       if (b.pw) { if (!wrap_(b.pw)) throw new Error('Incomplete presenter key.'); U.pw = b.pw; }
       P.setProperty('U_' + b.unit, JSON.stringify(U));
       P.deleteProperty('X_' + b.unit);
-      if (b.pin) log_('PIN set by the software manager', b.unit);
-      if (b.master) log_('Master key set by the software manager', b.unit);
+      if (b.pin) log_('PIN set by the app developer', b.unit);
+      if (b.master) log_('Master key set by the app developer', b.unit);
       return { ok: true };
     }
     if (b.do === 'presenter') {
@@ -178,7 +178,7 @@ function admin_(P, b) {
       UNITS.forEach(function (u) { var x = unit_(P, u), w = (b.w || {})[u]; if (x && w) { if (!wrap_(w)) throw new Error('Incomplete presenter key.'); x.pw = w; P.setProperty('U_' + u, JSON.stringify(x)); } });
       var R = JSON.parse(P.getProperty('PRES') || '{}');
       P.setProperty('PRES', JSON.stringify({ h: hash_(b.auth), at: now, ep: (R.ep || 0) + 1 }));
-      log_('Presenter key set by the software manager', '');
+      log_('Presenter key set by the app developer', '');
       return { ok: true };
     }
     if (b.do === 'unlock') { P.deleteProperty('X_' + b.unit); return { ok: true }; }
@@ -186,7 +186,7 @@ function admin_(P, b) {
       var S = unit_(P, b.unit); if (!S) return { ok: false, error: 'Unknown unit.' };
       S.ep = { pin: ((S.ep || {}).pin || 0) + 1, master: ((S.ep || {}).master || 0) + 1 };
       P.setProperty('U_' + b.unit, JSON.stringify(S));
-      log_('All phones signed out by the software manager', b.unit);
+      log_('All phones signed out by the app developer', b.unit);
       return { ok: true };
     }
     if (b.do === 'newkey') {
@@ -195,7 +195,7 @@ function admin_(P, b) {
       UNITS.forEach(function (u) { if (unit_(P, u) && !wrap_((b.own || {})[u])) throw new Error('Unit ' + u + ' is missing from the new key.'); });
       UNITS.forEach(function (u) { var x = unit_(P, u); if (x) { x.own = b.own[u]; P.setProperty('U_' + u, JSON.stringify(x)); } });
       P.setProperty('KEY', nk);
-      log_('Access key replaced by the software manager', '');
+      log_('Access key replaced by the app developer', '');
       return { ok: true };
     }
     return { ok: false, error: 'Unknown action.' };

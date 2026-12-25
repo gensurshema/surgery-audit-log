@@ -1,13 +1,13 @@
-# Unit sync: setup for the software manager
+# Unit sync: setup for the app developer
 
-Only the software manager (the person who looks after the app) needs this page. Everyone else joins inside the app with their unit's PIN, their name and their role. They need no account and no email.
+Only the app developer (the person who looks after the app) needs this page. Everyone else joins inside the app with their unit's PIN, their name and their role. They need no account and no email.
 
 | Who | What they hold | What it allows |
 |---|---|---|
 | PGs and interns of a unit | Unit PIN (6 digits) | Add and update their unit's entries, many phones at once |
 | One person per unit | Unit master key | The same, and delete, restore from Trash, and change the PIN |
 | The presenter | Presenter key | Read all six units for the presentation. Cannot change anything |
-| Software manager | Access key | Make and reset all of the above |
+| App developer | Access key | Make and reset all of the above |
 
 Without unit sync the app still works, and the data stays on each phone.
 
@@ -34,7 +34,7 @@ Do this on a computer. It takes about 10 minutes.
 
 ## Make the PINs
 
-1. In the app, open **Backup**, then **Software manager**. Paste the Web app URL and the access key, and tap **Open**.
+1. Open the **App developer** page in the app. It is hidden; the current developer shows the next one how to open it when handing over. Paste the access key and tap **Open**. The Web app URL is already built into the app; paste one only if you made a new deployment with a different address (then `SYNC_URL` in `index.html` has to be changed too, so that everyone else gets it).
 2. Tap **Make the PINs and keys**. The app makes a PIN and a master key for each unit, and one presenter key.
 3. They are shown **only until you leave the page**. Tap **Send** beside each one, or **Copy all** and keep the copy somewhere safe.
 
@@ -55,10 +55,10 @@ The patient details, and the names of the people entering them, are scrambled in
 
 - **Turn on 2-Step Verification for this Google account.** Whoever controls the account, or has the access key, can reset every PIN and so open the data. The sheet by itself cannot be read.
 - PINs and keys are never stored in Google, only one-way fingerprints of them.
-- Five wrong PINs pause joining for that unit for 15 minutes, then longer each time. Phones that have already joined are not affected. You can unlock it on the Software manager page.
+- Five wrong PINs pause joining for that unit for 15 minutes, then longer each time. Phones that have already joined are not affected. You can unlock it on the App developer page.
 - The PIN does not have to change when someone leaves. To remove their access, change the PIN and choose to sign out the other phones.
 - Names and roles are typed by each person and are not checked. The limits for interns (no month sign-off) are kept by the app, not by Google. Deleting is different: the script itself refuses it without the master key.
-- **Access key seen by the wrong person**: Software manager page, then **Replace the access key**.
+- **Access key seen by the wrong person**: App developer page, then **Replace the access key**.
 
 ## Several people on one unit
 
