@@ -287,7 +287,7 @@ details.more[open]>summary::after{transform:rotate(90deg)}
 <div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v13M6 11l6 6 6-6"/></svg></div>
 <dialog id="dlg"><div id="dlgBody"></div></dialog>
 <dialog id="lock" aria-label="App locked"></dialog>
-<dialog id="sheet"><h3 style="margin-top:0">Presenter mode</h3><p class="note">For the PG making the department presentation: load all units' files and build the slides.</p><div class="row"><button class="pri grow" id="shGo">Open presenter mode</button><button id="shX">Close</button></div></dialog>
+<dialog id="sheet"><h3 style="margin-top:0">Presenter mode</h3><p class="note">For the PG making the department presentation: load all units' files and build the slides. It opens as view only; changes need the presenter key.</p><div class="row"><button class="pri grow" id="shGo">Open presenter mode</button><button id="shX">Close</button></div></dialog>
 
 <script src="compat.js"></script>
 <script>
@@ -304,7 +304,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.2';
+const VERSION='4.3';
 
 /* ---------- storage ---------- */
 let S;
@@ -1378,14 +1378,30 @@ async function cloudRestore(){
 }
 /* ---------- the presenter's phone: a key that can only read, for all units ---------- */
 const presOn=()=>!!(C.pres&&C.pres.token&&syncURL());
+const sha=async t=>b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)));
 async function presJoin(text){
-  const s=await secret(keyClean(text),(await ping(syncURL())).salt,'presenter'),j=await api({action:'join',token:'',lvl:'presenter',auth:s.auth}),keys={};
-  for(const u of Object.keys(j.w))keys[u]=await open1(j.w[u],s.wk);
-  C.pres={token:j.token,keys};saveC()}
-const presAsk=done=>dialog(`<h3 style="margin-top:0">Presenter key</h3><p>It loads all six units for the presentation. It cannot change anything. Ask the app developer for it.</p>
-  <label class="f">Presenter key<input id="pkI" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX"></label><p id="pkE" class="note" style="color:var(--bad);font-weight:700" aria-live="polite"></p>
+  const k=keyClean(text),old=C.pres;if(k.length!==12)throw new Error('The presenter key has 12 letters and numbers.');
+  try{
+    const salt=(await ping(syncURL())).salt,s=await secret(k,salt,'presenter'),j=await api({action:'join',token:'',lvl:'presenter',auth:s.auth}),keys={};
+    for(const u of Object.keys(j.w))keys[u]=await open1(j.w[u],s.wk);
+    C.pres={token:j.token,keys,salt,chk:await sha(s.auth)};saveC()
+  }catch(e){
+    if(e.data)throw /presenter key is not right/.test(e.message)?new Error('That presenter key is not right. It is not the same as your unit’s master key. Contact the app developer for it.'):e;
+    if(!old||!old.chk||await sha((await secret(k,old.salt,'presenter')).auth)!==old.chk)throw e;   // no internet: the key this phone has used before still works
+  }}
+/* the copy inside Claude cannot reach Google: it checks the key against a one-way fingerprint, filled in only in that copy (never here) */
+const inFrame=()=>{try{return window.top!==window}catch(e){return true}};
+const CLAUDE_CHK='';
+async function presHere(text){const k=keyClean(text);if(k.length!==12)throw new Error('The presenter key has 12 letters and numbers.');
+  if(await sha((await secret(k,'claude-copy','presenter')).auth)!==CLAUDE_CHK)throw new Error('That presenter key is not right. It is not the same as your unit’s master key. Contact the app developer for it.')}
+const presAsk=(done,why)=>{dialog(`<h3 style="margin-top:0">Presenter key needed</h3><p>${why||'It loads all six units for the presentation.'}</p>
+  <div class="warn"><b>This is not your unit’s master key or PIN.</b> Don’t have the presenter key? Contact the app developer.</div>
+  <label class="f" style="margin-top:10px">Presenter key<input id="pkI" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX"></label><p id="pkE" class="note" style="color:var(--bad);font-weight:700" aria-live="polite"></p>
   <div class="row"><button class="pri" id="pkG">Continue</button><button id="pkX">Cancel</button></div>`,d=>{$('#pkX').onclick=()=>d.close();
-  $('#pkG').onclick=async()=>{const b=$('#pkG');b.disabled=true;b.textContent='Checking…';try{await presJoin($('#pkI').value);d.close();done()}catch(e){if($('#pkE'))$('#pkE').textContent=e.message;b.disabled=false;b.textContent='Continue'}}});
+  const go=$('#pkG').onclick=async()=>{const b=$('#pkG');if(b.disabled)return;b.disabled=true;b.textContent='Checking…';
+    try{await (inFrame()?presHere:presJoin)($('#pkI').value);if(!b.isConnected)return;d.close();done()}
+    catch(e){if($('#pkE'))$('#pkE').textContent=e.message;b.disabled=false;b.textContent='Continue'}};
+  $('#pkI').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}}})};
 async function cloudMonth(month){
   const out={},bad=[];
   for(const u of UNITS){const k=C.pres.keys[u];if(!k)continue;
@@ -1561,7 +1577,7 @@ async function mgPres(){
 const mgAdd=r=>{MG.made=MG.made.filter(x=>!((x.u||'')===(r.u||'')&&((x.pin&&r.pin)||(x.mk&&r.mk)||(x.pres&&r.pres))));MG.made.push(...[r.pin&&{u:r.u,pin:r.pin},r.mk&&{u:r.u,mk:r.mk},r.pres&&{pres:r.pres}].filter(Boolean))};
 const mgText=x=>x.pin?`Surgery audit log, Unit ${x.u}\n1. Open the app: ${appLink()}\n2. Backup → Unit sync: enter your name, your role and this PIN: ${x.pin}\nOnly for Unit ${x.u}'s PGs and interns.`:
   x.mk?`Surgery audit log: master key of Unit ${x.u}\n${x.mk}\nFor one person only. It can delete entries, bring them back and change the unit PIN. Enter it in Backup → Unit sync → I have the master key.`:
-  `Surgery audit log: presenter key\n${x.pres}\nIt loads all six units for the presentation and cannot change anything. Hold Month report → Open presenter mode → Load all units.`;
+  `Surgery audit log: presenter key\n${x.pres}\nIt loads all six units and turns on editing in presenter mode. It is different from a unit's master key, and cannot change any unit's entries. Hold Month report → Open presenter mode → Load all units.`;
 function vMgr(){
   if(!C.mgr||!syncURL())return `<div class="row"><button id="mBack">← Backup</button><h2 class="grow" style="margin:0">App developer</h2></div>
     <p class="note keep">Only for the person who looks after the app. Enter the access key from the script.</p>
@@ -1952,7 +1968,7 @@ const TOURS={
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Join your unit here with its PIN, your name and role: everyone then logs together and an encrypted copy is kept safe. No account needed. Until you join, entries are only on this phone, so back up every week. This page also has What’s new, Check for updates and this walkthrough.'},
   {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and pull the patient list down to sync. Only the unit\'s master key can delete entries once you have joined. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
  pres:[
-  {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. Work top to bottom.'},
+  {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. It opens as view only. To load or change anything, enter the presenter key. It is not your unit\'s master key.'},
   {v:'pres',el:'#pM',t:'Month',b:'Set the month you are presenting.'},
   {v:'pres',el:'#pF',t:'Unit files',b:'Tap Load all units and enter the presenter key. Otherwise load the files PGs sent you, all at once. Each unit\'s checks appear below; tap Copy list to send them what to fix.'},
   {v:'pres',el:'[data-man]',t:'Units without the app',b:'For a unit that gave paper sheets, tap Enter manually and type its counts.'},
@@ -2098,6 +2114,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.3",["<b>Presenter mode is now view only.</b> Changing anything there needs the presenter key. It is different from your unit's master key: contact the app developer for it."]],
  ["4.2",["<b>No unit PIN yet?</b> Start logging now and enter the PIN later. Your entries go with you into the unit."]],
  ["4.1.1",[]],
  ["4.1",[]],

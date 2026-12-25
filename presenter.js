@@ -10,6 +10,18 @@ const saveP=()=>{try{localStorage.setItem(PK,JSON.stringify(P))}catch(e){toast('
 let tpl=null,tplFile=null,tplInfo=null,photos={},result=null,busy='';
 UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
+/* ---------- view only until the presenter key is entered (each time the app is opened) ---------- */
+let edit=false;
+const EDIT='#pF,#pT,[data-ph],[data-man],[data-rmu]';
+const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
+const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();toast('Editing is on');then&&then()},WHY);
+['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
+  if(edit||!$('#pM')||!e.target.closest)return;
+  const l=e.target.closest('label'),t=e.target.closest(EDIT)||(l&&l.querySelector(EDIT));if(!t)return;
+  e.preventDefault();e.stopImmediatePropagation();if(ev==='change'){t.value='';return}
+  const m=t.dataset.man;unlock(()=>{const b=m&&document.querySelector(`[data-man="${m}"]`);b&&b.click()});   // files: the person taps again, a phone does not open its picker by itself
+},true));
+
 /* ---------- numbers per unit ---------- */
 P.manual=P.manual||{};
 let manualU=null;const openSecs=new Set(['Morbidity']);
@@ -169,7 +181,7 @@ function aiBox(u){
   ${sampleFn?`<div class="row"><button class="pri" id="aiGo" ${aiBusy||!aiFiles.length?'disabled':''}>Read with Claude</button>${aiBusy?'<button id="aiStop">Stop</button>':''}</div>
     ${nImg&&!maxImg?'<p class="warn">Photos cannot be sent from this view. Use the Excel file, or the copy-and-paste way below.</p>':''}`:
   sampleFn===undefined?'<p class="note">Checking whether Claude is available here…</p>':
-  `<p>Claude can read the sheets for you when this app is opened inside Claude: <a href="${CLAUDE_APP}" target="_blank" rel="noopener">open the app in Claude</a> (do the presenter work there).</p>`}
+  `<p>Claude can read the sheets for you when this app is opened inside Claude: <a href="${CLAUDE_APP}" target="_blank" rel="noopener">open the app in Claude</a> (do the presenter work there). It asks for the same presenter key.</p>`}
   <details ${sampleFn?'':'open'}><summary>Or copy and paste with any Claude chat</summary>
     <ol class="note" style="padding-left:20px"><li>Tap <b>Copy instructions</b>, open a Claude chat, paste them${nImg?` and attach the ${nImg} photo(s)`:', and attach the sheet photos if any'}.</li><li>Copy Claude's whole answer and paste it here.</li></ol>
     <div class="row"><button id="aiCopy" ${aiFiles.length?'':'disabled'}>Copy instructions</button></div>
@@ -243,6 +255,7 @@ const lvlTag={bad:'Error',warn:'Check',info:'Info'};
 
 /* ---------- view ---------- */
 function view(){
+  if(manualU&&!edit)manualU=null;
   if(manualU)return manualView(manualU);
   const loaded=UNITS.filter(has);
   const C={};loaded.forEach(u=>C[u]=checks(u));
@@ -253,6 +266,8 @@ function view(){
   return `
   <h2>Presenter</h2>
   <p class="note">Load each unit's month file, review the checks, then fill last month's presentation. Nothing leaves this phone.</p>
+  ${edit?`<div class="sub-item row" style="justify-content:space-between"><span><b>Editing is on</b> until you lock it or close the app.</span><button class="sm" id="pLock">Lock</button></div>`:
+    `<div class="warn" id="pView"><b>View only.</b> To load or change anything, enter the presenter key. It is <b>different from your unit’s master key</b>. Don’t have it? Contact the app developer.<div style="margin-top:8px"><button class="sm" id="pUn">Enter the presenter key</button></div></div>`}
   <label class="f" style="max-width:260px">Month being presented<input type="month" id="pM" value="${esc(P.month)}"></label>
 
   <h3>1 · Unit files (${loaded.length} of 6)</h3>
@@ -297,6 +312,7 @@ function view(){
 function bind(){
   if(manualU){bindManual(manualU);bindAI(manualU);return}
   const re=()=>A.render();
+  if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;re();toast('View only')};
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
   $('#pM').onchange=e=>{if(e.target.value){P.month=e.target.value;saveP();result=null;re()}};
   $('#pF').onchange=async e=>{
@@ -306,7 +322,7 @@ function bind(){
       P.units[d.unit]=d;n++}catch(err){bad.push(f.name)}}
     saveP();result=null;re();toast(`${n} unit file(s) loaded`+(bad.length?`. Skipped: ${bad.join(', ')}`:''));
   };
-  const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;
+  const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{edit=true;re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;
     try{const r=await A.cloud.month(P.month),got=[],empty=[];
       Object.entries(r.units).forEach(([u,d])=>{if(d.patients.length||d.opd.length||d.scopies.length){P.units[u]=d;got.push(u)}else empty.push(u)});
       saveP();result=null;busy='';re();
