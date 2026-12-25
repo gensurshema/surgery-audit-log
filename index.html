@@ -18,11 +18,11 @@
 <style>
 /* light/dark colour pairs (instead of light-dark(), which needs iOS 17.5) */
 /* --ld15 (card shadow) is none: the earlier light-dark() version of it never applied, and the look stays as it was */
-:root{--ld0:#fff;--ld1:#101418;--ld2:#5a6470;--ld3:#dde2e7;--ld4:#f4f6f8;--ld5:#b3261e;--ld6:#1d6b3a;--ld7:#fff3c4;--ld8:#fff3c4;--ld9:#f2f2f7;--ld10:#fff;--ld11:#f2f2f7;--ld12:#e2e2e8;--ld13:#0000001a;--ld14:#fff1b8;--ld15:none;--ld16:#7676801f;--ld17:#007aff;--ld18:#fff}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--ld0:#101418;--ld1:#eef1f4;--ld2:#9aa4ae;--ld3:#2a3139;--ld4:#182027;--ld5:#ff8a80;--ld6:#7fd69b;--ld7:#4a3f10;--ld8:#3a3210;--ld9:#0b0e11;--ld10:#161b21;--ld11:#222a32;--ld12:#2c343c;--ld13:#ffffff1a;--ld14:#4a3f10;--ld15:none;--ld16:#7676803d;--ld17:#0a84ff;--ld18:#3a424b}}
-:root[data-theme=dark]{--ld0:#101418;--ld1:#eef1f4;--ld2:#9aa4ae;--ld3:#2a3139;--ld4:#182027;--ld5:#ff8a80;--ld6:#7fd69b;--ld7:#4a3f10;--ld8:#3a3210;--ld9:#0b0e11;--ld10:#161b21;--ld11:#222a32;--ld12:#2c343c;--ld13:#ffffff1a;--ld14:#4a3f10;--ld15:none;--ld16:#7676803d;--ld17:#0a84ff;--ld18:#3a424b}
+:root{--ld0:#fff;--ld1:#101418;--ld2:#5a6470;--ld3:#dde2e7;--ld4:#f4f6f8;--ld5:#b3261e;--ld6:#1d6b3a;--ld7:#fff3c4;--ld8:#fff3c4;--ld9:#f2f2f7;--ld10:#fff;--ld11:#f2f2f7;--ld12:#e2e2e8;--ld13:#0000001a;--ld14:#fff1b8;--ld15:none;--ld16:#7676801f;--ld17:#0066cc;--ld18:#fff;--ld19:#a85450}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--ld0:#101418;--ld1:#eef1f4;--ld2:#9aa4ae;--ld3:#2a3139;--ld4:#182027;--ld5:#ff8a80;--ld6:#7fd69b;--ld7:#4a3f10;--ld8:#3a3210;--ld9:#0b0e11;--ld10:#161b21;--ld11:#222a32;--ld12:#2c343c;--ld13:#ffffff1a;--ld14:#4a3f10;--ld15:none;--ld16:#7676803d;--ld17:#4da3ff;--ld18:#3a424b;--ld19:#d99a95}}
+:root[data-theme=dark]{--ld0:#101418;--ld1:#eef1f4;--ld2:#9aa4ae;--ld3:#2a3139;--ld4:#182027;--ld5:#ff8a80;--ld6:#7fd69b;--ld7:#4a3f10;--ld8:#3a3210;--ld9:#0b0e11;--ld10:#161b21;--ld11:#222a32;--ld12:#2c343c;--ld13:#ffffff1a;--ld14:#4a3f10;--ld15:none;--ld16:#7676803d;--ld17:#4da3ff;--ld18:#3a424b;--ld19:#d99a95}
 
-:root{color-scheme:light dark;--bg:var(--ld0);--ink:var(--ld1);--mut:var(--ld2);--line:var(--ld3);--card:var(--ld4);--acc:#ffd84a;--accink:#101418;--bad:var(--ld5);--ok:var(--ld6)}
+:root{color-scheme:light dark;--bg:var(--ld0);--ink:var(--ld1);--mut:var(--ld2);--line:var(--ld3);--card:var(--ld4);--acc:#ffd84a;--accink:#101418;--bad:var(--ld5);--ok:var(--ld6);--sun:var(--ld19)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;padding-bottom:76px}
@@ -53,7 +53,7 @@ h3{font-size:16px;margin:16px 0 6px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .grow{flex:1}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-label.f{display:block;font-size:14px;color:var(--mut);font-weight:600}
+label.f,div.f{display:block;font-size:14px;color:var(--mut);font-weight:600}
 label.f>input,label.f>select,label.f>textarea{margin-top:4px;color:var(--ink);font-weight:400}
 .chk{display:flex;flex-wrap:wrap;gap:8px}
 .chk label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;min-height:40px;font-size:14px;cursor:pointer;-webkit-user-select:none;user-select:none}
@@ -84,6 +84,15 @@ pre.txt{white-space:pre-wrap;background:var(--card);padding:10px;border-radius:8
 dialog{border:0;border-radius:12px;padding:18px;max-width:420px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:#0008}
 #dlg{border-radius:16px;box-shadow:0 20px 60px #0005}
+@media(max-width:599px){#dlg.low{margin:auto auto 0;width:100%;max-width:none;border-radius:20px 20px 0 0;max-height:86vh;max-height:86dvh;padding-bottom:calc(20px + env(safe-area-inset-bottom));overscroll-behavior:contain}}
+.pkh{margin-top:0}.pkl{margin:12px 0}.pk{display:flex;align-items:flex-start;gap:12px;width:100%;box-sizing:border-box;padding:12px 10px;margin:0;border:0;border-radius:12px;background:none;text-align:left;font-size:15px;line-height:1.35;font-weight:400;min-height:46px;color:var(--ink)}
+.pk b{flex:none;width:40px;font-weight:700}.pk.h:not(button){font-size:14px;color:var(--mut);padding:14px 10px 6px;min-height:0}.pk.h span{font-weight:600}
+.pk[aria-selected=true]{background:var(--acc);color:#101418}
+@media(hover:hover){button.pk:not([aria-selected=true]):hover{background:var(--ld11)}}
+.gp{position:relative}.gp select{position:absolute;left:0;bottom:0;width:100%;height:46px;margin:0;opacity:0;pointer-events:none}
+.gpb{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:4px;padding:10px 34px 10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-align:left;font-size:15px;line-height:1.3;font-weight:400;position:relative}
+.gpb b{flex:none;font-weight:700}.gpb .mut{color:var(--mut)}.gpb::after{content:"";position:absolute;right:15px;top:50%;width:7px;height:7px;margin-top:-7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.pk small{display:block;margin-top:3px;font-size:13px;color:var(--mut)}.pk[aria-selected=true] small{color:#3a3210}.sub-item .gpb{background:var(--ld10);border-color:transparent}.gps{display:grid;gap:10px;margin-top:8px}
 #dlg::backdrop,#sheet::backdrop{background:#0006;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#101418e0;background:color-mix(in srgb,#101418 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;display:none;z-index:9;box-shadow:0 8px 24px #0004;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
 /* iOS-like feel: soft press, no grey flash, smooth state changes */
@@ -109,7 +118,7 @@ button.ar::after{content:"";flex:none;width:7px;height:7px;border:solid currentC
 .opc{background:var(--bg);border-radius:16px;padding:4px 14px;box-shadow:var(--shadow);margin:8px 0 18px;max-width:560px}
 .opl{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:.5px solid var(--sep)}
 .opl:last-child{border-bottom:0}.opl small{display:block;color:var(--mut);font-size:12px}.opl input[type=number]{width:120px;min-height:44px;text-align:right;margin:0}
-.opl p,.opl .note{margin:0}.opd7{padding:8px 0 12px;border-bottom:.5px solid var(--sep)}.opd7 p{margin:0}.opc .chk label:not(:has(input:checked)){background:var(--card)}
+.opl p,.opl .note{margin:0}.opl b.sun,.och.sun,.och.sun b,.oc.sun:not(.two) i{color:var(--sun)}.opd7{padding:8px 0 12px;border-bottom:.5px solid var(--sep)}.opd7 p{margin:0}.opc .chk label:not(:has(input:checked)){background:var(--card)}
 .ocal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0 6px}.och{font-size:11px;color:var(--mut);text-align:center;line-height:1.25}.och b{display:block;color:var(--ink);font-size:12px}
 button.oc,.sub-item button.oc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:58px;min-width:0;width:auto;padding:3px 0;margin:0;border-radius:10px;border:1.5px solid transparent;box-shadow:none;color:var(--ink);font-weight:400;line-height:1.15}
 .oc i{font-style:normal;font-size:11px;color:var(--mut)}.oc b{font-size:14px;white-space:nowrap}.oc small{font-size:10px;line-height:1.1}
@@ -196,6 +205,7 @@ button.dan{color:var(--bad)}
 #app>.chk label:has(input:checked),#app>div>.chk label:has(input:checked){background:var(--acc);color:var(--accink)}
 #app>.chk label.on,#app>div>.chk label.on{background:var(--acc);color:var(--accink)}
 .chk input{appearance:none;-webkit-appearance:none;width:0;height:0;margin:0;border:0;min-height:0;padding:0;position:absolute;opacity:0}
+.gt{width:100%;border-collapse:collapse;margin:10px 0}.gt th,.gt td{padding:8px 6px;text-align:left;vertical-align:top;border-bottom:.5px solid var(--sep);font-size:14px;line-height:1.35}.gt td:first-child,.gt th:first-child{width:52px;font-weight:700;white-space:nowrap}.gt tr.h td{font-weight:700;background:var(--ld11)}.mgi{margin:0 0 10px}.mgi select,.mgi input{background-color:var(--ld10)}.mgi .grid{align-items:end}
 /* procedure and morbidity boxes sit on a grey card: give fields and options the page colour so they stand out */
 fieldset .sub-item input,fieldset .sub-item select,fieldset .sub-item textarea,fieldset .sub-item .chk label{background:var(--bg)}
 .chk label:has(input:checked){background:var(--acc);color:var(--accink)}
@@ -216,7 +226,7 @@ a{color:var(--ld17);text-decoration:none;font-weight:600}a.btn{color:var(--accin
 /* compact three-across numbers */
 @media(max-width:600px){.stat:has(>div:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}.stat:has(>div:nth-child(4)) b{font-size:22px}.stat{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stat div{padding:10px 12px}.stat b{font-size:24px}.stat span{font-size:12px;line-height:1.25;display:block;margin-top:2px}}
 td,th{vertical-align:middle}
-td button.sm{min-height:32px;padding:2px 10px;box-shadow:none;background:var(--card)}
+td button.sm{min-height:36px;padding:2px 10px;box-shadow:none;background:var(--card)}
 /* iOS search field */
 input[type=search]{background:var(--ld16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center;border-color:transparent;padding-left:40px;min-height:42px;border-radius:12px}
 /* back buttons: plain, like a navigation bar */
@@ -255,9 +265,9 @@ ul.news{margin:8px 0 14px;padding-left:20px}ul.news li{margin:8px 0;line-height:
 .tag[data-need]{padding:6px 11px;margin-top:6px}
 .stat .tap{cursor:pointer}.stat .tap:focus-visible{outline:3px solid var(--ld17);outline-offset:2px}.stat .tap[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accink)}
 .need{margin:10px 0 0}.need button{margin:6px 6px 0 0;background:var(--ld7);color:var(--ink);font-size:14px;min-height:40px;padding:6px 12px}
-details.fold>summary{cursor:pointer;list-style:none;min-height:32px;padding:6px 26px 6px 0;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);position:relative}
+details.fold>summary{cursor:pointer;list-style:none;min-height:44px;box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;margin:-6px 0;padding:6px 26px 6px 0;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);position:relative}
 details.fold>summary::-webkit-details-marker{display:none}
-details.fold>summary::after{content:'';position:absolute;right:6px;top:12px;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
+details.fold>summary::after{content:'';position:absolute;right:6px;top:50%;margin-top:-7px;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
 details.fold[open]>summary::after{top:16px;transform:rotate(225deg)}
 details.fold[open]>summary{margin-bottom:8px}
 details.fold>summary:focus-visible{outline:2px solid var(--ld17);outline-offset:2px;border-radius:4px}
@@ -269,7 +279,7 @@ button.txt{all:unset;box-sizing:border-box;cursor:pointer;color:var(--ld17);font
 button.txt:focus-visible{outline:2px solid var(--ld17);outline-offset:2px;border-radius:4px}
 button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1.5px solid var(--ld17);color:var(--ld17);font:italic 600 13px/1 Georgia,serif;cursor:pointer;vertical-align:middle;position:relative;flex:none}
 button.info::after{content:"";position:absolute;top:-11px;right:-11px;bottom:-11px;left:-11px}
-button.info[aria-expanded=true]{background:var(--ld17);color:#fff}
+button.info[aria-expanded=true]{background:var(--ld17);color:var(--ld0)}
 button.info:focus-visible{outline:2px solid var(--ld17);outline-offset:2px}
 p.infoline{display:flex;align-items:center;gap:0;margin:6px 0;color:var(--ld17);font-size:14px;cursor:pointer;width:max-content}
 p.infoline button.info{margin:0 6px 0 0}
@@ -334,11 +344,18 @@ const morbNorm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 /* a typed name that is already in the list: use the list's own */
 const morbKnown=t=>{const n=morbNorm(t),o={ssi:'Surgical site infection',pe:'Pulmonary embolism'}[n];return o||MORB.find(x=>x!=='Other'&&morbNorm(x)===n)||''};
 const MORB=['Superficial thrombophlebitis','Surgical site infection','Wound dehiscence','Seroma','Pulmonary embolism','Intra-op change of plan','Re-exploration','Readmission','Death','Other'];
+/* which classifications a morbidity has, as in the department's presentations: 2 = needed, 1 = if given, 0 = just a number */
+const MGR={'Surgical site infection':[2,2],'Wound dehiscence':[2,2],'Seroma':[2,0],'Re-exploration':[1,0],'Other':[1,1]},mgr=t=>MGR[t]||(MORB.includes(t)?[0,0]:MGR.Other);
+const mgMiss=m=>{const g=mgr(m.type);return (g[0]===2&&!m.cd)||(g[1]===2&&!m.sh)};
+/* the grades of one patient, and the lines of one morbidity, exactly as they go on the slide */
+const mgTxt=(t,x)=>{const g=mgr(t);return x.free||t===MORB[0]?'':[x.cd||g[0]===2?'Clavien Dindo Grade '+(x.cd||'?'):'',x.sh||g[1]===2?'Southampton Grade '+(x.sh||'?'):''].filter(Boolean).join(', ')};
+const mgLines=(t,l,ex)=>{const G=l.map(x=>mgTxt(t,x)).filter(Boolean),h=`${t.toUpperCase()}: ${l.length}`,e=ex?' '+ex:'';return G.length>1?[h+e,...G.map((g,i)=>`${i+1}) ${g}`)]:[`${h}${G.length?` (${G[0]})`:''}${e}`]};
+const mgSort=E=>E.map((x,i)=>[x,x[0]==='Other'?98:MORB.includes(x[0])?MORB.indexOf(x[0]):50,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
 const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
-const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
+const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.9';
+const VERSION='4.10';
 
 /* ---------- storage ---------- */
 let S;
@@ -398,6 +415,8 @@ function problems(p){
 function incEarly(x){const w=mins(x.who),c=mins(x.inc);return w!==null&&c!==null&&w>c&&w-c<720}
 const whoErr=(x,i)=>`Incision time (${fmtT(x.inc)}) cannot be before the WHO checklist (${fmtT(x.who)}): ${x.name||'Procedure '+(i+1)}`;
 const rupee=n=>n||n===0?'Rs. '+Number(n).toLocaleString('en-IN'):'';
+const settle=q=>{const L=document.querySelectorAll(q),e=L.length&&L[L.length-1].closest('.sub-item');if(e)anim(e,[{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:220})};
+document.addEventListener('click',e=>{const s=e.target.closest&&e.target.closest('summary');if(!s||e.defaultPrevented||s.parentNode.open)return;requestAnimationFrame(()=>[...s.parentNode.children].forEach(c=>c!==s&&anim(c,[{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:200})))});
 const REDUCE=matchMedia('(prefers-reduced-motion: reduce)');
 const IOS_EASE='cubic-bezier(.32,.72,0,1)';
 const anim=(el,kf,o)=>{if(REDUCE.matches||!el||!el.animate)return null;try{return el.animate(kf,{easing:IOS_EASE,...o})}catch(e){return null}};
@@ -415,9 +434,9 @@ function undoable(kind,rec,label){if(!rec){toast(label);return}const at=S[kind].
     if(syncing)await syncing;
     if(joined()&&X.rec[rec.id]&&X.rec[rec.id].d){try{await api({action:'restore',id:rec.id});await syncNow();render();toast('Restored for the whole unit')}catch(e){toast('Not restored: '+e.message)}return}
     S[kind].splice(Math.min(at,S[kind].length),0,rec);if(S.tomb)delete S.tomb[rec.id];save();fillHeader();render();toast('Restored')}})}
-function dialog(html,onReady){if(locked){lockedDlg.push([html,onReady]);return}const d=$('#dlg');
+function dialog(html,onReady,cls=''){if(locked){lockedDlg.push([html,onReady,cls]);return}const d=$('#dlg');d.className=cls;d._pk=0;const low=cls==='low'&&innerWidth<600;
   $('#dlgBody').innerHTML=html;
-  if(!d.open){d.showModal();anim(d,[{transform:'scale(1.06)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:220})}
+  if(!d.open){d.showModal();d.scrollTop=0;low?anim(d,[{transform:'translateY(100%)'},{transform:'none'}],{duration:300}):anim(d,[{transform:'scale(1.06)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:220})}
   else anim($('#dlgBody'),[{opacity:.3},{opacity:1}],{duration:180});
   onReady&&onReady(d)}
 /* dialogs and the presenter sheet: closed at once (the page is usable straight away),
@@ -431,7 +450,7 @@ function dialog(html,onReady){if(locked){lockedDlg.push([html,onReady]);return}c
     const bd=document.createElement('div');bd.style.cssText='position:fixed;top:0;right:0;bottom:0;left:0;background:#0006;z-index:29;pointer-events:none';
     nc.call(this,v);document.body.append(bd,c);
     anim(bd,[{opacity:1},{opacity:0}],{duration:ms,easing:'ease-out'});
-    const a=anim(c,kf,{duration:ms,easing:'cubic-bezier(.4,0,1,1)'});
+    const a=anim(c,this.className==='low'&&innerWidth<600?[{transform:'none'},{transform:'translateY(100%)'}]:kf,{duration:ms,easing:'cubic-bezier(.4,0,1,1)'});
     (a?a.finished:Promise.resolve()).catch(()=>{}).finally(()=>{c.remove();bd.remove()})}};
   soft($('#dlg'),[{transform:'scale(1)',opacity:1},{transform:'scale(.96)',opacity:0}],170);
   const sh=$('#sheet');soft(sh,[{transform:'none'},{transform:'translateY(100%)'}],220);
@@ -530,7 +549,7 @@ function gaps(p){
   }
   if(p.discharged&&late(p)&&!p.drem)g.push('reason for T2−T1 > 20 min');
   problems(p).forEach(x=>g.push(x));
-  (p.morb||[]).forEach(m=>{if(m.type==='Surgical site infection'&&(!m.cd||!m.sh))g.push('SSI grades');if(m.type==='Other'&&!String(m.note||'').trim())g.push('morbidity name')});
+  (p.morb||[]).forEach(m=>{if(mgMiss(m))g.push('morbidity grades');if(m.type==='Other'&&!String(m.note||'').trim())g.push('morbidity name')});
   return [...new Set(g)];
 }
 const relevant=(p,m=M)=>{const im=d=>ym(d)===m;return !p.discharged||im(p.dod)||im(p.doa)||(p.procs||[]).some(x=>im(x.date))};
@@ -602,17 +621,52 @@ function needField(p,g){
   if(g==='cost slide')return '#pk'+i(x=>!x.pkg&&costGuess(x));
   if(g==='T1/T2')return p.t1?'#t2':'#t1';
   if(g==='Bill amount')return '#bill';if(/^reason/.test(g))return '#drem';if(/^T2/.test(g))return '#t2';if(/^Discharge date/.test(g))return '#dod';
-  if(g==='SSI grades'){const k=Math.max(0,(p.morb||[]).findIndex(m=>m.type==='Surgical site infection'&&(!m.cd||!m.sh)));return ((p.morb[k]||{}).cd?'#ms':'#mc')+k}
+  if(g==='morbidity grades'){const k=Math.max(0,(p.morb||[]).findIndex(mgMiss));return ((p.morb[k]||{}).cd?'#ms':'#mc')+k}
   if(g==='morbidity name')return '#mn'+Math.max(0,(p.morb||[]).findIndex(m=>m.type==='Other'&&!String(m.note||'').trim()));
   return '#ip'}
 /* go to a field of the open form, once the screen has finished sliding in */
 function jump(q){setTimeout(()=>{const e=editing&&$(q);if(!e)return;const d=e.closest('details');if(d)d.open=true;
-  e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1500)},REDUCE.matches?0:380)}
+  const f=e.closest('.gp')?e.closest('.gp').querySelector('.gpb'):e;f.scrollIntoView({block:'center'});f.focus({preventScroll:true});f.classList.add('flash');setTimeout(()=>f.classList.remove('flash'),1500)},REDUCE.matches?0:380)}
 
 /* ---------- PATIENT FORM ---------- */
 /* a value this version does not know (chosen on a newer one) is kept, never swapped for the first choice */
 const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${(v&&!opts.includes(v)?opts.concat(v):opts).map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(lbl(o))}</option>`).join('')}</select>`;
 /* an ⓘ beside a field label; always there, with explanations shown or hidden */
+/* the two classifications, as published: Dindo 2004 and Bailey 1992 */
+const GT={cd:{t:'Clavien-Dindo classification',n:'For any complication after an operation. It goes by the treatment the complication needed.',r:[
+    ['I','Any deviation from the normal postoperative course, with no need for other drugs, or for surgical, endoscopic or radiological intervention. Allowed: antiemetics, antipyretics, analgesics, diuretics, electrolytes and physiotherapy. Includes wound infections opened at the bedside.'],
+    ['II','Needs drugs other than those allowed for grade I. Includes blood transfusion and total parenteral nutrition.'],
+    ['III','Needs surgical, endoscopic or radiological intervention.',1],['IIIa','Not under general anaesthesia'],['IIIb','Under general anaesthesia'],
+    ['IV','Life-threatening complication (including CNS complications) needing intermediate care or ICU.',1],['IVa','Single organ dysfunction (including dialysis)'],['IVb','Multiorgan dysfunction'],
+    ['V','Death of the patient']],
+   f:'Dindo D, Demartines N, Clavien PA. Classification of surgical complications: a new proposal with evaluation in a cohort of 6336 patients and results of a survey. Ann Surg 2004;240(2):205–213.',u:'https://doi.org/10.1097/01.sla.0000133083.54934.ae'},
+ sh:{t:'Southampton wound score',n:'For surgical wounds only: surgical site infection and wound dehiscence. Not for other complications.',r:[
+    ['0','Normal healing'],
+    ['I','Normal healing with mild bruising or erythema',1],['IA','Some bruising'],['IB','Considerable bruising'],['IC','Mild erythema'],
+    ['II','Erythema plus other signs of inflammation',1],['IIA','At one point'],['IIB','Around sutures'],['IIC','Along wound'],['IID','Around wound'],
+    ['III','Clear or haemoserous discharge',1],['IIIA','At one point only (2 cm or less)'],['IIIB','Along wound (more than 2 cm)'],['IIIC','Large volume'],['IIID','Prolonged (more than 3 days)'],
+    ['IV','Pus',1],['IVA','At one point only (2 cm or less)'],['IVB','Along wound (more than 2 cm)'],
+    ['V','Deep or severe wound infection, with or without tissue breakdown; haematoma requiring aspiration']],
+   f:'Bailey IS, Karran SE, Toyn K, Brough P, Ranaboldo C, Karran SJ. Community surveillance of complications after hernia surgery. BMJ 1992;304(6825):469–471.',u:'https://doi.org/10.1136/bmj.304.6825.469'}};
+GT.cd.s={I:'Minor: only the drugs allowed for grade I, or physiotherapy',II:'Needed other drugs, blood transfusion or TPN',IIIa:'Needed intervention, not under general anaesthesia',IIIb:'Needed intervention under general anaesthesia',IVa:'Life-threatening: single organ dysfunction',IVb:'Life-threatening: multiorgan dysfunction',V:'Death of the patient'};
+GT.sh.s={I:'Mild bruising or erythema',IA:'Some bruising',IB:'Considerable bruising',IC:'Mild erythema',II:'Erythema plus other signs of inflammation',IIA:'Erythema and inflammation at one point',IIB:'Erythema and inflammation around sutures',IIC:'Erythema and inflammation along wound',IID:'Erythema and inflammation around wound',IIIA:'Clear or haemoserous discharge at one point (2 cm or less)',IIIB:'Clear or haemoserous discharge along wound (more than 2 cm)',IIIC:'Clear or haemoserous discharge, large volume',IIID:'Clear or haemoserous discharge for more than 3 days',IVA:'Pus at one point (2 cm or less)',IVB:'Pus along wound (more than 2 cm)',V:'Deep or severe wound infection'};
+const gtB=k=>`<button type="button" class="info lab" data-gt="${k}" aria-label="${GT[k].t}: show the table" aria-haspopup="dialog">i</button>`;
+/* the grade field: shows the grade with its meaning; a tap opens the list to pick from. The select behind it holds the value */
+const gpIn=(k,v)=>v?`<b>${esc(v)}</b><span>${esc(GT[k].s[v]||'')}</span>`:'<span class="mut">Choose the grade</span>';
+const gpF=(k,label,q,selHtml,v)=>`<div class="f gp" data-k="${k}">${label}${q?` <span>${q}</span>`:''}${gtB(k)}${selHtml.replace('<select','<select tabindex="-1" aria-hidden="true"')}<button type="button" class="gpb" aria-haspopup="dialog" aria-label="${GT[k].t}: ${v?esc(v+', '+(GT[k].s[v]||'')):'choose the grade'}">${gpIn(k,v)}</button></div>`;
+const gpSet=w=>{const k=w.dataset.k,v=w.querySelector('select').value,b=w.querySelector('.gpb');b.innerHTML=gpIn(k,v);b.setAttribute('aria-label',`${GT[k].t}: ${v?v+', '+(GT[k].s[v]||''):'choose the grade'}`)};
+function gpOpen(w){const k=w.dataset.k,g=GT[k],s=w.querySelector('select'),has=new Set([...s.options].map(o=>o.value));
+  dialog(`<h3 class="pkh">${g.t}</h3><p class="note keep">${g.n}</p><div class="pkl" role="listbox" aria-label="${g.t}">${g.r.map(([a,b,h])=>has.has(a)?`<button type="button" role="option" class="pk${h?' h':''}" data-g="${a}" aria-selected="${s.value===a}"><b>${a}</b><span>${b.replace(/^([^.]+\.) (.+)$/,"$1<small>$2</small>")}</span></button>`:h?`<div class="pk h" role="presentation"><b>${a}</b><span>${b}</span></div>`:'').join('')}</div>
+    <p class="note keep"><b>Reference:</b> ${g.f} <a href="${g.u}" target="_blank" rel="noopener">Open the paper</a></p><div class="row popf"><button type="button" id="pkX">Close</button>${s.value?'<button type="button" class="dan" id="pkC">Clear the grade</button>':''}</div>`,d=>{
+    const put=v=>{s.value=v;gpSet(w);s.dispatchEvent(new Event('change',{bubbles:true}))},shut=()=>{d.close();const b=w.isConnected&&w.querySelector('.gpb');if(b)b.focus({preventScroll:true})};
+    $('#pkX').onclick=shut;if($('#pkC'))$('#pkC').onclick=()=>{put('');shut()};
+    d.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{if(d._pk)return;d._pk=1;d.querySelectorAll('[data-g]').forEach(x=>x.setAttribute('aria-selected',x===b));buzz();put(b.dataset.g);setTimeout(()=>{d._pk=0;if(d.open&&b.isConnected)shut()},REDUCE.matches?0:140)});
+    const c=d.querySelector('[aria-selected=true]');d.scrollTop=0;if(c){c.scrollIntoView({block:'center'});c.focus({preventScroll:true})}else $('#pkX').blur()},'low')}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.gpb');if(b)gpOpen(b.closest('.gp'))});
+document.addEventListener('change',e=>{const w=e.target.closest&&e.target.closest('.gp');if(w)gpSet(w)});
+const gtShow=k=>{const g=GT[k];dialog(`<h3 style="margin-top:0">${g.t}</h3><p class="note keep">${g.n}</p><table class="gt"><thead><tr><th>Grade</th><th>Meaning</th></tr></thead><tbody>${g.r.map(([a,b,h])=>`<tr${h?' class="h"':''}><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
+  <p class="note keep"><b>Reference:</b> ${g.f} <a href="${g.u}" target="_blank" rel="noopener">Open the paper</a></p><div class="row popf"><button class="pri" id="gtX">Close</button></div>`,d=>{$('#gtX').onclick=()=>d.close();setTimeout(()=>{d.scrollTop=0},60)},'low')};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gt]');if(b){e.preventDefault();e.stopPropagation();gtShow(b.dataset.gt)}},true);
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
 const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
@@ -672,16 +726,14 @@ function vForm(){
   `)}
 
   ${fold('mo','Morbidity',(p.morb||[]).length,`
-    ${(p.morb||[]).map((m,i)=>`<div class="sub-item">
-      <div class="grid">
-        ${fld('Type',sel('mt'+i,MORB,m.type))}
-        ${fld('Date',inp('md'+i,m.date,'date'))}
-        ${fld('Clavien-Dindo',sel('mc'+i,CD,m.cd))}
-        ${fld('Southampton (wounds)',sel('ms'+i,SOUTH,m.sh))}
-      </div>
-      <div style="margin-top:8px">${m.type==='Other'?fld('Which morbidity? Type its name',inp('mn'+i,m.note,'text','e.g. Chyle leak')):fld('Details',inp('mn'+i,m.note,'text','optional'))}</div>
+    ${(p.morb||[]).length?`<p style="margin:0 0 8px"><b>Total morbidities: ${String(p.morb.length).padStart(2,'0')}</b></p>`:''}
+    ${(p.morb||[]).map((m,i)=>{const g=mgr(m.type),st=m.type==='Superficial thrombophlebitis',c=g[0]||(!st&&m.cd),h=g[1]||(!st&&m.sh);return `<div class="sub-item">
+      ${fld(`<b>${i+1}. Morbidity</b>`,sel('mt'+i,MORB,m.type))}
+      ${c||h?`<div class="gps">${c?gpF('cd','Clavien-Dindo classification',g[0]===2?'':'(if any)',sel('mc'+i,CD,m.cd),m.cd):''}${h?gpF('sh','Southampton score',g[1]===2?'':'(wounds only)',sel('ms'+i,SOUTH,m.sh),m.sh):''}</div>`:''}
+      <div class="grid" style="margin-top:8px">${fld('Date',inp('md'+i,m.date,'date'))}
+      ${m.type==='Other'?fld('Which morbidity? Type its name',inp('mn'+i,m.note,'text','e.g. Chyle leak')):fld('Details',inp('mn'+i,m.note,'text','optional'))}</div>
       <button class="sm dan" data-delmorb="${i}" style="margin-top:8px">Remove</button>
-    </div>`).join('')}
+    </div>`}).join('')}
     <button id="addMorb">+ Add morbidity</button>
   `)}
 
@@ -731,7 +783,7 @@ function readForm(){
   p.procs=(p.procs||[]).map((x,i)=>({name:v('pn'+i),date:v('pd'+i),minor:c('pm'+i),robotic:c('pr'+i),srpE:c('pse'+i),srpD:c('psd'+i),otClass:v('pc'+i),pkg:v('pk'+i),who:v('pw'+i),inc:v('pi'+i),whoRem:v('pwr'+i)}));
   p.scopies=SCOPIES.filter((s,i)=>c('sc'+i));
   p.res=RESOURCES.filter((s,i)=>c('rs'+i)).concat((p.res||[]).filter(x=>!RESOURCES.includes(x)));   // one chosen on a newer version is kept
-  p.morb=(p.morb||[]).map((m,i)=>({type:v('mt'+i)==='Other'&&morbKnown(v('mn'+i))||v('mt'+i),date:v('md'+i),cd:v('mc'+i),sh:v('ms'+i),note:v('mn'+i)}));
+  p.morb=(p.morb||[]).map((m,i)=>({type:v('mt'+i)==='Other'&&morbKnown(v('mn'+i))||v('mt'+i),date:v('md'+i),cd:$('#mc'+i)?v('mc'+i):'',sh:$('#ms'+i)?v('ms'+i):'',note:v('mn'+i)}));
   p.pan=c('pan');if(p.pan&&v('panT')!==undefined)Object.assign(p,{panT:v('panT'),panA:v('panA'),panAb:v('panAb')});
   p.ca=c('ca');if(p.ca&&v('caP')!==undefined)Object.assign(p,{caP:v('caP'),caY:v('caY'),caS:v('caS')});
   p.discharged=c('dis');if(p.discharged&&v('dod')!==undefined)Object.assign(p,{dod:v('dod'),t1:v('t1'),t2:v('t2'),drem:v('drem'),bill:v('bill'),billN:v('billN')});
@@ -792,10 +844,10 @@ function bindForm(){
   $('#back').onclick=()=>leave(()=>{editing=null;render()});
   document.querySelectorAll('.need [data-need]').forEach(b=>b.onclick=()=>jump(needField(editing,b.dataset.need)));
   document.querySelectorAll('details.fold>summary').forEach(e=>e.addEventListener('click',()=>{folds[e.parentNode.dataset.f]=!e.parentNode.open}));
-  $('#addProc').onclick=()=>{readForm();editing.procs.push({date:today()});render()};
-  $('#addMorb').onclick=()=>{readForm();editing.morb.push({type:MORB[0],date:today()});render()};
+  $('#addProc').onclick=()=>{readForm();editing.procs.push({date:today()});render();settle('[data-delproc]')};
+  $('#addMorb').onclick=()=>{readForm();editing.morb.push({type:MORB[0],date:today()});render();settle('[data-delmorb]')};
   document.querySelectorAll('[data-delproc]').forEach(b=>b.onclick=()=>{readForm();editing.procs.splice(+b.dataset.delproc,1);render()});
-  (editing.morb||[]).forEach((m,i)=>{const e=$('#mt'+i);if(e)e.onchange=()=>{if((e.value==='Other')===(m.type==='Other'))return;readForm();render();if(e.value==='Other')setTimeout(()=>{const n=$('#mn'+i);n&&n.focus()},50)}});
+  (editing.morb||[]).forEach((m,i)=>{const e=$('#mt'+i);if(e)e.onchange=()=>{const was=m.type,now=e.value;readForm();const x=editing.morb[i];if(x&&x.type!==was){const g=mgr(x.type);if(!g[0])x.cd='';if(!g[1])x.sh='';if(was==='Other'||now==='Other')x.note=''}render();if(e.value==='Other')setTimeout(()=>{const n=$('#mn'+i);n&&n.focus()},50)}});
   document.querySelectorAll('[data-delmorb]').forEach(b=>b.onclick=()=>{readForm();editing.morb.splice(+b.dataset.delmorb,1);render()});
   ['pan','ca','dis'].forEach(id=>$('#'+id).onchange=rerender);
   ['dod','t1','t2','doa'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=()=>{readForm();const h=$('#dhint');if(h)h.innerHTML=dHint(editing);const dd=$('#dod');if(dd)dd.min=editing.doa||''}});
@@ -889,7 +941,7 @@ function sunSwap(m){const U=S.unit,D=sunDuty(S,m),p=D.plan,pl=opdPlan(U,m),opts=
 function vOpd(){
   const o=S.opd.filter(x=>inM(x.date)&&!x.off).sort((a,b)=>a.date.localeCompare(b.date)),pl=opdPlan(S.unit,M),at=d=>o.find(x=>x.date===d),can=opdOK(),held=opdHeld().filter(x=>inM(x.date)&&opdHas(x)).length;
   const odd=o.filter(x=>wdOf(x.date)!==0&&!pl.fixed.includes(x.date)),du=sunDuty(S,M),days=[...new Set([...pl.fixed,...du.days])].sort();
-  const line=(d,x,ex='')=>{const fut=d>today()&&!(x&&opdHas(x)),v=x&&opdHas(x);return `<div class="opl"><span><b>${fmtW(d)}</b>${ex}${x&&x._by?`<small>${esc(short(x._by))}</small>`:''}</span>${fut?'<span class="note keep">not yet</span>':!can?(v?`<span>${esc(x.n)} patients</span>`:'<span class="note keep">not entered</span>'):`<input type="number" min="0" inputmode="numeric" data-ow="${d}" ${x?`data-oi="${x.id}"`:''} value="${x&&x.n!=null?esc(x.n):''}" placeholder="Patients" aria-label="Patients on ${fmtW(d)}">`}</div>`};
+  const line=(d,x,ex='')=>{const fut=d>today()&&!(x&&opdHas(x)),v=x&&opdHas(x);return `<div class="opl"><span><b${wdOf(d)===0?' class="sun"':''}>${fmtW(d)}</b>${ex}${x&&x._by?`<small>${esc(short(x._by))}</small>`:''}</span>${fut?'<span class="note keep">not yet</span>':!can?(v?`<span>${esc(x.n)} patients</span>`:'<span class="note keep">not entered</span>'):`<input type="number" min="0" inputmode="numeric" data-ow="${d}" ${x?`data-oi="${x.id}"`:''} value="${x&&x.n!=null?esc(x.n):''}" placeholder="Patients" aria-label="Patients on ${fmtW(d)}">`}</div>`};
   const s=S.scopies.filter(x=>inM(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
   return `
   <h2>OPD days</h2>
@@ -1126,10 +1178,9 @@ const sameWho=(z,many)=>`${many?'Unit '+z.u+': ':''}${z.r.name||'No name'} (${z.
 function vReport(){
   const R=compute(M),u=S.unit;
   const morbTotal=Object.values(R.morb).reduce((a,x)=>a+x.length,0);
-  const morbLines=Object.entries(R.morb).map(([t,l])=>{
-    const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);
+  const morbLines=mgSort(Object.entries(R.morb)).map(([t,l])=>{
     const o=t==='Other'?[...new Set(l.map(x=>String(x.note||'').trim()).filter(Boolean))]:[];
-    return `${t.toUpperCase()}: ${l.length}${o.length?' ('+o.join(', ')+')':''}${g.length?' '+g.join(' '):''}`}).join('\n\n');
+    return mgLines(t,l,o.length?'('+o.join(', ')+')':'').join('\n')}).join('\n\n');
   const morbText=`UNIT - ${u}\n\n${morbLines||'NIL'}\n\nTOTAL NUMBER OF MORBIDITIES: ${morbTotal}`;
   const scT={ip:0,op:0,total:0};SCOPIES.forEach(s=>['ip','op','total'].forEach(k=>scT[k]+=R.scopy[s][k]));
   const om=opdMiss(S,M);
@@ -2275,6 +2326,9 @@ function bindMore(){
 }
 
 /* ---------- sample data (invented patients) ---------- */
+/* the sample OPD numbers belong to the unit and month chosen at the top. Runs only while the phone holds sample data, never on real entries */
+function demoOpd(){const k=S.unit+'|'+M;if(!S.demo||S.demoOpd===k)return;const pl=opdPlan(S.unit,M);
+  S.opd=[...pl.fixed.map((x,i)=>({id:uid(),date:x,n:[30,55,50,17,36][i]})),...(pl.sun?[{id:uid(),date:pl.sun,n:42}]:[])];S.demoOpd=k;save(false)}
 function loadDemo(){
   const m=M,d=n=>m+'-'+pad(n);
   const P=(o)=>Object.assign({id:uid(),type:'IP',unit:S.unit,room:'General Ward',procs:[],scopies:[],res:[],morb:[],discharged:false},o);
@@ -2289,7 +2343,7 @@ function loadDemo(){
     P({ip:'26142999',name:'Imran H',doa:d(12),dx:'Diabetic foot – right great toe gangrene',procs:[{name:'Ray amputation right great toe',date:d(13),otClass:'Amputations',pkg:'Amputations',who:'11:30',inc:'11:36'}]}),
     P({ip:'26143002',name:'Kavya R',type:'OP',doa:d(14),dx:'Sebaceous cyst back',room:'',procs:[{name:'Excision',date:d(14),minor:true}]})
   );
-  S.opd.push(...opdPlan(S.unit,m).fixed.map((x,i)=>({id:uid(),date:x,n:[30,55,50,17,36][i]})),{id:uid(),date:opdPlan(S.unit,m).sun||opdPlan(S.unit,m).sundays[0],n:42});
+  demoOpd();
   S.scopies.push({id:uid(),date:d(8),t:'UGI scopy',ip:'26140870',name:'Anil P',n:'Dyspepsia'},{id:uid(),date:d(15),t:'Colonoscopy',ip:'26142215',name:'Lakshmi S',n:'Bleeding PR'});
 }
 
@@ -2303,6 +2357,7 @@ const TOURS={
   {v:'ward',el:'[data-dis]||.stat',t:'Discharge',b:'Tap Discharge on the patient. Enter T1 (staff confirmed discharge) and T2 (copies and filled orange sheet given to the sisters), then Save.'},
   {v:'ward',el:'#gapT||.stat',t:'What is still missing',b:'Yellow “Needs …” tags show what a patient still needs: tap one to go straight to it. Tap “with missing details” to see only those patients.'},
   {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it. Morbidity not in the list? Choose <b>Other</b> and type its name.'},
+  {v:'ward',t:'Choosing a morbidity grade',b:'Tap the grade field: every grade is listed with its meaning, so tap the one that fits. Tap <b>(i)</b> to read the full table and its reference.',x:'<img src="grades.gif" width="200" height="300" alt="Example: tapping the Clavien-Dindo field opens the grades with their meanings. IVb is chosen, and its meaning stays in the field" onerror="this.remove()">'},
   {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'Your OPD days are listed with their dates. A <b>PG</b> enters the unit’s master key once for each month, then types how many patients were seen. Your <b>Sunday duty</b> is listed by the roster. If there was a swap, tap “not your OPD?” below the dates. OPD scopies and minor procedures go here too.'},
   {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (or, if your unit has joined with its PIN, the presenter can load it directly).'},
   {v:'report',el:'button[data-nm]||nav button[data-v=report]',t:'Check the data',b:'Tap a row with an arrowhead, such as UGI scopy, to see its patients. Tap <b>Check data</b> to go through the whole category: compare with your registers, tap a name to correct it, then tick the list.',x:'<img src="names.gif" width="200" height="300" alt="Example: the arrowhead beside UGI scopy opens its patients in a popup. Then Check data opens the whole category, which is ticked as checked" onerror="this.remove()">'},
@@ -2334,7 +2389,7 @@ function tourStep(){
   $('#tN').onclick=()=>tourMove(1);$('#tS').onclick=()=>{tourSeen(TS.k,1);tourEnd()};const b=$('#tB');if(b)b.onclick=()=>tourMove(-1);
   const el=st.el?st.el.split('||').map(x=>document.querySelector(x)).find(Boolean)||null:null;
   const place=()=>{
-    if(!el){box.style.cssText='top:50%;left:50%;width:0;height:0';card.style.top='';card.style.bottom='';card.style.top='30%';return}
+    if(!el){box.style.cssText='top:50%;left:50%;width:0;height:0';card.style.top='';card.style.bottom='';card.style.top=Math.max(8,Math.min(innerHeight*.3,(innerHeight-card.offsetHeight)/2))+'px';return}
     let r=el.getBoundingClientRect();const p=6;
     if(r.bottom+12+card.offsetHeight>innerHeight-8&&r.top-card.offsetHeight-12<8&&getComputedStyle(el).position!=='fixed'&&!el.closest('nav')){scrollBy(0,r.top-70);r=el.getBoundingClientRect()}
     box.style.cssText=`top:${r.top-p}px;left:${r.left-p}px;width:${r.width+2*p}px;height:${r.height+2*p}px`;
@@ -2429,6 +2484,7 @@ function goBack(){
 
 /* ---------- render ---------- */
 function renderNow(){
+  demoOpd();
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres'||view==='names')&&b.dataset.v==='report')||(view==='dups'&&b.dataset.v==='ward')||((view==='mgr'||view==='trash'||view==='trace')&&b.dataset.v==='more'))&&!editing));
   const app=$('#app');
   if(editing){app.innerHTML=vForm();bindForm();return}
@@ -2450,13 +2506,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.10",["<b>Sundays are now in soft red</b> in the OPD list and the presenter’s calendar.","<b>Morbidities ask only for the classifications they need:</b> Clavien-Dindo and Southampton for wound infection and dehiscence, Clavien-Dindo for seroma, just a number for superficial thrombophlebitis. Tap the grade field to choose from a list with every meaning, or (i) for the full table."]],
  ["4.9",["<b>For the presenter:</b> the numbers in brackets now come from the same month last year. Load last year’s presentation along with last month’s."]],
  ["4.8",["<b>Your unit’s Sunday OPD is now listed too,</b> by the roster order. Just type the number of patients.","<b>Not your OPD that Sunday?</b> Tap the line below the dates, choose which unit had it and which Sunday was yours. The presenter will see it.","<b>For the presenter:</b> a calendar of all OPD days. If the Sunday roster has changed, change it once and all later Sundays follow.","<b>OPD &amp; admissions now counts only patients admitted on your OPD days.</b> The others stay in all the other lists.","<b>The master key is for the month chosen at the top.</b> You can finish last month first. Enter the key once more when you choose the new month."]],
  ["4.7",["<b>OPD days are now listed for you.</b> Just type the number of patients beside each date.","<b>Only PGs can enter OPD numbers,</b> with the unit’s master key. Enter it once a month on your own phone. Two phones in a unit can use it each month.","Don’t have your unit’s master key? Contact the app developer."]],

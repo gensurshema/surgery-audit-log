@@ -32,9 +32,11 @@ const has=u=>!!(P.units[u]||P.manual[u]);
 const MORB_T=A.MORB;
 const blankM=()=>({scopy:{},ot:{},minor:{},gw:{},opd:{},res:{},morb:[],pan:[],ca:[],pkg:{}});
 const nv=v=>+v||0;
+const mNeed=t=>!!t&&A.mgr(t).includes(2),mN=x=>nv(x.n)||(mNeed(x.t)&&x.n!=='0'?1:0);   // a morbidity with grades is entered one patient at a time
 function manualR(m){
   const r={manual:true,morb:{},morbNote:{},scopy:{},ot:{},res:{},pkg:{},pan:[],ca:[],dis:[],gaps:[]};
-  (m.morb||[]).filter(x=>x.t&&nv(x.n)).forEach(x=>{r.morb[x.t]=Array(nv(x.n)).fill({});if(x.g)r.morbNote[x.t]=x.g});
+  (m.morb||[]).filter(x=>x.t&&mN(x)).forEach(x=>{const free=!x.cd&&!x.sh&&/clav|south|grade/i.test(x.g||'');   // grades typed as text, as older entries have them
+    r.morb[x.t]=(r.morb[x.t]||[]).concat(Array(mN(x)).fill({cd:x.cd,sh:x.sh,free}));if(x.g)r.morbNote[x.t]=[r.morbNote[x.t],x.g].filter(Boolean).join(' ')});
   SCOPIES.forEach(k=>r.scopy[k]={ip:0,op:0,total:nv(m.scopy[k])});
   OT_CLASSES.forEach(k=>r.ot[k]=nv(m.ot[k]));r.otTotal=OT_CLASSES.reduce((a,k)=>a+r.ot[k],0);r.otUnclassified=0;
   r.minor={ip:nv(m.minor.ip),op:nv(m.minor.op)};
@@ -48,15 +50,23 @@ function manualR(m){
     return {p:{bill:amt?amt.replace(/,/g,''):'',billN:note||''}}})});
   return r;
 }
+function morbRows(L){const pick=(i,f,l,opts,v)=>`<label class="f">${l}<select data-r="morb.${i}.${f}" ${f==='t'?'data-mt':''}>${opts.map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select></label>`,gp=(i,f,l,q,opts,v)=>`<div style="grid-column:1/-1">${A.gpF(f,l,q,pick(i,f,'',opts,v).replace(/^<label class="f">|<\/label>$/g,''),v)}</div>`;
+  return `<p style="margin:0 0 8px"><b>Total morbidities: <span id="mTot">${mTot(L)}</span></b></p>
+  ${L.map((x,i)=>{const g=x.t?A.mgr(x.t):[0,0],one=mNeed(x.t)&&mN(x)<2;return `<div class="sub-item mgi">${pick(i,'t',`<b>${i+1}. Morbidity</b>`,['',...MORB_T],x.t)}
+    ${x.t?`<div class="grid" style="margin-top:8px">${one?'':`<label class="f">Number of patients<input type="number" inputmode="numeric" min="0" data-r="morb.${i}.n" value="${esc(x.n||'')}"></label>`}${g[0]?gp(i,'cd','Clavien-Dindo classification',g[0]===2?'':'(if any)',A.CD,x.cd):''}${g[1]?gp(i,'sh','Southampton score',g[1]===2?'':'(wounds only)',A.SOUTH,x.sh):''}
+    <label class="f" style="grid-column:1/-1">Details on the slide (optional)<input data-r="morb.${i}.g" value="${esc(x.g||'')}" placeholder="${x.t==='Intra-op change of plan'?'e.g. (Whipple’s to triple bypass)':''}"></label></div>`:''}
+    <button class="sm dan" style="margin-top:8px" data-rdel="morb.${i}">Remove</button></div>`}).join('')}<button class="sm" data-radd="morb">+ Add morbidity</button>
+  <p class="note keep">Superficial thrombophlebitis needs only the number. For wound infection, dehiscence and seroma, add each patient separately with the grades.</p>`}
+const mTot=L=>String(L.filter(x=>x.t).reduce((a,x)=>a+mN(x),0)).padStart(2,'0');
 function manualView(u){
   const m=P.manual[u]=P.manual[u]||blankM();
   const num=(path,label)=>{const [a,b]=path.split('.');return `<label class="f">${esc(label)}<input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
   const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
   const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="grid" style="margin:6px 0">${fields.map(([f,l,opts])=>opts?`<label class="f">${l}<select data-r="${key}.${i}.${f}">${opts.map(o=>`<option ${o===(x[f]||'')?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`:`<label class="f">${l}<input data-r="${key}.${i}.${f}" value="${esc(x[f]||'')}"></label>`).join('')}<button class="sm dan" style="align-self:end;justify-self:start" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add</button>`;
   return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
-  <p class="note">For a unit that gave paper sheets instead of an app file. Type the counts from their sheet; leave blank for zero. Saves as you type. For morbidity grades, write them as they should appear, e.g. (Clavien Dindo Grade II, Southampton Grade IIIB).</p>
+  <p class="note">For a unit that gave paper sheets instead of an app file. Type the counts from their sheet; leave blank for zero. Saves as you type.</p>
   <div class="sub-item" id="aiBox">${aiBox(u)}</div>
-  ${sec('Morbidity',rows('morb',[['t','Type',['',...MORB_T]],['n','Number'],['g','Grades / details (optional)']]),true)}
+  ${sec('Morbidity',morbRows(m.morb||[]),true)}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
   ${sec('OT cases by classification',`<div class="grid">${OT_CLASSES.map(k=>num('ot.'+k,k)).join('')}</div>`)}
   ${sec('Minor cases, general ward &amp; OPD',`<div class="grid">${num('minor.ip','Minor – IP patients')}${num('minor.op','Minor – OPD patients')}${num('gw.adm','General ward cases (admissions)')}${num('gw.ot','OT cases (general ward)')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP done')}${num('opd.days',`OPD days (${A.opdPlan(u,P.month).fixed.length} ${A.opdPlan(u,P.month).wd}s, plus a Sunday if any)`)}<label class="f">Sunday duty<select data-m="opd.sun"><option value="">${A.opdPlan(u,P.month).sun?'By the roster: '+A.fmtW(A.opdPlan(u,P.month).sun):'By the roster: none'}</option><option value="none" ${m.opd.sun==='none'?'selected':''}>None this month</option>${A.opdPlan(u,P.month).sundays.map(d=>`<option value="${d}" ${m.opd.sun===d?'selected':''}>${A.fmtW(d)}</option>`).join('')}</select></label>${num('opd.pts','OPD patients')}${num('opd.adm','Admissions on OPD days')}${num('opd.gw','Of these, general ward (blank = same as general ward cases)')}</div>`)}
@@ -73,7 +83,8 @@ function bindManual(u){
   $('#mDel').onclick=()=>A.confirmBox(`Delete everything entered manually for Unit ${u}?`,()=>{delete P.manual[u];saveP();manualU=null;re()});
   document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch()});
   document.querySelectorAll('[data-pk]').forEach(i=>i.oninput=()=>{m.pkg[i.dataset.pk]=i.value;touch()});
-  document.querySelectorAll('[data-r]').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.');m[k][+n][f]=i.value;touch()});
+  document.querySelectorAll('[data-r]').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.');m[k][+n][f]=i.value;touch();if(k==='morb')$('#mTot').textContent=mTot(m.morb)});
+  document.querySelectorAll('[data-mt]').forEach(i=>i.onchange=()=>{const x=m.morb[+i.dataset.r.split('.')[1]],was=x.t;x.t=i.value;if(x.t!==was){const g=x.t?A.mgr(x.t):[0,0];if(!g[0])x.cd='';if(!g[1])x.sh='';if(mNeed(x.t))x.n='1';else if(mNeed(was))x.n=''}touch();re()});
   document.querySelectorAll('[data-radd]').forEach(b=>b.onclick=()=>{m[b.dataset.radd].push({});touch();re()});
   document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{const[k,n]=b.dataset.rdel.split('.');m[k].splice(+n,1);touch();re()});
 }
@@ -145,7 +156,7 @@ Reply with only one JSON object of this shape. Leave a key out when the sheets d
  "gw": {"adm": general ward admissions, "ot": OT cases in the general ward, "srpE": cases eligible for SRP, "srpD": SRP done},
  "opd": {"days": number of OPD days, "pts": total OPD patients, "adm": total admissions on the unit's OPD days, "gw": how many of those were general ward, only if given separately},
  "res": {new resources used; keys exactly from: ${L(RESOURCES)}},
- "morb": [{"t": one of ${L(MORB_T)}, "n": number of patients, "g": grades as they should appear on the slide, e.g. "(Clavien Dindo Grade II, Southampton Grade IIIB)"}],
+ "morb": [{"t": one of ${L(MORB_T)}, "n": number of patients, "cd": Clavien-Dindo grade, one of ${L(A.CD.slice(1))}, "sh": Southampton grade, one of ${L(A.SOUTH.slice(1))}, "g": short detail for the slide if any, without names}]; for Surgical site infection, Wound dehiscence and Seroma give one entry per patient with n 1; leave "cd" and "sh" out when the sheet does not give them; Superficial thrombophlebitis has no grades,
  "pan": [{"ip": 8-digit IP number, "dx": diagnosis, "a": "Mild" | "Moderate" | "Severe" (revised Atlanta), "ab": antibiotics used and reason}],
  "ca": [{"dx": carcinoma case, "p": procedure, "y": lymph node yield like "5/24", "s": the standard}],
  "pkg": {general ward package bills, only when per-patient amounts are listed; keys exactly from: ${L(PACKAGES.slice(1))}; each value a list like ["26685 (ABARK)", "19850"]},
@@ -160,7 +171,7 @@ function applyAI(u,j){
   const pick=(list,k)=>list.find(x=>x.toLowerCase()===String(k).toLowerCase().trim());
   const nums=(k,keys)=>{const o=j[k];if(!o||typeof o!=='object')return;Object.entries(o).forEach(([kk,v])=>{const key=pick(keys,kk);if(key&&v!==null&&v!==''&&isFinite(+v)){m[k][key]=String(Math.round(+v));n++}})};
   nums('ot',OT_CLASSES);nums('scopy',SCOPIES);nums('minor',['ip','op']);nums('gw',['adm','ot','srpE','srpD']);nums('opd',['days','pts','adm','gw']);nums('res',RESOURCES);
-  if(Array.isArray(j.morb)&&j.morb.length){m.morb=j.morb.map(x=>({t:pick(MORB_T,x.t||'')||'Other',n:String(Math.round(+x.n)||''),g:String(x.g||'')+(pick(MORB_T,x.t||'')?'':` ${x.t||''}`)}));n+=m.morb.length}
+  if(Array.isArray(j.morb)&&j.morb.length){m.morb=j.morb.map(x=>({t:pick(MORB_T,x.t||'')||'Other',n:String(Math.round(+x.n)||''),cd:pick(A.CD.slice(1),x.cd||'')||'',sh:pick(A.SOUTH.slice(1),x.sh||'')||'',g:String(x.g||'')+(pick(MORB_T,x.t||'')?'':` ${x.t||''}`)}));n+=m.morb.length}
   if(Array.isArray(j.pan)&&j.pan.length){m.pan=j.pan.map(x=>({ip:String(x.ip||'').replace(/\D/g,''),dx:String(x.dx||''),a:pick(['Mild','Moderate','Severe'],x.a||'')||'',ab:String(x.ab||'')}));n+=m.pan.length}
   if(Array.isArray(j.ca)&&j.ca.length){m.ca=j.ca.map(x=>({dx:String(x.dx||''),p:String(x.p||''),y:String(x.y||''),s:String(x.s||'')}));n+=m.ca.length}
   if(j.pkg&&typeof j.pkg==='object')Object.entries(j.pkg).forEach(([k,v])=>{const key=pick(PACKAGES.slice(1),k);const arr=Array.isArray(v)?v:String(v||'').split('\n');if(key&&arr.filter(Boolean).length){m.pkg[key]=arr.map(String).filter(Boolean).join('\n');n++}});
@@ -290,7 +301,7 @@ function opdCal(t){const T=Object.fromEntries(t.T.map(x=>[x.u,x])),lead=(A.wdOf(
     const sum=all.reduce((a,u)=>a+on(u,d).filter(A.opdHas).reduce((b,x)=>b+(+x.n||0),0),0);
     return {d,k,t:`${A.fmtW(d)}: ${m}${nums.join(', ')}`,u:all.join('+')||q||'?',n:k==='gap'?'missing':k==='two'?'overlap':k==='ask'?'check':k==='no'?'':all.some(hand)?'✓':sum}};
   const L=T.I.pl.all.map(cell),cur=L.find(x=>x.d===calD)||null,has=k=>L.some(x=>x.k===k);
-  return `<div class="ocal" role="grid" aria-label="OPD days of ${esc(mLabel(P.month))}">${UNITS.map((u,i)=>`<span class="och">${['Mon','Tue','Wed','Thu','Fri','Sat'][i]}<b>${u}</b></span>`).join('')}<span class="och">Sun<b>roster</b></span>${'<span></span>'.repeat(lead)}${L.map(x=>`<button class="oc ${x.k}" data-cd="${x.d}" aria-label="${esc(x.t)}" aria-pressed="${x.d===calD}"><i>${+x.d.slice(8)}</i><b>${x.u}</b><small>${x.n}</small></button>`).join('')}</div>
+  return `<div class="ocal" role="grid" aria-label="OPD days of ${esc(mLabel(P.month))}">${UNITS.map((u,i)=>`<span class="och">${['Mon','Tue','Wed','Thu','Fri','Sat'][i]}<b>${u}</b></span>`).join('')}<span class="och sun">Sun<b>roster</b></span>${'<span></span>'.repeat(lead)}${L.map(x=>`<button class="oc ${x.k}${A.wdOf(x.d)===0?' sun':''}" data-cd="${x.d}" aria-label="${esc(x.t)}" aria-pressed="${x.d===calD}"><i>${+x.d.slice(8)}</i><b>${x.u}</b><small>${x.n}</small></button>`).join('')}</div>
     <p class="note keep" id="calT" aria-live="polite">${cur?esc(cur.t):'Tap a day for details. The small number is the patients seen.'}</p>
     <p class="ockey note keep">${[['ok','entered'],['gap','missing'],['two','overlap'],['ask','total does not match'],['no','not yet, or unit not loaded']].filter(x=>has(x[0])).map(([k,l])=>`<span><i class="oc ${k}"></i>${l}</span>`).join('')}</p>`}
 /* the presenter changes the roster: one Sunday and its unit; every later Sunday follows, on every phone */
@@ -326,12 +337,12 @@ let lyPrev={};const lastYear=m=>(+m.slice(0,4)-1)+m.slice(4),lyOf=k=>k in lyPrev
 function readPrev(deck){const o={};deck.slides.forEach(sl=>{const T=norm([titleOf(sl),shapeText(sl)].join(' '));An(sl.doc,'tbl').forEach(tbl=>{const rows=rowsOf(tbl);if(!rows.length)return;const H=rows[0].map(textOf),c=norm(H.join(' | ')).includes('CLASSIFICATION');if(!c&&!T.includes('ENDOSCOP'))return;
   rows.slice(1).forEach(r=>{const l=norm(textOf(r[0])),k=(c?'c|':'e|')+(isTotal(l)?'T':c?l:scKey(l)||l);r.forEach((x,i)=>{const u=i&&(isTotal(H[i])?'T':unitOf(H[i]));if(u)o[k+'|'+u]=firstNum(textOf(x))})})})});return o}
 const scKey=l=>l.includes('UGI')||l.includes('ENDO')?'UGI scopy':l.includes('COLON')?'Colonoscopy':l.includes('SIGMOID')?'Sigmoidoscopy':null;
-function morbLines(u,r){const mo=slideMorb(u,r.morb),L=[];Object.entries(mo).forEach(([t,l])=>{const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);const note=r.morbNote&&r.morbNote[t];L.push(`${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}${note?' '+note:''}`)});return L}
+function morbLines(u,r){const L=[];A.mgSort(Object.entries(slideMorb(u,r.morb))).forEach(([t,l],i)=>L.push(...(i?['']:[]),...A.mgLines(t,l,r.morbNote&&r.morbNote[t])));return L}
 function slideTables(){const R={};UNITS.forEach(u=>R[u]=RU(u));const has1=UNITS.filter(u=>R[u]),tot=f=>has1.reduce((a,u)=>a+f(R[u]),0),val=(u,f)=>R[u]?f(R[u]):'?',morbN=r=>Object.values(r.morb).reduce((a,x)=>a+x.length,0);
   const pv=(n,k)=>tpl||lyInfo?`${n} (${lyOf(k)})`:n,cols=(L,p,f)=>L.map(([k,lab])=>[lab,...UNITS.map(u=>R[u]?pv(f(R[u],k),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|${u}`):'?'),pv(tot(r=>f(r,k)),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|T`)]);
   const rows=fs=>[...UNITS.map(u=>[u,...fs.map(f=>val(u,f))]),['Total',...fs.map(tot)]],num=n=>n===1?'1':String(n),uh=['Unit'];
   const inc=usgIn()&&(usgN().length||tplUsg),RS=RESOURCES.filter(k=>k!==USG||inc),pn=(r,ks)=>ks.reduce((a,k)=>a+(r.pkg[k]||[]).length,0);
-  const T=[{k:'mo',t:'Morbidity',n:tot(morbN),head:['Unit','Morbidities','Total'],rows:UNITS.map(u=>[u,R[u]?morbLines(u,R[u]).join('\n')||'NIL':'?',val(u,morbN)])},
+  const T=[{k:'mo',t:'Morbidity',n:tot(morbN),head:['Unit','Morbidities','Total'],rows:UNITS.map(u=>[u,R[u]?morbLines(u,R[u]).filter(Boolean).join('\n')||'NIL':'?',val(u,morbN)])},
     {k:'en',t:'Endoscopies',n:tot(r=>SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0)),head:['',...UNITS,'Total'],rows:cols([...SCOPIES.map(s=>[s,s]),['T','Total']],'e',(r,k)=>k==='T'?SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0):r.scopy[k].total)},
     {k:'ot',t:'OT cases by classification',n:tot(r=>r.otTotal-r.otUnclassified),head:['',...UNITS,'Total'],rows:cols([...OT_CLASSES.map(c=>[c,c]),['T','Total']],'c',(r,k)=>k==='T'?r.otTotal-r.otUnclassified:r.ot[k])},
     {k:'mi',t:'Minor cases',n:tot(r=>r.minor.ip+r.minor.op),head:[...uh,'IP patients','OPD patients','Total'],rows:rows([r=>r.minor.ip,r=>r.minor.op,r=>r.minor.ip+r.minor.op])},
@@ -621,8 +632,8 @@ async function build(){
     sps.filter(sp=>sp!==body).forEach(sp=>{if(textOf(sp).trim())setParas(Pn(sp,'txBody')[0],[''])});
     let lines;
     if(!R[u])lines=['?'];
-    else{const mo=slideMorb(u,R[u].morb),tot=Object.values(mo).reduce((a,x)=>a+x.length,0);lines=[];
-      Object.entries(mo).forEach(([t,l])=>{const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);const note=R[u].morbNote&&R[u].morbNote[t];lines.push(`${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}${note?' '+note:''}`,'')});
+    else{const tot=Object.values(R[u].morb).reduce((a,x)=>a+x.length,0);lines=morbLines(u,R[u]);if(lines.length)lines.push('');
+      if(lines.some(x=>/Grade \?/.test(x)))warn.push(`Unit ${u}: a morbidity has no Clavien Dindo or Southampton grade. The slide shows “?” there.`);
       if(!lines.length)lines.push('NIL','');lines.push(`TOTAL NUMBER OF MORBIDITIES: ${tot}`)}
     setParas(Pn(body,'txBody')[0],lines);mark(sl);
   });
