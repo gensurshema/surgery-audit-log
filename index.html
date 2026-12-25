@@ -272,7 +272,7 @@ details.more[open]>summary::after{transform:rotate(90deg)}
   <div class="sub">
     <span>Unit</span><select id="unitSel" aria-label="Unit"></select>
     <span>Month</span><select id="monthSel" aria-label="Month"></select>
-    <span id="demoTag"></span><span style="margin-left:auto;opacity:.7;padding:10px 8px 10px 16px;margin-right:-8px;border-radius:10px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none" id="ver"></span>
+    <span id="demoTag"></span><span style="margin-left:auto;opacity:.7;padding:10px 8px 10px 16px;margin-right:-8px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none" id="ver"></span>
   </div>
 </header>
 <main id="app"><p>Loading…</p></main>
@@ -303,7 +303,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.0.2';
+const VERSION='4.0.3';
 
 /* ---------- storage ---------- */
 let S;
@@ -1580,9 +1580,8 @@ function bindMgr(){
 }
 /* the manager's page has no button. One finger on Backup and another on the version number, held for 2 seconds;
    on a computer, Shift and a long press on the version number. This only keeps it out of sight: the access key guards it. */
-(()=>{let t=0;const V=$('#ver'),B=document.querySelector('nav button[data-v=more]'),HOLD=2000,
-    mark=on=>{V.style.color=on?'#1c1c1e':'';V.style.background=on?'#ffd84d':'';V.style.opacity=on?'1':'.7'},
-    off=()=>{clearTimeout(t);t=0;mark(false)},start=()=>{if(!t){t=setTimeout(go,HOLD);mark(true)}},
+(()=>{let t=0;const V=$('#ver'),B=document.querySelector('nav button[data-v=more]'),HOLD=2000,   // nothing on screen changes while holding: that would give it away
+    off=()=>{clearTimeout(t);t=0},start=()=>{if(!t)t=setTimeout(go,HOLD)},
     go=()=>{off();if(editing||document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on'))return;
       try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
       const eat=e=>{e.preventDefault();e.stopPropagation()};addEventListener('click',eat,true);   // letting go must not press Backup
@@ -2050,6 +2049,7 @@ $('#ver').textContent='v'+VERSION;
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears. */
 const NEWS=[
+ ['4.0.3',[]],
  ['4.0.2',[]],
  ['4.0.1',['<b>Log together as a unit.</b> Go to Backup → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.','<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.','Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back.']],
  ['4.0',[]],
