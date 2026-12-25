@@ -12,7 +12,7 @@ UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
 /* ---------- view only until the presenter key is entered (each time the app is opened) ---------- */
 let edit=false;
-const EDIT='#pF,#pT,[data-ph],[data-man],[data-rmu]';
+const EDIT='#pF,#pT,[data-ph],[data-man],[data-rmu],[data-ns]';
 const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
 const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();toast('Editing is on');then&&then()},WHY);
 ['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
@@ -251,6 +251,15 @@ function checks(u){
   }
   return {r,L};
 }
+/* patients who may be the same person, in one unit or across units */
+const pairs=()=>{const N=new Set(P.notSame||[]);return A.same?A.same.list(UNITS.filter(u=>P.units[u]).map(u=>({...P.units[u],unit:u})),P.month).filter(x=>!N.has(x.ids.join('|'))):[]};
+const pairLine=x=>`${A.same.title(x)}: ${[x.a,x.b].filter(Boolean).map(z=>A.same.who(z,1)).join(' and ')}. ${x.why.join(', ')}.`;
+function sameBox(){const L=pairs();if(!L.length)return UNITS.some(u=>P.units[u])?'<p><span class="tag ok">OK</span> No patient seems to be entered twice.</p>':'';
+  const cross=L.filter(x=>x.b&&x.a.u!==x.b.u).length;
+  return `<details class="sub-item" id="pSame" data-acc="chk" ${L.length<6?'open':''}><summary><b>${L.length} possible double ${L.length>1?'entries':'entry'}</b>${cross?` · ${cross} between units`:''}</summary>
+    <p class="note keep">Similar names, dates, operations or IP numbers. Ask the unit to check the file. Nothing is changed by itself.</p>
+    ${L.map(x=>`<div class="sub-item"><b>${esc(A.same.title(x))}</b> ${x.lvl===3?'<span class="tag w">likely</span>':''}${[x.a,x.b].filter(Boolean).map(z=>`<div>${esc(A.same.who(z,1))}</div>`).join('')}<div class="note keep">${esc(x.why.join(', '))}</div>${x.b?`<button class="sm" data-ns="${esc(x.ids.join('|'))}">Checked: hide this</button>`:''}</div>`).join('')}
+    <button class="sm" id="pSameC">Copy this list</button></details>`}
 const lvlTag={bad:'Error',warn:'Check',info:'Info'};
 
 /* ---------- view ---------- */
@@ -280,7 +289,8 @@ function view(){
   </tbody></table>
 
   ${loaded.length?`<h3>2 · Checks</h3>
-  ${loaded.map(u=>`<details class="sub-item"><summary><b>Unit ${u}</b> · ${nIssues(u)?nIssues(u)+' item(s) to check':'no problems found'}</summary>
+  ${sameBox()}
+  ${loaded.map(u=>`<details class="sub-item" data-acc="chk"><summary><b>Unit ${u}</b> · ${nIssues(u)?nIssues(u)+' item(s) to check':'no problems found'}</summary>
     <ul>${C[u].L.map(([l,t])=>`<li><b style="color:${l==='bad'?'var(--bad)':l==='warn'?'inherit':'var(--mut)'}">${lvlTag[l]}:</b> ${esc(t)}</li>`).join('')}</ul>
     <button class="sm" data-cpu="${u}">Copy list to send to Unit ${u}</button></details>`).join('')}
 
@@ -329,6 +339,8 @@ function bind(){
       dialog(`<p><b>Loaded:</b> ${got.length?got.map(u=>'Unit '+u).join(', '):'none'}.</p>${empty.length?`<p>No entries for ${esc(mLabel(P.month))} yet: ${empty.map(u=>'Unit '+u).join(', ')}.</p>`:''}${r.bad.length?`<p class="warn">${r.bad.map(esc).join('<br>')}</p>`:''}<button id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());
     }catch(e){busy='';re();toast(e.message)}};
   document.querySelectorAll('[data-rmu]').forEach(b=>b.onclick=()=>{delete P.units[b.dataset.rmu];saveP();result=null;re()});
+  document.querySelectorAll('[data-ns]').forEach(b=>b.onclick=()=>{P.notSame=[...(P.notSame||[]),b.dataset.ns];saveP();re();toast('Hidden')});
+  if($('#pSameC'))$('#pSameC').onclick=async()=>{const t=`Audit ${mLabel(P.month)}: please check these\n`+pairs().map((x,i)=>`${i+1}. ${pairLine(x)}`).join('\n');try{await navigator.clipboard.writeText(t);toast('Copied – paste it in WhatsApp')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
   document.querySelectorAll('[data-cpu]').forEach(b=>b.onclick=async()=>{const u=b.dataset.cpu,c=checks(u);
     const t=`Audit ${mLabel(P.month)} – Unit ${u}: please fix\n`+c.L.filter(x=>x[0]!=='info').map(([l,t],i)=>`${i+1}. ${t}`).join('\n');
     try{await navigator.clipboard.writeText(t);toast('Copied – paste it in WhatsApp')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}});
@@ -407,8 +419,8 @@ const withPrev=(n,old)=>`${n} (${firstNum(old)})`;
 /* ---------- what each slide needs ---------- */
 const PKMAP=[[/ROBOTIC CHOLECYSTECTOMY/,['Robotic cholecystectomy']],[/LAPAROSCOPIC CHOLECYSTECTOMY/,['Laparoscopic cholecystectomy']],
   [/LAPAROSCOPIC VENTRAL/,['Laparoscopic ventral hernioplasty']],[/OPEN VENTRAL/,['Open ventral hernioplasty']],
-  [/LAPAROSCOPIC HERNIOPLASTY/,['Laparoscopic hernioplasty – unilateral','Laparoscopic hernioplasty – bilateral']],
-  [/OPEN HERNIOPLASTY/,['Open hernioplasty – unilateral','Open hernioplasty – bilateral']],
+  [/LAPAROSCOPIC (INGUINAL )?HERNIOPLASTY/,['Laparoscopic hernioplasty – unilateral','Laparoscopic hernioplasty – bilateral']],
+  [/OPEN (INGUINAL )?HERNIOPLASTY/,['Open hernioplasty – unilateral','Open hernioplasty – bilateral']],
   [/APPENDICECTOMY/,['Appendicectomy']],[/FISTULECTOMY/,['Fistulectomy']],[/MASTECTOMY/,['Modified radical mastectomy']],
   [/HEMORRHOIDECTOMY|HAEMORRHOIDECTOMY/,['Hemorrhoidectomy']],[/AMPUTATION/,['Amputations']],[/\bSSG\b/,['SSG']],
   [/OTHER GI/,['Other GI surgery']],[/REVISED SURGERY PACKAGE/,['Revised surgery package list']]];
@@ -444,7 +456,8 @@ async function build(){
     setParas(Pn(body,'txBody')[0],lines);mark(sl);
   });
 
-  /* tables */
+  /* tables. Whatever the app cannot fill is named in the warnings: last month's figures must never stay unnoticed */
+  const pkSeen=new Set(),left=(sl,what)=>warn.push(`Slide ${deck.slides.indexOf(sl)+1}: ${what} is not something the app records, so last month's figures are still there. Correct it by hand.`);
   deck.slides.forEach(sl=>{
     const T=norm([titleOf(sl),shapeText(sl)].join(' '));
     An(sl.doc,'tbl').forEach(tbl=>{
@@ -454,12 +467,12 @@ async function build(){
       const byUnitRows=fill=>{let did=false;rows.forEach(r=>{const u=unitOf(textOf(r[0]));if(u){fill(r,u);did=true}else if(isTotal(textOf(r[0]))){fill(r,'T');did=true}});if(did)mark(sl)};
       if(H.includes('CLASSIFICATION')){
         rows.slice(1).forEach(r=>{const lab=norm(textOf(r[0]));
-          const key=isTotal(lab)?'T':OT_CLASSES.find(c=>norm(c)===lab);if(!key)return;
+          const key=isTotal(lab)?'T':OT_CLASSES.find(c=>norm(c)===lab);if(!key){if(lab)left(sl,`“${lab}”`);return}
           const f=key==='T'?(x=>x.otTotal-x.otUnclassified):(x=>x.ot[key]);
           r.forEach((c,i)=>{if(!i)return;const u=cols[i];if(u==='T')setCell(c,withPrev(tot(f),textOf(c)));else if(u)setCell(c,R[u]?withPrev(f(R[u]),textOf(c)):'?')})});mark(sl);
       }else if(T.includes('ENDOSCOP')){
         rows.slice(1).forEach(r=>{const lab=norm(textOf(r[0]));
-          const key=isTotal(lab)?'T':lab.includes('UGI')||lab.includes('ENDO')?'UGI scopy':lab.includes('COLON')?'Colonoscopy':lab.includes('SIGMOID')?'Sigmoidoscopy':null;if(!key)return;
+          const key=isTotal(lab)?'T':lab.includes('UGI')||lab.includes('ENDO')?'UGI scopy':lab.includes('COLON')?'Colonoscopy':lab.includes('SIGMOID')?'Sigmoidoscopy':null;if(!key){if(lab)left(sl,`“${lab}”`);return}
           const f=key==='T'?(x=>SCOPIES.reduce((a,s)=>a+x.scopy[s].total,0)):(x=>x.scopy[key].total);
           r.forEach((c,i)=>{if(!i)return;const u=cols[i];if(u==='T')setCell(c,withPrev(tot(f),textOf(c)));else if(u)setCell(c,R[u]?withPrev(f(R[u]),textOf(c)):'?')})});mark(sl);
       }else if(H.includes('IP PATIENTS')){
@@ -472,7 +485,7 @@ async function build(){
         const fs=[x=>x.opdDays,x=>x.opdPts,x=>x.adm,x=>x.gwAdm];
         byUnitRows((r,u)=>fs.forEach((f,i)=>r[i+1]&&setCell(r[i+1],u==='T'?tot(f):val(u,f))));
       }else if(H.includes('RFA')){
-        const fs=rows[0].slice(1).map(c=>{const h=norm(textOf(c));if(isTotal(h))return x=>RESOURCES.reduce((a,k)=>a+x.res[k],0);const k=RESOURCES.find(k=>norm(k)===h);return k?(x=>x.res[k]):null});
+        const fs=rows[0].slice(1).map(c=>{const h=norm(textOf(c));if(isTotal(h))return x=>RESOURCES.reduce((a,k)=>a+x.res[k],0);const k=RESOURCES.find(k=>norm(k)===h);if(!k&&h)left(sl,`the column “${h}”`);return k?(x=>x.res[k]):null});
         byUnitRows((r,u)=>fs.forEach((f,i)=>f&&r[i+1]&&setCell(r[i+1],u==='T'?tot(f):val(u,f))));
       }else if(T.includes('PANCREATITIS')){
         const L=rows.map(r=>norm(textOf(r[0])));
@@ -484,9 +497,9 @@ async function build(){
         const fs=[p=>p.dx,p=>p.caP,p=>p.caY,p=>p.caS];
         byUnitRows((r,u)=>{if(u==='T')return;const c=R[u]?R[u].ca:null;fs.forEach((f,i)=>r[i+1]&&setCell(r[i+1],!c?'?':!c.length?'Nil':numbered(c.map(p=>f(p)||'-'))))});
       }else{
-        const pk=PKMAP.find(([re])=>re.test(T));if(!pk)return;
-        const keys=pk[1],ncol=rows[0].length;
-        byUnitRows((r,u)=>{if(u==='T')return;
+        const pk=PKMAP.find(([re])=>re.test(T));if(!pk){if(rows.some(r=>unitOf(textOf(r[0]))))left(sl,`“${(titleOf(sl)||H).slice(0,60)}”`);return}
+        const keys=pk[1];keys.forEach(k=>pkSeen.add(k));const ncol=rows[0].length;
+        byUnitRows((r,u)=>{if(u==='T'){const n=tot(x=>keys.reduce((a,k)=>a+(x.pkg[k]||[]).length,0));r.slice(1).forEach(c=>{if(textOf(c).trim())setCell(c,n)});return}
           if(!R[u]){r.slice(1).forEach(c=>setCell(c,'?'));return}
           const lists=keys.map(k=>R[u].pkg[k]||[]),n=lists.reduce((a,l)=>a+l.length,0);
           if(r[1])setCell(r[1],n||'Nil');
@@ -497,6 +510,8 @@ async function build(){
       }
     });
   });
+
+  A.PACKAGES.slice(1).filter(k=>!pkSeen.has(k)).forEach(k=>{const n=tot(x=>(x.pkg[k]||[]).length);if(n)warn.push(`${k}: ${n} patient${n>1?'s':''}, but last month's presentation has no slide for it. Add one by hand.`)});
 
   /* photo sections */
   const idxOf=re=>deck.slides.findIndex(sl=>re.test(titleOf(sl)+' '+shapeText(sl)));

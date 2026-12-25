@@ -94,6 +94,16 @@ button:active:not(:disabled),.pt:active,.chk label:active{transform:scale(.97)}
 nav button:active{transform:scale(.92)}
 .pt:active{background:var(--card)}
 button:disabled{opacity:.5}
+.fx{padding:5px 0}.atr{margin-top:8px}.ath{display:block;padding-bottom:4px}
+.att{padding-bottom:4px}.att details{border-top:1px solid rgba(128,128,128,.3)}
+.att summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-weight:600}
+.att summary::-webkit-details-marker{display:none}
+.att summary::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.att details[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}.atb{padding:0 0 12px}
+@media(max-width:350px){.stat.stat.stat.stat{grid-template-columns:repeat(2,1fr)}}
+.nmh{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+#tourCard img{display:block;width:200px;max-width:100%;height:auto;margin:4px auto 10px;border-radius:12px;border:1px solid var(--line,#ddd)}
+.nmi{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;width:100%;margin:0 0 8px;font-weight:400;height:auto;white-space:normal}
 #unitSel:disabled{opacity:1;color:inherit;-webkit-text-fill-color:currentColor;background-image:none;padding-right:14px}
 .ghost{position:fixed;top:0;bottom:0;overflow:hidden;pointer-events:none;z-index:4}
 .ghost>main{margin:0;max-width:none}
@@ -214,7 +224,6 @@ dialog{padding:20px}
 .sticky{border-top:.5px solid var(--sep);border-radius:0;margin:0 -16px;padding:10px 16px}
 @media(prefers-reduced-motion:reduce){#add,nav .ic,#topbar{transition:none}}
 
-a.vid{display:inline-block;padding:10px 0;min-height:24px}
 /* simple view */
 /* patient cards with shortcuts, tappable tiles and tags, folded form sections */
 .pc{background:var(--bg);border-radius:16px;margin:10px 0;box-shadow:var(--shadow);overflow:hidden}
@@ -304,7 +313,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.3';
+const VERSION='4.4';
 
 /* ---------- storage ---------- */
 let S;
@@ -682,7 +691,7 @@ function vForm(){
     ${lockedFor(p)?'':'<button class="pri grow" id="savePt">Save</button>'}
     ${p._new||!canDel()?'':'<button class="dan" id="delPt">Delete</button>'}
   </div>
-  ${p._new?'':isMaster()?'<p><button class="txt" id="verPt">Earlier versions</button></p>':canDel()?'':'<p class="note keep">Only the unit\'s master key can delete a patient.</p>'}`;
+  ${p._new?'':isMaster()?'<p><button class="txt" id="verPt">Earlier versions and who changed them</button></p>':canDel()?'':'<p class="note keep">Only the unit\'s master key can delete a patient.</p>'}`;
 }
 function dHint(p){
   const pb=problems({...p,procs:[]});if(pb.length)return `<b style="color:var(--bad)">${pb.map(esc).join('. ')}</b>`;
@@ -891,8 +900,131 @@ function compute(m,D=S){
   R.dis=P.filter(p=>p.discharged&&inm(p.dod)&&p.type!=='OP').sort((a,b)=>(a.dod+(a.t1||'')).localeCompare(b.dod+(b.t1||'')));
   R.who=ot.sort((a,b)=>(a.date+(a.who||'')).localeCompare(b.date+(b.who||'')));
   R.gaps=P.filter(p=>relevant(p,m)&&gaps(p).length);
+  /* the names behind each number, in the same order as the report */
+  const st=p=>p.type==='OP'?'OP':'IP',it=(p,date,what,x)=>({id:p.id,name:p.name,ip:p.ip,st:st(p),date,what,dx:p.dx,...x}),nm=x=>it(x.p,x.date,x.name),G=(t,items)=>({t,items:items.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''))});
+  const mp=(p,x)=>(p.procs||[]).map(z=>z.date).filter(d=>d&&(!x.date||d<=x.date)).sort().pop();   // the operation before it
+  const od1=x=>({sid:x.id,name:x.name,ip:x.ip,st:'OP',date:x.date,what:x.t,dx:x.n});
+  R.lists={
+    morb:{t:'Morbidity',g:Object.entries(R.morb).map(([t])=>G(t,P.flatMap(p=>(p.morb||[]).filter(x=>x.type===t&&inm(x.date||p.doa)).map(x=>it(p,mp(p,x)||x.date||p.doa,[(p.procs||[]).map(z=>z.name).filter(Boolean).join(', '),x.date&&mp(p,x)!==x.date&&'noted '+fmtD(x.date),x.cd&&'Clavien Dindo '+x.cd,x.sh&&'Southampton '+x.sh].filter(Boolean).join(' · '))))))},
+    scopy:{t:'Endoscopies',g:SCOPIES.map(s=>G(s,[...P.filter(p=>(p.scopies||[]).includes(s)&&inm(scDate(p))).map(p=>it(p,scDate(p),s)),...D.scopies.filter(x=>x.t===s&&inm(x.date)).map(od1)]))},
+    ot:{t:'OT cases by classification',g:[...OT_CLASSES.map(c=>G(c,ot.filter(x=>x.otClass===c).map(nm))),G('No classification yet (not counted)',ot.filter(x=>!x.otClass).map(nm))]},
+    minor:{t:'Minor cases',g:[G('IP patients',minor.filter(x=>x.p.type!=='OP').map(nm)),G('OPD patients',[...minor.filter(x=>x.p.type==='OP').map(nm),...D.scopies.filter(x=>x.t==='Minor procedure'&&inm(x.date)).map(od1)])]},
+    gw:{t:'General ward and SRP',g:[G('General ward cases',adm.filter(p=>p.room==='General Ward').map(p=>it(p,p.doa,'Admitted'))),G('OT cases (general ward)',gwOt.map(nm)),G('Eligible for SRP',gwOt.filter(x=>x.srpE).map(nm)),G('SRP done',gwOt.filter(x=>x.srpD).map(nm))]},
+    adm:{t:'Admissions',g:[G('Total admissions',adm.map(p=>it(p,p.doa,p.room||'')))]},
+    pan:{t:'Acute pancreatitis',g:[G('Acute pancreatitis',R.pan.map(p=>it(p,p.doa,[p.panA,'Antibiotics: '+(p.panAb||'Nil')].filter(Boolean).join(' · '))))]},
+    ca:{t:'Lymph node yield',g:[G('Carcinoma operated',R.ca.map(p=>it(p,((p.procs||[]).find(x=>inm(x.date))||{}).date,[p.caP,'LN '+(p.caY||'?')].filter(Boolean).join(' · '))))]},
+    pkg:{t:'Cost slides (general ward)',g:Object.entries(R.pkg).map(([k,l])=>G(k,l.map(x=>it(x.p,x.proc.date,[x.proc.name,x.p.bill?rupee(x.p.bill):'bill missing'].join(' · ')))))},
+    res:{t:'New resources',g:RESOURCES.map(r=>G(r,P.filter(p=>(p.res||[]).includes(r)&&(p.procs||[]).concat([{date:p.doa}]).some(x=>inm(x.date))).map(p=>it(p,((p.procs||[]).find(x=>inm(x.date))||{}).date||p.doa,(p.procs||[]).map(z=>z.name).filter(Boolean).join(', ')))))},
+    dis:{t:'Discharges',g:[G('Discharged this month',R.dis.map(p=>it(p,p.dod,delay(p)===null?'':'T2 − T1: '+delay(p)+' min')))]}};
   return R;
 }
+
+/* ---------- the names behind each number of the report, to be checked by the unit ---------- */
+let nmK='scopy';
+const NMK='sal.names';
+const nmLoad=()=>{try{return JSON.parse(localStorage.getItem(NMK))||{}}catch(e){return {}}};
+const nmMark=l=>{let h=5381;const t=JSON.stringify(l.g);for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)};
+const nmState=(k,l,O=nmLoad())=>{const x=O[S.unit+M+k];return !x?'':x.h===nmMark(l)?'ok':'old'};   // ticked, and nothing in the list has changed since
+const nmN=l=>l.g.reduce((a,g)=>a+g.items.length,0);
+const nmBtn=(R,k,O)=>{const l=R.lists[k],n=nmN(l);if(!n)return '';const s=nmState(k,l,O);return ` <button class="sm noprint" data-nm="${k}" style="margin-left:6px;vertical-align:middle">${s==='ok'?'✓ Checked':s==='old'?'Changed: check again':'Check names'}</button>`};
+function vNames(){
+  const R=compute(M),l=R.lists[nmK]||R.lists.scopy,ks=Object.keys(R.lists).filter(k=>nmN(R.lists[k])),i=ks.indexOf(nmK),nx=ks[i+1],s=nmState(nmK,l),tw=new Set(sameList(M).flatMap(x=>x.ids));
+  const one=x=>`<button class="nmi" ${x.id?`data-nid="${x.id}"`:`data-sid="${x.sid}"`}><span><b>${esc(x.name||'No name')}</b> <span class="tag">${x.st}</span>${tw.has(x.id||x.sid)?' <span class="tag w">may be entered twice</span>':''}</span>
+    <span>${x.date?fmtD(x.date):'<span class="tag w">no date</span>'}${x.what?' · '+esc(x.what):''}</span><span class="note keep" style="margin:0">${x.dx?esc(x.dx):'<span class="tag w">no diagnosis</span>'} · ${x.ip?'IP '+esc(x.ip):'no IP number'}</span></button>`;
+  return `<div class="row"><button id="nmB">← Report</button><h2 class="grow" style="margin:0">${esc(l.t)}</h2></div>
+  <p class="note keep">${esc(mLabel(M))}, by date of ${{adm:'admission',dis:'discharge',pan:'admission'}[nmK]||'procedure'}. Tap a name to open and correct it.</p>
+  ${l.g.filter(g=>g.items.length).map(g=>{const ip=g.items.filter(x=>x.st==='IP').length,op=g.items.length-ip;return `<h3>${esc(g.t)}: ${g.items.length}${ip&&op?` (${ip} IP, ${op} OP)`:''}</h3>${g.items.map(one).join('')}`}).join('')||'<p>Nobody in this list.</p>'}
+  ${l.g.some(g=>!g.items.length)&&l.g.length>1?`<p class="note keep" style="margin-top:14px"><b>None:</b> ${l.g.filter(g=>!g.items.length&&!/not counted/.test(g.t)).map(g=>esc(g.t)).join(', ')}</p>`:''}
+  <div class="chk" style="margin:16px 0 8px"><label><input type="checkbox" id="nmC" ${s==='ok'?'checked':''}>I have checked these names</label></div>
+  ${s==='old'?'<p class="warn">Something in this list changed since you checked it.</p>':''}
+  <div class="row"><button id="nmCp">Copy the list</button>${nx?`<button class="pri" id="nmX">Next: ${esc(R.lists[nx].t)}</button>`:'<button class="pri" id="nmD">Back to the report</button>'}</div>
+  <p class="note">The tick is kept on this phone only, and clears if the list changes.</p>`}
+function bindNames(){
+  const L=()=>compute(M).lists,back=()=>{view='report';render()};
+  $('#nmB').onclick=back;if($('#nmD'))$('#nmD').onclick=back;
+  $('#nmC').onchange=e=>{const O=nmLoad();if(e.target.checked)O[S.unit+M+nmK]={h:nmMark(L()[nmK])};else delete O[S.unit+M+nmK];try{localStorage.setItem(NMK,JSON.stringify(O))}catch(x){}};
+  if($('#nmX'))$('#nmX').onclick=()=>{const l=L(),ks=Object.keys(l).filter(k=>nmN(l[k]));nmK=ks[ks.indexOf(nmK)+1];render();scrollTo(0,0)};
+  $('#nmCp').onclick=()=>{const l=L()[nmK];copyText(`${l.t} – ${mLabel(M)} – Unit ${S.unit}\n`+l.g.filter(g=>g.items.length).map(g=>`\n${g.t}: ${g.items.length}\n`+g.items.map((x,i)=>`${i+1}. ${[x.name,x.st,x.ip&&'IP '+x.ip,fmtD(x.date),x.what,x.dx].filter(Boolean).join(' | ')}`).join('\n')).join('\n'))};
+  document.querySelectorAll('[data-nid]').forEach(b=>b.onclick=()=>{const p=S.patients.find(z=>z.id===b.dataset.nid);if(!p)return;editing=structuredClone(p);render();scrollTo(0,0)});
+  document.querySelectorAll('[data-sid]').forEach(b=>b.onclick=()=>{view='opd';render();toast('Correct it in the OPD scopies list')})}
+
+/* ---------- could two entries be the same patient? ----------
+   Looks at the name (spelling, initials, order), the IP number (one wrong or two swapped digits), the dates,
+   the operation and the diagnosis together. A similar name alone is never enough. */
+const nameC=new Map();
+function nameKey(n){
+  n=String(n||'');let r=nameC.get(n);if(r)return r;
+  let t=n.toLowerCase();const baby=/\bb\s*\/\s*o\b|\bbaby\s+(of|boy|girl)\b/.test(t);
+  t=t.replace(/\bb\s*\/\s*o\b/g,' ').replace(/\b[swdc]\s*\/\s*o\b.*$/,' ').replace(/[^a-z\s.]/g,' ').replace(/\./g,' ');
+  const T=t.split(/\s+/).filter(x=>x&&!/^(mr|mrs|ms|miss|mstr|master|dr|smt|sri|shri|baby|of|boy|girl)$/.test(x));
+  const ph=x=>x.length<2?x:x.replace(/ph/g,'f').replace(/[sz]h|z/g,'s').replace(/ch/g,'C').replace(/([tdbkgj])h/g,'$1').replace(/ck|c|q/g,'k').replace(/C/g,'c').replace(/x/g,'ks').replace(/w/g,'v').replace(/ee|ie|y/g,'i').replace(/oo|ou/g,'u').replace(/aa/g,'a').replace(/(.)\1+/g,'$1').replace(/(.)h$/,'$1');
+  r={baby,T:T.map(ph),j:T.map(ph).join('')};if(nameC.size>5000)nameC.clear();nameC.set(n,r);return r}
+const VOW=/[aeiou]/;
+function edit1(a,b){   // one letter more, less, or different, or two swapped: what kind of slip is it?
+  if(Math.abs(a.length-b.length)>1)return 0;let i=0;while(i<a.length&&a[i]===b[i])i++;let x=a.slice(i),y=b.slice(i);while(x&&y&&x.slice(-1)===y.slice(-1)){x=x.slice(0,-1);y=y.slice(0,-1)}
+  if(x.length+y.length===1)return i>=Math.min(a.length,b.length)&&/[aio]/.test(x+y)?0:.85;            // Kumar and Kumari are two names
+  if(x.length===1&&y.length===1)return VOW.test(x)&&VOW.test(y)?.85:0;                                   // Rajesh and Rakesh are two names
+  return x.length===2&&y.length===2&&x[0]===y[1]&&x[1]===y[0]?.85:0}
+function tokSim(a,b){
+  if(a===b)return a.length>1?1:.5;
+  if(a.length===1||b.length===1)return a[0]===b[0]?.5:0;
+  if(a[0]!==b[0]||Math.min(a.length,b.length)<4)return 0;
+  const sk=x=>x.replace(/[aeiou]/g,'');
+  return Math.max(edit1(a,b),sk(a).length>=4&&sk(a)===sk(b)&&a.slice(-1)===b.slice(-1)?.85:0)}
+/* 3 the same, 2 very close, 1 one name or initials in common, 0 different */
+function nameSim(x,y){
+  const a=nameKey(x),b=nameKey(y);if(!a.T.length||!b.T.length||a.baby!==b.baby)return 0;
+  if(a.j===b.j&&a.j.length>2)return 3;
+  const [s,l]=a.T.length<=b.T.length?[a.T,b.T]:[b.T,a.T],used=new Set();let full=0,ini=0,close=0;
+  for(const t of [...s].sort((p,q)=>q.length-p.length)){let bi=-1,bv=0;l.forEach((u,i)=>{if(used.has(i))return;const v=tokSim(t,u);if(v>bv){bv=v;bi=i}});
+    if(bi<0)return 0;used.add(bi);if(bv===1)full++;else if(bv===.5)ini++;else close++}
+  if(!full&&!close)return 0;
+  const left=l.filter((u,i)=>!used.has(i));
+  if(!left.length&&!ini)return close?2:3;
+  if(!left.length)return 2;
+  return 1}
+function ipNear(a,b){a=String(a||'');b=String(b||'');if(!a||a===b||a.length!==b.length)return false;const d=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i])d.push(i);
+  return d.length===1||(d.length===2&&d[1]===d[0]+1&&a[d[0]]===b[d[1]]&&a[d[1]]===b[d[0]])}
+const words=t=>new Set(String(t||'').toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(x=>x.length>3&&!/^(acute|chronic|right|left|bilateral|with|open|laparoscopic|robotic|post|status)$/.test(x)));
+const alike=(a,b)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return false;let n=0;x.forEach(w=>{if(y.has(w))n++});return n/Math.min(x.size,y.size)>=.6};
+const dayGap=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
+function samePair(p,q){
+  if((p.notSame||[]).includes(q.id)||(q.notSame||[]).includes(p.id))return null;
+  const n=nameSim(p.name,q.name),same=p.ip&&p.ip===q.ip;
+  if(same)return n||!p.name||!q.name?null:{lvl:3,k:'ip',why:['same IP number, different names: one of the two IP numbers is wrong']};   // same IP and name: found elsewhere
+  if(!n)return null;
+  const why=[n===3?'same name':n===2?'nearly the same name':'part of the name is the same'];let s=n;
+  const near=ipNear(p.ip,q.ip);if(near){s+=2;why.push('IP numbers differ by one slip')}
+  const op=(p.procs||[]).flatMap(x=>(q.procs||[]).filter(y=>x.date&&x.date===y.date&&(alike(x.name,y.name)||String(x.name||'').toLowerCase().trim()===String(y.name||'').toLowerCase().trim())).map(()=>x))[0];
+  if(op){s+=2;why.push('same operation on '+fmtD(op.date))}
+  const dx=alike(p.dx,q.dx);if(dx){s+=1;why.push('same diagnosis')}
+  const [a,b]=(p.doa||'')<=(q.doa||'')?[p,q]:[q,p],apart=a.discharged&&a.dod&&b.doa&&b.doa>=a.dod&&b.doa>a.doa;
+  if(apart&&!op){const g=dayGap(a.dod,b.doa);if(g>30||n<2||(!dx&&!(n===3&&nameKey(p.name).T.filter(t=>t.length>1).length>1)))return null;
+    return {lvl:1,k:'re',why:[why[0],...(dx?['same diagnosis']:[]),`admitted again ${g===0?'on the day of':g+' day'+(g>1?'s':'')+' after'} discharge`,...((a.morb||[]).concat(b.morb||[]).some(x=>x.type==='Readmission')?[]:['Readmission is not logged under morbidity'])]}}
+  if(p.doa&&p.doa===q.doa){s+=1;why.push('admitted the same day')}
+  if(n===3&&nameKey(p.name).T.filter(t=>t.length>1).length>1)s+=1;
+  if(s<4)return null;
+  return {lvl:s>=6?3:2,k:'pt',why}}
+/* D: one or more units' entries. Returns the pairs, the likeliest first */
+function samePatients(Ds,m){
+  const im=d=>ym(d)===m,A=[],out=[];
+  Ds.forEach(D=>(D.patients||[]).forEach(p=>{const now=im(p.doa)||im(p.dod)||(p.procs||[]).some(x=>im(x.date))||(!p.discharged&&ym(p.doa)<=m&&ym(p.doa)>'2000');A.push({p,u:D.unit,now,t:new Set(nameKey(p.name).T.map(x=>x[0]))})}));
+  for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const x=A[i],y=A[j];if(!x.now&&!y.now)continue;
+    if(x.p.ip!==y.p.ip&&![...x.t].some(c=>y.t.has(c)))continue;
+    const r=samePair(x.p,y.p);if(r)out.push({...r,a:{u:x.u,r:x.p},b:{u:y.u,r:y.p},ids:[x.p.id,y.p.id]})}
+  /* the same scopy or minor procedure counted twice */
+  const Z=[];Ds.forEach(D=>{(D.patients||[]).forEach(p=>{const d=p.scopyDate||((p.procs||[])[0]||{}).date||p.doa;(p.scopies||[]).forEach(t=>Z.push({t,d,r:p,u:D.unit}));(p.procs||[]).filter(x=>x.minor).forEach(x=>Z.push({t:'Minor procedure',d:x.date,r:p,u:D.unit}))});(D.scopies||[]).forEach(x=>Z.push({t:x.t,d:x.date,r:x,u:D.unit,o:1}))});
+  for(let i=0;i<Z.length;i++)for(let j=i+1;j<Z.length;j++){const x=Z[i],y=Z[j];if(!(x.o||y.o)||x.t!==y.t||!x.d||!y.d||(!im(x.d)&&!im(y.d))||Math.abs(dayGap(x.d,y.d))>1)continue;
+    if((x.r.notSame||[]).includes(y.r.id)||(y.r.notSame||[]).includes(x.r.id))continue;
+    const ip=x.r.ip&&x.r.ip===y.r.ip,n=nameSim(x.r.name,y.r.name);if(!ip&&n<2)continue;if(ip&&x.o&&y.o&&x.d===y.d&&x.u===y.u)continue;   // found elsewhere
+    out.push({lvl:ip?3:2,k:'sc',why:[ip?'same IP number':n===3?'same name':'nearly the same name',`${x.t} on ${fmtD(x.d)}${x.d===y.d?'':' and '+fmtD(y.d)}`,'counted twice'],a:{u:x.u,r:x.r,o:x.o},b:{u:y.u,r:y.r,o:y.o},ids:[x.r.id,y.r.id]})}
+  /* one operation typed twice for one patient */
+  Ds.forEach(D=>(D.patients||[]).forEach(p=>{const seen=new Set();(p.procs||[]).forEach(x=>{const k=String(x.name||'').toLowerCase().trim()+'|'+x.date;if(x.name&&im(x.date)&&seen.has(k))out.push({lvl:3,k:'op',why:[`${x.name} on ${fmtD(x.date)} is entered twice`],a:{u:D.unit,r:p},ids:[p.id]});seen.add(k)})}));
+  return out.sort((a,b)=>b.lvl-a.lvl)}
+const sameList=m=>samePatients([S],m);
+const SAME_T={pt:x=>x.lvl===3?'Probably the same patient':'May be the same patient',re:()=>'May have been admitted again',sc:()=>'May be counted twice',ip:()=>'Same IP number, different names',op:()=>'Operation entered twice'};
+const sameTitle=x=>SAME_T[x.k](x);
+const sameWho=(z,many)=>`${many?'Unit '+z.u+': ':''}${z.r.name||'No name'} (${z.r.ip?'IP '+z.r.ip:'no IP number'}${z.o?', OPD list':z.r.doa?', '+(z.r.type==='OP'?'OP':'admitted')+' '+fmtD(z.r.doa):''})`;
 
 /* ---------- REPORT view ---------- */
 function vReport(){
@@ -904,6 +1036,7 @@ function vReport(){
   const morbText=`UNIT - ${u}\n\n${morbLines||'NIL'}\n\nTOTAL NUMBER OF MORBIDITIES: ${morbTotal}`;
   const scT={ip:0,op:0,total:0};SCOPIES.forEach(s=>['ip','op','total'].forEach(k=>scT[k]+=R.scopy[s][k]));
   const resTotal=Object.values(R.res).reduce((a,b)=>a+b,0);
+  const NO=nmLoad(),nh=(k,t)=>nmN(R.lists[k])?`<a href="#" class="nmh" data-nm="${k}">${t}</a>${nmBtn(R,k,NO)}`:t,nk=Object.keys(R.lists).filter(k=>nmN(R.lists[k])),nd=nk.filter(k=>nmState(k,R.lists[k],NO)==='ok').length,tw=sameList(M);
   const copyBtn=id=>`<button class="sm" data-copy="${id}">Copy</button>`;
   return `
   <h2>${mLabel(M)} · Unit ${u}</h2>
@@ -913,45 +1046,48 @@ function vReport(){
     <div><b>${scT.total}</b><span>scopies</span></div>
     <div><b>${R.dis.length}</b><span>discharges</span></div>
   </div>
-  ${R.gaps.length?`<div class="warn"><b>${R.gaps.length} patient${R.gaps.length>1?'s are':' is'} missing details.</b> These numbers will be wrong until they are filled:<br>${R.gaps.map(p=>`<a href="#" data-open="${p.id}">${esc(p.name||p.ip)}</a> (${gaps(p).map(esc).join(', ')})`).join(' · ')}</div>`:''}
-  ${R.otUnclassified?`<div class="warn">${R.otUnclassified} OT case(s) have no OT classification and are not counted in the table below.</div>`:''}
+  ${attn([bnRow(),
+    R.gaps.length&&{k:'gaps',t:`${R.gaps.length} patient${R.gaps.length>1?'s':''} with missing details`,h:R.gaps.map(p=>`<div class="fx"><a href="#" data-open="${p.id}">${esc(p.name||p.ip)}</a>: ${gaps(p).map(esc).join(', ')}</div>`).join('')},
+    R.otUnclassified&&{k:'oc',t:`${R.otUnclassified} OT case${R.otUnclassified>1?'s':''} not counted`,h:'No OT classification was chosen, so the table below leaves '+(R.otUnclassified>1?'them':'it')+' out. Open the patient and choose one.'},
+    tw.length&&{k:'tw',t:`${tw.length} possible double ${tw.length>1?'entries':'entry'}`,h:`${tw.slice(0,3).map(x=>`<div class="fx">${esc(x.a.r.name||x.a.r.ip||'')}${x.b&&x.b.r.name!==x.a.r.name?' and '+esc(x.b.r.name||x.b.r.ip||''):''}: ${esc(sameTitle(x).toLowerCase())}</div>`).join('')}<div class="row atr"><button class="sm" id="goDup">Look at ${tw.length>1?'them':'it'}</button></div>`}])}
+  ${nk.length?`<p class="note keep">${nd===nk.length?'✓ You have checked the names in every list.':`Tap <b>Check names</b> beside a category to see who is counted. Checked: <b>${nd} of ${nk.length}</b>.`}</p>`:''}
 
-  <h3>Morbidity (slide for Unit ${u})</h3>
+  <h3>${nh('morb',`Morbidity (slide for Unit ${u})`)}</h3>
   <pre class="txt" id="t-morb">${esc(morbText)}</pre>${copyBtn('t-morb')}
 
-  <h3>Endoscopies</h3>
+  <h3>${nh('scopy',`Endoscopies`)}</h3>
   <table><thead><tr><th></th><th class="n">IP</th><th class="n">OP</th><th class="n">Unit ${u}</th></tr></thead><tbody>
   ${SCOPIES.map(s=>`<tr><td>${s}</td><td class="n">${R.scopy[s].ip}</td><td class="n">${R.scopy[s].op}</td><td class="n"><b>${R.scopy[s].total}</b></td></tr>`).join('')}
   <tr><th>Total</th><th class="n">${scT.ip}</th><th class="n">${scT.op}</th><th class="n">${scT.total}</th></tr></tbody></table>
 
-  <h3>OT cases by classification</h3>
+  <h3>${nh('ot',`OT cases by classification`)}</h3>
   <table><tbody>${OT_CLASSES.map(c=>`<tr><td>${c}</td><td class="n">${R.ot[c]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${R.otTotal-R.otUnclassified}</th></tr></tbody></table>
 
-  <h3>Minor cases (excluding dressings)</h3>
+  <h3>${nh('minor',`Minor cases (excluding dressings)`)}</h3>
   <table><thead><tr><th class="n">IP patients</th><th class="n">OPD patients</th><th class="n">Total</th></tr></thead><tbody><tr><td class="n">${R.minor.ip}</td><td class="n">${R.minor.op}</td><td class="n"><b>${R.minor.ip+R.minor.op}</b></td></tr></tbody></table>
 
-  <h3>General ward &amp; SRP</h3>
+  <h3>${nh('gw',`General ward &amp; SRP`)}</h3>
   <table class="stack"><thead><tr><th>General ward cases</th><th>OT cases (GW)</th><th>Eligible for SRP</th><th>SRP done</th></tr></thead><tbody><tr><td>${R.gwAdm}</td><td>${R.gwOt}</td><td>${R.srpE}</td><td>${R.srpD}</td></tr></tbody></table>
 
-  <h3>OPD &amp; admissions</h3>
+  <h3>${nh('adm',`OPD &amp; admissions`)}</h3>
   <table class="stack"><thead><tr><th>OPD days</th><th>OPD patients</th><th>Total admissions</th><th>General ward admissions</th></tr></thead><tbody><tr><td>${R.opdDays}</td><td>${R.opdPts}</td><td>${R.adm}</td><td>${R.gwAdm}</td></tr></tbody></table>
 
-  <h3>Antibiotic use in acute pancreatitis</h3>
+  <h3>${nh('pan',`Antibiotic use in acute pancreatitis`)}</h3>
   ${R.pan.length?`<table class="stack"><thead><tr><th>Case</th><th>Revised Atlanta</th><th>Antibiotics used</th></tr></thead><tbody>${R.pan.map(p=>`<tr><td>IP-${esc(p.ip)} ${esc(p.panT||p.dx)}</td><td>${esc(p.panA)}</td><td>${esc(p.panAb)||'Nil'}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
 
-  <h3>Lymph node yield in carcinoma</h3>
+  <h3>${nh('ca',`Lymph node yield in carcinoma`)}</h3>
   ${R.ca.length?`<table class="stack"><thead><tr><th>Case</th><th>Procedure</th><th>LN yield</th><th>Standard</th></tr></thead><tbody>${R.ca.map(p=>`<tr><td>${esc(p.dx)}</td><td>${esc(p.caP)}</td><td>${esc(p.caY)}</td><td>${esc(p.caS)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
 
-  <h3>Cost slides (general ward)</h3>
+  <h3>${nh('pkg',`Cost slides (general ward)`)}</h3>
   <button class="pri noprint" id="goBills">Enter bills quickly (${billList(M).filter(x=>!x.p.bill).length} missing)</button>
   <table class="stack"><thead><tr><th>Operation</th><th>No.</th><th>Cost</th></tr></thead><tbody>
   ${Object.entries(R.pkg).filter(([k,l])=>l.length).map(([k,l])=>`<tr><td>${esc(k)}</td><td>${l.length}</td><td>${l.map((x,i)=>`${i+1}) ${x.p.bill?rupee(x.p.bill):'<b>bill missing</b>'}${x.p.billN?' ('+esc(x.p.billN)+')':''}`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="3">Nil</td></tr>'}
   </tbody></table>
 
-  <h3>Utilisation of new resources</h3>
+  <h3>${nh('res',`Utilisation of new resources`)}</h3>
   <table><tbody>${RESOURCES.map(r=>`<tr><td>${r}</td><td class="n">${R.res[r]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${resTotal}</th></tr></tbody></table>
 
-  <h3>Discharge time data (copy to paper)</h3>
+  <h3>${nh('dis',`Discharge time data (copy to paper)`)}</h3>
   <div class="scroll"><table><thead><tr><th>Sl</th><th>Name</th><th>IP No</th><th>Diagnosis</th><th>Date of discharge</th><th>T1</th><th>T2</th><th>T2−T1</th><th>Remarks</th></tr></thead><tbody>
   ${R.dis.map((p,i)=>`<tr${late(p)?' style="background:var(--ld8)"':''}><td>${i+1}</td><td>${esc(p.name)}</td><td>${esc(p.ip)}</td><td>${esc(p.dx)}</td><td>${fmtD(p.dod)}</td><td>${fmtT(p.t1)}</td><td>${fmtT(p.t2)}</td><td>${delay(p)===null?'':delay(p)+' min'+(late(p)?' ⚑':'')}</td><td>${esc(p.drem)}</td></tr>`).join('')||'<tr><td colspan="9">None</td></tr>'}
   </tbody></table></div>
@@ -1013,6 +1149,8 @@ function monthExportFrom(D,m,exported,signedBy){
 function bindReport(){
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(document.getElementById(b.dataset.copy).textContent));
   document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();editing=structuredClone(S.patients.find(p=>p.id===a.dataset.open));view='ward';render();scrollTo(0,0)});
+  document.querySelectorAll('[data-nm]').forEach(b=>b.onclick=e=>{e.preventDefault();nmK=b.dataset.nm;view='names';render();scrollTo(0,0)});
+  if($('#goDup'))$('#goDup').onclick=()=>{dupFrom='report';view='dups';render();scrollTo(0,0)};
   $('#copyAll').onclick=()=>copyText(reportText());
   $('#goBills').onclick=()=>{view='bills';render();scrollTo(0,0)};
   const ro=$('#reopen');if(ro)ro.onclick=()=>confirmBox(`Reopen ${mLabel(M)} so interns can change it again?`,()=>{S.signoffs={...S.signoffs,[M]:{by:me()||S.resident||'',at:new Date().toISOString(),reopened:true}};save();render();toast('Reopened')});
@@ -1058,18 +1196,25 @@ function diffRows(a,b){
   return Object.keys(fieldName).filter(k=>JSON.stringify(a[k]==null?'':a[k])!==JSON.stringify(b[k]==null?'':b[k])&&(filled(a[k])||filled(b[k])))
     .map(k=>`<tr><td>${fieldName[k]}</td><td>${esc(showVal(k,a[k]))}</td><td>${esc(showVal(k,b[k]))}</td></tr>`).join('');
 }
+let dupFrom='ward';
 function vDups(){
-  const G=dupGroups(),R=openConf(),pg=isPG(),dl=pg&&canDel();
+  const W=sameList(M),G=dupGroups(),R=openConf(),pg=isPG(),dl=pg&&canDel();
   const lbl={patients:'Patient entered twice',opd:'OPD day entered twice',scopies:'Scopy entered twice'};
   const row=(k,x)=>k==='patients'?`<b>${esc(x.name||'Unnamed')}</b> · `+['IP '+esc(x.ip),esc(x.dx||''),'admitted '+fmtD(x.doa),(x.procs||[]).length?x.procs.length+' procedure(s)':''].filter(Boolean).join(' · '):
     k==='opd'?`${fmtD(x.date)}: <b>${x.n}</b> patients`:`${fmtD(x.date)} · ${esc(x.t)} · IP ${esc(x.ip)} · ${esc(x.n||'')}`;
-  return `<div class="row"><button id="dBack">← Patients</button><h2 class="grow" style="margin:0">Check team entries</h2></div>
+  return `<div class="row"><button id="dBack">← ${dupFrom==='report'?'Report':'Patients'}</button><h2 class="grow" style="margin:0">Check team entries</h2></div>
   ${pg?'':'<p class="warn">Only a PG of the unit can settle these. Tell them what you see here.</p>'}
-  ${G.length&&pg&&!dl?'<p class="warn">Joining duplicates removes the extra entry, so it needs the unit\'s master key. Tell the person who holds it.</p>':''}
+  ${G.length&&pg&&!dl?'<p class="note keep">Joining duplicates removes the extra entry, so it needs the unit\'s master key. Tell the person who holds it.</p>':''}
   <h3>Possible duplicates</h3>
-  ${G.length?G.map((x,i)=>`<div class="sub-item"><b>${lbl[x.k]}</b>${x.g.map(r=>`<div style="margin:6px 0">${row(x.k,r)}<br><span class="note">${byLine(r)||'No name recorded'}</span></div>`).join('')}
+  ${G.length?G.map((x,i)=>`<div class="sub-item"><b>${lbl[x.k]}</b>${x.k==='patients'&&x.g.some(r=>r.name&&x.g[0].name&&!nameSim(r.name,x.g[0].name))?'<p class="warn">The names are different. One of the IP numbers may be wrong: correct it instead of joining.</p>':''}${x.g.map(r=>`<div style="margin:6px 0">${row(x.k,r)}<br><span class="note">${byLine(r)||'No name recorded'}</span></div>`).join('')}
     ${dl?(x.k==='patients'?`<button class="pri sm" data-mg="${i}">Join into one patient</button> `:`<button class="pri sm" data-mg="${i}">Keep the newest, remove the other${x.g.length>2?'s':''}</button> `):''}
     ${x.k==='patients'?x.g.map(r=>`<button class="sm" data-op="${r.id}">Open ${esc(short(r._by)||'')}'s</button>`).join(' '):''}</div>`).join(''):'<p class="note">None. Every IP number and OPD day appears once.</p>'}
+  <h3>Might be the same patient</h3>
+  <p class="note keep">${esc(mLabel(M))}. Similar names, dates, operations or IP numbers. Check the file before you change anything.</p>
+  ${W.length?W.map((x,i)=>`<div class="sub-item"><b>${esc(sameTitle(x))}</b> ${x.lvl===3?'<span class="tag w">likely</span>':''}
+    ${[x.a,x.b].filter(Boolean).map(z=>`<div style="margin:6px 0">${esc(sameWho(z))}${z.r.dx||z.r.n?' · '+esc(z.r.dx||z.r.n):''}<br><span class="note">${byLine(z.r)||''}</span></div>`).join('')}
+    <div class="note keep"><b>Why:</b> ${esc(x.why.join(', '))}.</div>
+    <div class="row" style="margin-top:6px">${[x.a,x.b].filter(z=>z&&!z.o).map(z=>`<button class="sm" data-op="${z.r.id}">Open ${esc(z.r.ip||z.r.name||'')}</button>`).join('')}${x.k==='pt'&&dl?`<button class="sm" data-sj="${i}">They are the same: join</button>`:''}${x.b&&pg?`<button class="sm" data-sn="${i}">${x.k==='re'?'This is correct':x.k==='sc'?'Not counted twice':'Different patients'}</button>`:''}</div></div>`).join(''):'<p class="note">None found.</p>'}
   <h3>Edits to review</h3>
   <p class="note">When two people change the same detail of a patient, the newer change is kept and the other is saved here so nothing is lost.</p>
   ${R.length?R.map(c=>{const cur=S.patients.find(p=>p.id===c.pid);return `<div class="sub-item"><b>${esc((cur||c.lost).name||'Patient')}</b> · IP ${esc((cur||c.lost).ip)}
@@ -1077,8 +1222,12 @@ function vDups(){
     ${pg?`<div class="row"><button class="sm" data-ck="${c.id}">Kept version is right</button>${cur?`<button class="sm" data-cu="${c.id}">Use the other version</button><button class="sm" data-cm="${c.id}">Combine both</button>`:''}</div>`:''}</div>`}).join(''):'<p class="note">Nothing to review.</p>'}`;
 }
 function bindDups(){
-  $('#dBack').onclick=()=>{view='ward';render()};
-  const G=dupGroups(),done=t=>{save();render();toast(t)};
+  $('#dBack').onclick=()=>{view=dupFrom;dupFrom='ward';render()};
+  const W=sameList(M),G=dupGroups(),done=t=>{save();render();toast(t)};
+  document.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>{const [i,j]=W[+b.dataset.sn].ids,r=S.patients.find(p=>p.id===i)||S.patients.find(p=>p.id===j)||S.scopies.find(p=>p.id===i);r.notSame=[...new Set([...(r.notSame||[]),r.id===i?j:i])];done('Noted. It will not be shown again')});
+  document.querySelectorAll('[data-sj]').forEach(b=>b.onclick=()=>{const [i,j]=W[+b.dataset.sj].ids,p=S.patients.find(z=>z.id===i),q=S.patients.find(z=>z.id===j);
+    dialog(`<h3 style="margin-top:0">Join into one patient</h3><p>Details from both are kept. <b>Which IP number is right?</b> Check the file.</p><div class="row">${[p,q].map(z=>`<button data-ji="${z.id}">${esc(z.ip||'none')} (${esc(z.name)})</button>`).join('')}</div><p><button class="txt" id="dgX">Cancel</button></p>`,d=>{$('#dgX').onclick=()=>d.close();
+      d.querySelectorAll('[data-ji]').forEach(k=>k.onclick=()=>{const keep=k.dataset.ji===i?p:q,o=mergeTwo(p,q);o.ip=keep.ip;o.name=keep.name;S.patients=S.patients.filter(z=>z.id!==i&&z.id!==j||z.id===o.id).map(z=>z.id===o.id?o:z);d.close();done('Joined into one')})})});
   document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{editing=structuredClone(S.patients.find(p=>p.id===b.dataset.op));render();scrollTo(0,0)});
   document.querySelectorAll('[data-mg]').forEach(b=>b.onclick=()=>{const x=G[+b.dataset.mg];
     if(x.k==='patients')confirmBox(`Join these ${x.g.length} records of IP ${x.g[0].ip} into one? Details from all of them are kept.`,()=>{
@@ -1142,13 +1291,22 @@ function needsBackup(){
   if(cloudOn())return pendingCount()>0&&(!C.last||Date.now()-new Date(C.last)>864e5);
   return !S.lastBackup||Date.now()-new Date(S.lastBackup)>(IN_APK?7:1)*864e5;
 }
-function banner(){
-  if(joined()&&!C.token&&!S.demo)return `<div class="warn row" style="justify-content:space-between"><span><b>This phone has to join Unit ${esc(C.unit)} again.</b> ${esc(C.err||'')} Your entries are safe here but are not being shared.</span><button class="pri sm" id="ndgGo">Enter the PIN</button></div>`;
-  if(!needsBackup())return '';
+/* One yellow box, however many things need attention. Several: rows with an arrowhead, one open at a time (data-acc). */
+let atOpen='';
+const attn=L=>{L=L.filter(Boolean);if(!L.length)return '';
+  if(L.length===1)return `<div class="warn"><b>${L[0].t}</b><div>${L[0].h}</div></div>`;
+  return `<div class="warn att"><b class="ath">${L.length} things need attention</b>${L.map(x=>`<details data-acc="att" data-k="${x.k}" ${atOpen===x.k?'open':''}><summary>${x.t}</summary><div class="atb">${x.h}</div></details>`).join('')}</div>`};
+addEventListener('toggle',e=>{const d=e.target;if(!d.dataset||!d.dataset.acc)return;
+  if(d.open)document.querySelectorAll(`details[data-acc="${d.dataset.acc}"]`).forEach(x=>{if(x!==d)x.open=false});
+  if(d.dataset.k){if(d.open)atOpen=d.dataset.k;else if(atOpen===d.dataset.k)atOpen=''}},true);
+function bnRow(){
+  if(joined()&&!C.token&&!S.demo)return {k:'join',t:`This phone has to join Unit ${esc(C.unit)} again.`,h:`${esc(C.err||'')} Your entries are safe here but are not being shared.<div class="row atr"><button class="pri sm" id="ndgGo">Enter the PIN</button></div>`};
+  if(!needsBackup())return null;
   const d=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
-  if(cloudOn()){const n=pendingCount();return `<div class="warn row" style="justify-content:space-between"><span><b>${n?n+' change'+(n>1?'s':'')+' on this phone not':'Not'} synced ${C.last?'since '+esc(new Date(C.last).toLocaleDateString('en-IN')):'yet'}.</b> The rest of the unit cannot see ${n>1?'them':'it'} until it syncs. ${esc(C.err||'')}</span><button class="pri sm" id="bnSync">Sync now</button></div>`}
-  return `<div class="warn row" style="justify-content:space-between"><span><b>${d===null?'Not backed up yet.':'Last backup '+d+' day'+(d===1?'':'s')+' ago.'}</b> Your entries are lost if the app is uninstalled or browser data is cleared. Save a backup, or join your unit with its PIN.</span><span class="row"><button class="pri sm" id="bnBk">Back up now</button><button class="sm" id="ndgGo">Join</button></span></div>`;
+  if(cloudOn()){const n=pendingCount();return {k:'sync',t:`${n?n+' change'+(n>1?'s':'')+' on this phone not':'Not'} synced ${C.last?'since '+esc(new Date(C.last).toLocaleDateString('en-IN')):'yet'}.`,h:`The rest of the unit cannot see ${n>1?'them':'it'} until it syncs. ${esc(C.err||'')}<div class="row atr"><button class="pri sm" id="bnSync">Sync now</button></div>`}}
+  return {k:'bk',t:d===null?'Not backed up yet.':'Last backup '+d+' day'+(d===1?'':'s')+' ago.',h:'Your entries are lost if the app is uninstalled or browser data is cleared. Save a backup, or join your unit with its PIN.<div class="row atr"><button class="pri sm" id="bnBk">Back up now</button><button class="sm" id="ndgGo">Join your unit</button></div>'};
 }
+const banner=()=>attn([bnRow()]);
 /* optional sign-in: a gentle reminder that the entries live only on this phone */
 function nudge(){
   if(cloudOn()||S.demo||!S.patients.length)return '';
@@ -1182,7 +1340,7 @@ const saveC=()=>{try{localStorage.setItem(CK,JSON.stringify(C))}catch(e){}};
 const saveX=()=>{try{localStorage.setItem(XK,JSON.stringify(X))}catch(e){}};
 const xReset=()=>{X={since:0,rec:{},base:{}};saveX()};
 /* phones set up for the earlier email sign-in: keep only the manager's address and key */
-if(C.key||C.email||C.pass||C.salt||C.role){const o=C;C={url:o.url,dev:o.dev};if(o.key)C.mgr=o.key;saveC()}
+if(C.key||C.email||C.pass||C.salt||C.role){const o=C;C={url:o.url,dev:o.dev,ph:o.ph};if(o.key)C.mgr=o.key;saveC()}
 const syncURL=()=>C.url||SYNC_URL;
 const joined=()=>!!C.unit, cloudOn=()=>!!(syncURL()&&C.unit&&C.token&&C.dk);
 const isMaster=()=>joined()&&C.lvl==='master';
@@ -1209,8 +1367,12 @@ const mkKey=()=>{const A='23456789ABCDEFGHJKMNPQRSTVWXYZ',o=[];while(o.length<12
 const pinWeak=p=>/^(\d)\1+$/.test(p)||'01234567890'.includes(p)||'09876543210'.includes(p)||/^(\d\d)\1\1$/.test(p)||/^(\d{3})\1$/.test(p);
 const mkPin=()=>{for(;;){const n=new Uint32Array(1);crypto.getRandomValues(n);const p=String(n[0]%1000000).padStart(6,'0');if(!pinWeak(p))return p}};
 
+/* a random secret that stays on this phone. The script turns it into the phone's ID and keeps that ID with every change.
+   It is not made from anything about the phone or its owner, and it is never sent with feedback */
+const PH_ACT=['join','pull','push','restore','setpin','unlock'];
 async function api(body,o={}){
   const url=o.url||syncURL();let r;
+  if(PH_ACT.includes(body.action)){if(!C.ph){C.ph=b64(rand(24));saveC()}body={...body,ph:C.ph}}
   const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),60000);
   try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:C.token,...body}),redirect:'follow',cache:'no-store',signal:ac.signal})}
   catch(e){clearTimeout(tm);if(e.name==='AbortError')throw new Error('Google did not answer in a minute. Check the internet and try again.');
@@ -1326,9 +1488,9 @@ function syncNow(){
         const g=await api({action:'pull',unit,since:X.since,dev:{id:C.dev,pend:pendingCount(),ct:await lock1({n:whoName(C.who),l:devLabel()})}});
         if(g.reset)X.rec={};
         const got=await Promise.all(g.rows.map(async r=>[r,r.del?null:await open1(r.ct)]));
-        const team=g.devs?await Promise.all(g.devs.map(async d=>{try{return {...await open1(d.ct),id:d.id,pend:d.pend,at:d.at}}catch(e){return null}})):null;
+        const team=g.devs?await Promise.all(g.devs.map(async d=>{try{return {...await open1(d.ct),id:d.id,ph:d.ph||'',pend:d.pend,at:d.at}}catch(e){return null}})):null;
         if(!still())return;
-        if(team)C.team=team.filter(Boolean);
+        if(team)C.team=team.filter(Boolean);if(g.phone)C.phone=g.phone;
         let ch=0;got.forEach(([r,R])=>{if(R&&R.id!==r.id)return;ch+=applyRow(r,R)});
         X.since=g.max;if(ch){save(false);p1.changed+=ch}saveX();
         const ops=await outgoing();if(!still())return;
@@ -1441,8 +1603,8 @@ function teamHTML(){
   const ago=t=>{const h=(Date.now()-new Date(t))/36e5;return h<1?'within the hour':h<24?Math.floor(h)+' h ago':Math.floor(h/24)+' day'+(h>=48?'s':'')+' ago'};
   const stale=L.filter(d=>Date.now()-new Date(d.at)>2*864e5);
   return `<h3>Phones in Unit ${esc(C.unit)}</h3>
-  <div class="scroll"><table><thead><tr><th>Who</th><th>Device</th><th>Last sync</th><th class="n">Waiting</th></tr></thead><tbody>
-  ${L.map(d=>{const old=Date.now()-new Date(d.at)>2*864e5;return `<tr${old?' style="background:var(--ld8)"':''}><td>${esc(d.n)}${d.id===C.dev?' (this phone)':''}</td><td>${esc(d.l||'')}</td><td>${esc(ago(d.at))}${old?' ⚑':''}</td><td class="n">${d.pend?'<b>'+esc(d.pend)+'</b>':'0'}</td></tr>`}).join('')}
+  <div class="scroll"><table><thead><tr><th>Who</th><th>Phone ID</th><th>Device</th><th>Last sync</th><th class="n">Waiting</th></tr></thead><tbody>
+  ${L.map(d=>{const old=Date.now()-new Date(d.at)>2*864e5;return `<tr${old?' style="background:var(--ld8)"':''}><td>${esc(d.n)}${d.id===C.dev?' (this phone)':''}</td><td>${esc(d.ph||'')}</td><td>${esc(d.l||'')}</td><td>${esc(ago(d.at))}${old?' ⚑':''}</td><td class="n">${d.pend?'<b>'+esc(d.pend)+'</b>':'0'}</td></tr>`}).join('')}
   </tbody></table></div>
   ${stale.length?`<p class="note"><b>${stale.length} phone${stale.length>1?'s have':' has'} not synced for over 2 days.</b> Anything entered there is not in the unit's copy yet. Ask them to open the app with internet.</p>`:''}
   <p class="note">"Waiting" is how many changes that phone had not yet sent at its last sync.</p>`;
@@ -1452,10 +1614,11 @@ let jn={mk:false};
 function cloudHTML(){
   if(cloudOn())return `<h2 id="cloudH">Unit sync</h2>
     <p>This phone is in <b>Unit ${esc(C.unit)}</b>${isMaster()?' with the <b>master key</b>':''}. You are <b>${esc(whoName(C.who))}</b> <button class="txt" id="cWho" style="display:inline;width:auto;margin:0;padding:4px">Change</button></p>
+    ${C.phone?`<p class="note keep">This phone’s ID: <b>${esc(C.phone)}</b>. It is kept with every change made here, so that a wrong entry can be traced.</p>`:''}
     <p id="cloudSt">${cloudStatus()}</p>
     <p class="note">Everyone in the unit can log at the same time, each on their own phone. Changes are locked on this phone and sent within seconds when there is internet. If two people change different details of one patient, both are kept.</p>
     <p class="note keep">${isMaster()?'You can delete entries, bring them back from Trash and change the PIN. Keep the master key to yourself.':'Entries can be added and updated by everyone. Only the unit\'s master key can delete.'}${isIntern()?' Interns cannot sign off a month or change a signed-off one.':''}</p>
-    <div class="row"><button class="pri" id="cSync">Sync now</button>${isMaster()?'<button id="cTrash">Trash</button><button id="cPin">Change the PIN</button>':'<button id="cMk">I have the master key</button>'}<button class="dan" id="cOff">Leave the unit</button></div>
+    <div class="row"><button class="pri" id="cSync">Sync now</button>${isMaster()?'<button id="cTrash">Trash</button><button id="cTrace">Who changed what</button><button id="cPin">Change the PIN</button>':'<button id="cMk">I have the master key</button>'}<button class="dan" id="cOff">Leave the unit</button></div>
     ${teamHTML()}`;
   if(!syncURL())return `<h2 id="cloudH">Unit sync</h2>
     <p class="note keep">Lets the whole unit log together, each on their own phone, with one unit PIN. It is not switched on in this version yet. If you were sent a link, open it, or paste it here:</p>
@@ -1470,6 +1633,7 @@ function cloudHTML(){
   <label class="f" style="margin-top:8px">${jn.mk?'Unit master key':'Unit PIN'}${jn.mk?'<input id="jP" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX">':'<input id="jP" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6 digits" style="letter-spacing:.2em">'}</label>
   ${C.unit?'':'<div class="warn"><b>Each PIN opens one unit only.</b> After entering it, check that the unit shown is yours.</div>'}
   <p class="note keep">Your name and role are shown to your unit beside what you enter. They are locked together with the patient data: Google sees only scrambled text.</p>
+  <p class="note keep"><b>Every change can be traced.</b> This phone gets a random ID, kept with each entry it adds or changes. It holds no phone number, location or anything else about you.</p>
   <div class="row"><button class="pri" id="jG">Join the unit</button><button class="txt" id="jM" style="width:auto">${jn.mk?'Use the unit PIN':'I have the master key'}</button></div>
   ${C.unit?'<p><button class="sm" id="cOff">Leave the unit</button></p>':''}`;
 }
@@ -1511,6 +1675,7 @@ function bindCloud(){
   if(g('cMk'))g('cMk').onclick=()=>dialog(`<h3 style="margin-top:0">Unit ${esc(C.unit)} master key</h3><p>For the one person in the unit who may delete entries.</p><label class="f">Master key<input id="mkI" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX"></label><p id="mkE" class="note" style="color:var(--bad);font-weight:700" aria-live="polite"></p><div class="row"><button class="pri" id="mkG">Continue</button><button id="mkX">Cancel</button></div>`,d=>{
     $('#mkX').onclick=()=>d.close();$('#mkG').onclick=async()=>{const b=$('#mkG'),t=keyClean($('#mkI').value);if(t.length!==12){$('#mkE').textContent='The master key has 12 letters and numbers.';return}
       b.disabled=true;b.textContent='Checking…';try{if(syncing)await syncing;await joinUnit({unit:C.unit,lvl:'master',text:t,...C.who});d.close();render();toast('This phone now holds the master key')}catch(e){if($('#mkE'))$('#mkE').textContent=e.message;b.disabled=false;b.textContent='Continue'}}});
+  if(g('cTrace'))g('cTrace').onclick=()=>{TC=null;tcP='';view='trace';render();scrollTo(0,0)};
   if(g('cTrash'))g('cTrash').onclick=()=>{view='trash';TR=null;render();scrollTo(0,0)};
   if(g('cPin'))g('cPin').onclick=()=>dialog(`<h3 style="margin-top:0">Change Unit ${esc(C.unit)}'s PIN</h3><p>Phones that have already joined keep working. New phones need the new PIN.</p>
     <label class="f">New PIN (6 digits)<input id="npI" inputmode="numeric" maxlength="6" autocomplete="off" value="${mkPin()}" style="letter-spacing:.2em"></label>
@@ -1519,7 +1684,7 @@ function bindCloud(){
     $('#npG').onclick=async()=>{const p=$('#npI').value.trim(),b=$('#npG');if(!/^\d{6}$/.test(p)){$('#npE').textContent='The PIN needs 6 digits.';return}if(pinWeak(p)){$('#npE').textContent='That PIN is too easy to guess. Choose another.';return}
       b.disabled=true;try{const all=await secrets(p,(await ping(syncURL())).salt,'pin'),s=all[C.unit];await api({action:'setpin',all:auths(all),pin:{auth:s.auth,w:await lock1(C.dk,s.wk),out:$('#npO').checked}});
         d.close();dialog(`<h3 style="margin-top:0">The new PIN is ${p}</h3><p>Tell your unit in person if you can.</p><div class="row"><button class="pri" id="dgX">OK</button></div>`,q=>$('#dgX').onclick=()=>q.close())}catch(e){if($('#npE'))$('#npE').textContent=e.message;b.disabled=false}}});
-  if(g('cOff'))g('cOff').onclick=()=>{const n=C.token?pendingCount():0;confirmBox(`Leave Unit ${C.unit} on this phone? ${n?n+' change'+(n>1?'s':'')+' here '+(n>1?'have':'has')+' not been sent yet: sync first if you can. ':''}The unit's copy is not touched, and the entries on this phone stay on it.`,()=>{const o=C;C={dev:o.dev,url:o.url,mgr:o.mgr,pres:o.pres,who:o.who};saveC();xReset();S.tomb={};save(false);fillHeader();render()})};
+  if(g('cOff'))g('cOff').onclick=()=>{const n=C.token?pendingCount():0;confirmBox(`Leave Unit ${C.unit} on this phone? ${n?n+' change'+(n>1?'s':'')+' here '+(n>1?'have':'has')+' not been sent yet: sync first if you can. ':''}The unit's copy is not touched, and the entries on this phone stay on it.`,()=>{const o=C;C={ph:o.ph,dev:o.dev,url:o.url,mgr:o.mgr,pres:o.pres,who:o.who};saveC();xReset();S.tomb={};save(false);fillHeader();render()})};
 }
 
 /* ---------- Trash, and earlier versions of an entry (master key) ---------- */
@@ -1544,12 +1709,47 @@ function bindTrash(){
   document.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>busyB(b,'Restoring…',async()=>{if(needsSync())await syncNow();await api({action:'restore',id:TR[+b.dataset.rs].id});await syncNow();TR=null;await trashLoad();toast('Restored for the whole unit')}))}
 async function versions(id){
   await syncNow();
-  const j=await api({action:'history',id}),L=[];for(const x of j.list)L.push({at:x.at,r:await open1(x.ct)});
+  const j=await api({action:'history',id}),L=[];for(const x of j.list)L.push({at:x.at,ph:x.ph,saved:x.saved,r:await open1(x.ct)});
   const cur=S.patients.find(p=>p.id===id);if(!cur)return;
-  dialog(`<h3 style="margin-top:0">Earlier versions</h3>${L.length?`<p class="note keep">Each shows what was different from the patient as it is now.</p><div style="max-height:55vh;overflow:auto">${L.map((x,i)=>`<div class="sub-item"><b>Until ${esc(dt(x.at))}</b>${x.r._modBy?`<div class="note keep">entered by ${esc(short(x.r._modBy))}</div>`:''}
+  dialog(`<h3 style="margin-top:0">Earlier versions</h3><p class="note keep">Now: last changed by <b>${esc(short(cur._modBy)||'not recorded')}</b>${j.now&&j.now.ph?`, phone <b>${esc(j.now.ph)}</b>`:''}${j.now?', '+esc(dt(j.now.at)):''}.${cur._by?' First added by '+esc(short(cur._by))+'.':''}</p>${L.length?`<p class="note keep">Each shows what was different from the patient as it is now.</p><div style="max-height:55vh;overflow:auto">${L.map((x,i)=>`<div class="sub-item"><b>Until ${esc(dt(x.at))}</b>${x.r._modBy?`<div class="note keep">entered by ${esc(short(x.r._modBy))}${x.ph?', phone <b>'+esc(x.ph)+'</b>':''}${x.saved?', '+esc(dt(x.saved)):''}</div>`:''}
     <div class="scroll"><table><thead><tr><th></th><th>Now</th><th>Then</th></tr></thead><tbody>${diffRows(cur,x.r)||'<tr><td colspan="3">The same</td></tr>'}</tbody></table></div><button class="sm" data-vb="${i}">Use this version</button></div>`).join('')}</div>`:'<p>This patient has not been changed since being added.</p>'}<div class="row" style="margin-top:10px"><button id="dgX">Close</button></div>`,d=>{
     $('#dgX').onclick=()=>d.close();
     d.querySelectorAll('[data-vb]').forEach(b=>b.onclick=()=>{const o=structuredClone(L[+b.dataset.vb].r),i=S.patients.findIndex(p=>p.id===id);if(i<0)return;['_mod','_modBy'].forEach(k=>delete o[k]);S.patients[i]=o;d.close();save();draftDrop();editing=null;render();toast('Earlier version is back')})})}
+
+/* ---------- who changed what: every save, by phone (master key) ---------- */
+let TC=null,tcP='';
+const phName=ph=>!ph?'Before phone IDs were kept':ph[0]==='~'?'Phone with an older app ('+ph.slice(1)+')':'Phone '+ph;
+function traceSum(L){
+  const first={},P={};[...L].reverse().forEach(e=>{if(e.w!=='del'&&!(e.id in first))first[e.id]=e});
+  L.forEach(e=>{const x=P[e.ph]=P[e.ph]||{ph:e.ph,add:0,chg:0,del:0,last:0,names:new Set(),late:new Set(),L:[]};x.L.push(e);x.last=Math.max(x.last,e.at);
+    if(e.w==='del')x.del++;else if(first[e.id]===e)x.add++;else x.chg++;
+    const r=recs(e.k).find(z=>z.id===e.id);if(r&&e.w==='now'&&r._modBy)x.names.add(short(r._modBy));if(r&&first[e.id]===e&&r._by)x.names.add(short(r._by));
+    if(r&&e.k==='patients'){const m=ym(r.discharged&&r.dod||r.doa),so=(S.signoffs||{})[m];if(so&&!so.reopened&&e.at>+new Date(so.at)+6e4)x.late.add(e.id)}});
+  (C.team||[]).forEach(d=>{if(d.ph&&P[d.ph]){P[d.ph].names.add(d.n);P[d.ph].l=d.l}});
+  return Object.values(P).sort((a,b)=>b.last-a.last)}
+function vTrace(){
+  const head=`<div class="row"><button id="tcB">← ${tcP===''?'Backup':'All phones'}</button><h2 class="grow" style="margin:0">Who changed what</h2></div>`;
+  if(TC===null)return head+'<p>Loading…</p>';if(typeof TC==='string')return head+`<div class="warn">${esc(TC)}</div>`;
+  const P=traceSum(TC.L);
+  if(tcP!==''){const x=P.find(z=>'p'+z.ph===tcP);if(!x)return head+'<p>Nothing found.</p>';
+    return head+`<h3>${esc(phName(x.ph))}${x.names.size?' · '+esc([...x.names].join(', ')):''}</h3><p class="note keep">Newest first. Tap a patient to see each earlier version, with who saved it.</p>
+    ${x.L.slice(0,300).map(e=>{const r=recs(e.k).find(z=>z.id===e.id),n=e.k==='patients'?(r?(r.name||'Unnamed')+' · IP '+r.ip:'A patient no longer in the list (see Trash)'):e.k==='opd'?'OPD day'+(r?' '+fmtD(r.date):''):e.k==='scopies'?(r?`${r.t} · ${r.name||'IP '+r.ip}`:'An OPD scopy'):e.k==='signoffs'?'Sign-off of '+mLabel(e.id.slice(3)):'An edit to review';
+      return `<div class="sub-item"><b>${esc(n)}</b><div class="note keep">${e.w==='del'?'<b>Deleted</b>':e===TC.first[e.id]?'Added':'Changed'} ${e.at?esc(dt(e.at)):'(time not recorded)'}${x.late.has(e.id)&&e.k==='patients'?' · <span class="tag w">after sign-off</span>':''}</div>${r&&e.k==='patients'?`<button class="sm" data-tv="${e.id}" style="margin-top:6px">See versions</button>`:''}</div>`}).join('')}${x.L.length>300?'<p class="note">Showing the newest 300.</p>':''}`}
+  return head+`<p class="note keep">Typing another name does not hide a phone: its ID stays the same. The ID shows <b>which phone</b> was used, not who was holding it. Reinstalling the app gives a new ID.</p>
+  ${P.map(x=>`<div class="sub-item"><b>${esc(phName(x.ph))}</b>${x.ph&&x.ph===C.phone?' (this phone)':''}<div>${esc([...x.names].join(', ')||'Name not known')}${x.l?' · '+esc(x.l):''}</div>
+    <div class="note keep">${x.add} added · ${x.chg} changed · ${x.del} deleted${x.last?' · last '+esc(dt(x.last)):''}</div>
+    ${x.names.size>1?`<div><span class="tag w">${x.names.size} names used on this phone</span></div>`:''}${x.late.size?`<div><span class="tag w">${x.late.size} patient${x.late.size>1?'s':''} changed after sign-off</span></div>`:''}
+    <button class="sm" data-tp="p${esc(x.ph)}" style="margin-top:6px">See its entries</button></div>`).join('')||'<p class="note">Nothing saved yet.</p>'}
+  ${TC.more?'<p class="note">Only the newest 3,000 saves are counted.</p>':''}`}
+async function traceLoad(){
+  try{await syncNow();const j=await api({action:'trace'}),L=j.list.map(([id,k,at,ph,w])=>({id,k,at,ph,w})),first={};[...L].reverse().forEach(e=>{if(e.w!=='del'&&!first[e.id])first[e.id]=e});TC={L,first,more:j.more}}
+  catch(e){TC=/Unknown action/.test(e.message)?'This needs the newer version of the script in Google. Ask the app developer to update it.':e.message}
+  if(view==='trace'&&!editing)render()}
+function bindTrace(){
+  $('#tcB').onclick=()=>{if(tcP!=='')tcP='';else view='more';render();scrollTo(0,0)};
+  if(TC===null)traceLoad();
+  document.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>{tcP=b.dataset.tp;render();scrollTo(0,0)});
+  document.querySelectorAll('[data-tv]').forEach(b=>b.onclick=()=>busyB(b,'Loading…',()=>versions(b.dataset.tv)))}
 
 /* ---------- the app developer's page: make and reset PINs and keys ---------- */
 /* Each visit also needs a code that the script emails to its own Google account. The script checks it, not only this page. */
@@ -1881,7 +2081,7 @@ function vMore(){
   const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
   return `
   <h2>Backup &amp; restore</h2>
-  ${cloudOn()?'<p class="tag ok" style="font-size:14px">Your unit has an encrypted copy of these entries. A backup file now and then is still a good idea.</p>':'<div class="warn"><b>Your entries live only on this phone.</b> Uninstalling the app, clearing browser data or losing the phone deletes them. Join your unit below, or back up at least once a week and keep the file somewhere safe (for example, send it to yourself).</div>'}
+  ${cloudOn()?'<p class="tag ok" style="font-size:14px">Your unit has an encrypted copy of these entries. A backup file now and then is still a good idea.</p>':'<div class="sub-item"><b>Your entries live only on this phone.</b> Uninstalling the app, clearing browser data or losing the phone deletes them. Join your unit below, or back up at least once a week and keep the file somewhere safe (for example, send it to yourself).</div>'}
   <p>Last backup: <b>${days===null?'never':days===0?'today':days+' day(s) ago'}</b> · ${S.patients.length} patients stored</p>
   <div class="row"><button class="pri" id="bk">Back up everything</button>
   <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
@@ -1889,7 +2089,6 @@ function vMore(){
   ${cloudHTML()}
   <h2>How to use</h2>
   <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
-  <p><a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a></p>
   ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
   <h2>App updates</h2>
   <p>Screens and features: version <b>${VERSION}</b></p>
@@ -1952,11 +2151,9 @@ function loadDemo(){
 }
 
 /* ---------- walkthrough ---------- */
-/* opens on YouTube only when tapped: nothing is loaded from YouTube inside the app */
-const VIDEO='https://www.youtube.com/shorts/I4J8a0e5IV8';
 const TOURS={
  unit:[
-  {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.',x:`<a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a>`},
+  {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.'},
   {v:'ward',el:'#unitSel',t:'Your unit and month',b:'Joining with your unit’s PIN sets the unit by itself. Without a PIN, choose it here once. The month next to it decides which month the report shows.'},
   {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
   {v:'ward',el:'[data-ot]||.stat',t:'OT day',b:'Tap + OT on the patient. Type the operation and the app suggests the OT class and cost slide: check them, add the WHO and incision times, then Save. The button appears once you have added a patient.'},
@@ -1965,6 +2162,7 @@ const TOURS={
   {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it.'},
   {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
   {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (or, if your unit has joined with its PIN, the presenter can load it directly).'},
+  {v:'report',el:'button[data-nm]||nav button[data-v=report]',t:'Check the names',b:'Each number has names behind it. Tap <b>Check names</b> beside a category: you see each patient with the date, procedure, diagnosis and IP or OP. Compare with your registers, tap a name to correct it, then tick the list.',x:'<img src="names.gif" width="200" height="300" alt="Example: tapping Check names beside Endoscopies opens the list of patients, which is then ticked as checked" onerror="this.remove()">'},
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Join your unit here with its PIN, your name and role: everyone then logs together and an encrypted copy is kept safe. No account needed. Until you join, entries are only on this phone, so back up every week. This page also has What’s new, Check for updates and this walkthrough.'},
   {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and pull the patient list down to sync. Only the unit\'s master key can delete entries once you have joined. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
  pres:[
@@ -2008,7 +2206,7 @@ addEventListener('resize',()=>TS&&tourStep());
    Opening a patient, bills, duplicates or presenter mode slides the new page in from the right while the
    old one drifts left and dims; going back does the reverse. Tabs cross-fade. Re-drawing the same page
    (typing, syncing) never animates. A swipe from the left edge goes back, like on an iPhone. */
-const PARENT={bills:'report',dups:'ward',pres:'report',mgr:'more',trash:'more'};
+const PARENT={bills:'report',names:'report',trace:'more',dups:'ward',pres:'report',mgr:'more',trash:'more'};
 const screenKey=()=>editing?'form':view, depth=k=>k==='form'?2:PARENT[k]?1:0;
 let lastKey=null;const scrollMem={};
 function ghostOf(app){
@@ -2017,7 +2215,7 @@ function ghostOf(app){
   const c=app.cloneNode(true);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
   c.style.cssText=`position:absolute;left:0;right:0;top:${r.top}px`;g.appendChild(c);return g;
 }
-const TITLES={ward:'Patients',opd:'OPD & scopies',report:'Month report',more:'Backup',bills:'Bills',dups:'Check team entries',pres:'Presenter mode'};
+const TITLES={ward:'Patients',opd:'OPD & scopies',report:'Month report',more:'Backup',bills:'Bills',names:'Check names',trace:'Who changed what',dups:'Check team entries',pres:'Presenter mode'};
 function setTitles(){const k=screenKey(),t=k==='form'?(editing._new?'New patient':editing.name||'Patient'):TITLES[view]||'';
   $('#ttl').textContent=TITLES[view]||'';$('#tbT').textContent=t;$('header').classList.toggle('deep',depth(k)>0);onScrollUI()}
 function onScrollUI(){const h=$('header'),deep=h.classList.contains('deep'),y=scrollY;
@@ -2046,7 +2244,7 @@ function render(){setTitles();
 }
 function goBack(){
   if(editing){const b=$('#back');if(b)b.click();else{editing=null;render()}return}
-  const b=view==='bills'?$('#bBack'):view==='dups'?$('#dBack'):null;
+  const b=view==='bills'?$('#bBack'):view==='dups'?$('#dBack'):view==='trace'?$('#tcB'):null;
   if(b)b.click();else if(PARENT[view]){view=PARENT[view];render()}
 }
 /* swipe right from the left edge to go back */
@@ -2086,13 +2284,13 @@ function goBack(){
 
 /* ---------- render ---------- */
 function renderNow(){
-  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres')&&b.dataset.v==='report')||(view==='dups'&&b.dataset.v==='ward')||((view==='mgr'||view==='trash')&&b.dataset.v==='more'))&&!editing));
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres'||view==='names')&&b.dataset.v==='report')||(view==='dups'&&b.dataset.v==='ward')||((view==='mgr'||view==='trash'||view==='trace')&&b.dataset.v==='more'))&&!editing));
   const app=$('#app');
   if(editing){app.innerHTML=vForm();bindForm();return}
   if(view==='pres'){if(window.PRES){app.innerHTML=window.PRES.view();window.PRES.bind()}else app.innerHTML='<p>Loading presenter…</p>';return}
-  const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore],bills:[vBills,bindBills],dups:[vDups,bindDups],mgr:[vMgr,bindMgr],trash:[vTrash,bindTrash]}[view];
-  const bn=view==='more'||view==='mgr'||view==='trash'?'':banner();
-  app.innerHTML=bn+(view==='ward'?installCard()+(bn?'':nudge()):'')+V[0]();V[1]();
+  const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore],bills:[vBills,bindBills],dups:[vDups,bindDups],names:[vNames,bindNames],trace:[vTrace,bindTrace],mgr:[vMgr,bindMgr],trash:[vTrash,bindTrash]}[view];
+  const bn=['ward','opd','bills'].includes(view)?banner():'';   // the report has it in its own box: never two yellow boxes
+  app.innerHTML=(bn||(view==='ward'?nudge()||installCard():''))+V[0]();V[1]();
   const ig=$('#instGo');if(ig)ig.onclick=doInstall;
   const ix=$('#instX');if(ix)ix.onclick=()=>{try{localStorage.setItem('sal.inst',Date.now())}catch(e){}$('#instC').remove()};
   const ng=$('#ndgGo');if(ng)ng.onclick=()=>{view='more';render();setTimeout(()=>{const c=$('#cloudH');c&&c.scrollIntoView({block:'start'})},50)};
@@ -2107,13 +2305,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.4",["<b>See the names behind each number.</b> In Month report, tap <b>Check names</b> beside a category.","The app points out patients who may have been entered twice, even with different IP numbers.","Every change now shows which phone it came from. The ID is random and says nothing about you."]],
  ["4.3",["<b>Presenter mode is now view only.</b> Changing anything there needs the presenter key. It is different from your unit's master key: contact the app developer for it."]],
  ["4.2",["<b>No unit PIN yet?</b> Start logging now and enter the PIN later. Your entries go with you into the unit."]],
  ["4.1.1",[]],

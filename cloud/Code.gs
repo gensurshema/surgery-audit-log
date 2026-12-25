@@ -14,6 +14,8 @@
  *   Trash                 deleted entries, with the date and time. Nothing is ever removed from here.
  *   History               the earlier version each time an entry is changed
  *   Log                   phones joining, PIN changes, locked PINs
+ * Each row also has the ID of the phone that saved it, so that a wrong entry can be traced to a phone. The ID is made
+ * from a random secret that stays on that phone. It says nothing about the phone or its owner, and cannot be borrowed.
  * This script refuses a delete that does not come with the unit's master key.
  *
  * PINs and keys are never stored here, only one-way fingerprints of them. The keys that open the data are
@@ -45,12 +47,18 @@ var CODE_MINUTES = 10;        // an emailed developer code works this long, once
 var DEV_MINUTES = 15;         // and then opens the developer page for this long, on that phone only
 var CODES_PER_HOUR = 5;
 var ZONE = 'Asia/Kolkata';
+var COLS = { unit: ['ID', 'What', 'Number', 'Saved', 'Status', 'Locked data', 'Phone'],
+  Trash: ['Deleted', 'Unit', 'What', 'ID', 'Restored', 'Deleted by (locked)', 'Locked data', 'Phone that deleted it', 'Phone before'],
+  History: ['Changed', 'Unit', 'What', 'ID', 'Locked earlier version', 'Phone', 'Saved'], Log: ['Time', 'What', 'Unit', 'Phone'] };
 
 function setup() {
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('KEY')) p.setProperty('KEY', rnd_());
   if (!p.getProperty('SALT')) p.setProperty('SALT', rnd_());
   folder_();
+  UNITS.map(function (u) { return 'Unit ' + u; }).concat(['Trash', 'History', 'Log']).forEach(function (n) {   // headings added in later versions
+    var h = COLS[n] || COLS.unit; data_().getSheetByName(n).getRange(1, 1, 1, h.length).setValues([h]); });
+  data_().getSheetByName('History').getRange('G2:G').setNumberFormat('dd/MM/yyyy HH:mm:ss');
   Logger.log('Audit log data sheet: ' + data_().getUrl());
   Logger.log('Developer codes are emailed to: ' + owner_());
   Logger.log('Access key (only for the app developer): ' + p.getProperty('KEY'));
@@ -66,7 +74,7 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || !P.getProperty('SALT')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
     if (b.action === 'feedback') return out_(feedback_(b));
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 7, salt: P.getProperty('SALT'),
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 8, salt: P.getProperty('SALT'),
       units: UNITS.filter(function (u) { var x = unit_(P, u); return x && x.pin; }) });
     if (b.action === 'join') return out_(join_(P, b));
     if (b.action === 'admin') {
@@ -87,20 +95,23 @@ function doPost(e) {
     var ep = pres ? (JSON.parse(P.getProperty('PRES') || '{}').ep || 0) : (U && U.ep && U.ep[t.lvl]) || 0;
     if (t.ep !== ep) return out_({ ok: false, auth: 'login', error: 'The PIN or key was changed. Join again with the new one.' });
     if (Date.now() - t.at > 7 * 864e5) { t.at = Date.now(); P.setProperty(th, JSON.stringify(t)); }
+    if (!t.ph && ph_(b.ph)) { t.ph = phone_(P, b.ph); P.setProperty(th, JSON.stringify(t)); }   // joined before phones had an ID
+    var ph = t.ph || '~' + phone_(P, th);
     if (!U) return out_({ ok: false, error: 'Unit ' + unit + ' has not been set up yet.' });
     if (!pres && b.unit && b.unit !== t.unit) return out_({ ok: false, error: 'This phone joined Unit ' + t.unit + ', not Unit ' + b.unit + '.' });
 
-    if (b.action === 'pull') return out_(pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev)));
+    if (b.action === 'pull') return out_(pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev, ph), ph));
     if (pres) return out_({ ok: false, error: 'The presenter key can only read.' });
-    if (b.action === 'push') return out_(push_(P, unit, t.lvl, b));
+    if (b.action === 'push') return out_(push_(P, unit, t.lvl, b, ph));
 
     /* ----- master key only ----- */
     if (t.lvl !== 'master') return out_({ ok: false, auth: 'master', error: 'Only the unit\'s master key can do this.' });
     if (b.action === 'trash') return out_(trash_(unit));
-    if (b.action === 'restore') return out_(restore_(P, unit, String(b.id)));
+    if (b.action === 'restore') return out_(restore_(P, unit, String(b.id), ph));
+    if (b.action === 'trace') return out_(trace_(unit));
     if (b.action === 'history') return out_(history_(unit, String(b.id)));
     if (b.action === 'setpin') return out_(setPin_(P, unit, b, 'master key holder'));
-    if (b.action === 'unlock') { P.deleteProperty('X_' + unit); P.deleteProperty('X_ANY'); log_('PIN unlocked by the master key holder', unit); return out_({ ok: true }); }
+    if (b.action === 'unlock') { P.deleteProperty('X_' + unit); P.deleteProperty('X_ANY'); log_('PIN unlocked by the master key holder', unit, ph); return out_({ ok: true }); }
     return out_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     return out_({ ok: false, error: String((err && err.message) || err) });
@@ -111,7 +122,7 @@ function doPost(e) {
    The phone never sends the PIN itself, only a fingerprint made from it. */
 function join_(P, b) {
   return locked_(function () {
-    var lvl = String(b.lvl), a = String(b.auth || ''), tok = rnd_(), i;
+    var lvl = String(b.lvl), a = String(b.auth || ''), tok = rnd_(), me = ph_(b.ph) ? phone_(P, b.ph) : '';
     if (!b.auths && !/^[A-Za-z0-9+\/=]{40,100}$/.test(a)) return { ok: false, error: 'Enter the PIN.' };
     if (lvl === 'presenter') {
       var R = JSON.parse(P.getProperty('PRES') || '{}');
@@ -120,8 +131,8 @@ function join_(P, b) {
       var w = {};
       UNITS.forEach(function (u) { var x = unit_(P, u); if (x && x.pw) w[u] = x.pw; });
       clean_(P);
-      P.setProperty('T_' + hash_(tok), JSON.stringify({ lvl: lvl, at: Date.now(), ep: R.ep || 0 }));
-      log_('Presenter key used on a phone', '');
+      P.setProperty('T_' + hash_(tok), JSON.stringify({ lvl: lvl, at: Date.now(), ep: R.ep || 0, ph: me }));
+      log_('Presenter key used on a phone', '', me);
       return { ok: true, token: tok, lvl: lvl, w: w };
     }
     if (lvl !== 'master') lvl = 'pin';
@@ -142,8 +153,8 @@ function join_(P, b) {
       else { var bad = guess_(P, unit, U.pin.h === hash_(a)); if (bad) return bad; }
     }
     clean_(P);
-    P.setProperty('T_' + hash_(tok), JSON.stringify({ unit: unit, lvl: lvl, at: Date.now(), ep: (U.ep && U.ep[lvl]) || 0 }));
-    log_(lvl === 'master' ? 'A phone joined with the master key' : 'A phone joined with the PIN', unit);
+    P.setProperty('T_' + hash_(tok), JSON.stringify({ unit: unit, lvl: lvl, at: Date.now(), ep: (U.ep && U.ep[lvl]) || 0, ph: me }));
+    log_(lvl === 'master' ? 'A phone joined with the master key' : 'A phone joined with the PIN', unit, me);
     return { ok: true, token: tok, unit: unit, lvl: lvl, w: U[lvl].w };
   });
 }
@@ -280,10 +291,10 @@ function setPin_(P, unit, b, who) {
 /* ---------- entries ----------
    Columns of a unit's tab: ID, What, Number, Saved, Status, Locked data. "Number" goes up by one with every
    change in the unit, so a phone only asks for what is newer than the last number it has. */
-var COL = 6;
-function pull_(P, unit, since, devs) {
+var COL = 7;
+function pull_(P, unit, since, devs, ph) {
   var max = +P.getProperty('R_' + unit) || 0, r = { ok: true, unit: unit, max: max, rows: [] };
-  if (devs) r.devs = devs;
+  if (devs) { r.devs = devs; r.phone = ph; }
   if (since >= max) { if (since > max) { r.reset = true; since = 0; } else return r; }
   return locked_(function () {
     var sh = tab_(unit), n = sh.getLastRow() - 1;
@@ -302,7 +313,7 @@ function row_(m, ct) {
   if (m[4] === 'Deleted') o.del = 1; else o.ct = String(ct).slice(2);
   return o;
 }
-function push_(P, unit, lvl, b) {
+function push_(P, unit, lvl, b, ph) {
   var ops = b.ops || [];
   if (!ops.length || ops.length > 400) return { ok: false, error: 'Nothing to save.' };
   /* an entry that cannot be taken is refused by itself, so that it never holds back the others */
@@ -316,7 +327,7 @@ function push_(P, unit, lvl, b) {
   });
   return locked_(function () {
     var sh = tab_(unit), n = sh.getLastRow() - 1, max = +P.getProperty('R_' + unit) || 0, now = new Date();
-    var meta = n > 0 ? sh.getRange(2, 1, n, 5).getValues() : [], at = {}, res = [], add = [], hist = [], bin = [], upd = [];
+    var meta = n > 0 ? sh.getRange(2, 1, n, 5).getValues() : [], was = n > 0 ? sh.getRange(2, COL, n, 1).getValues() : [], at = {}, res = [], add = [], hist = [], bin = [], upd = [];
     meta.forEach(function (m, i) { at[String(m[0]).slice(1)] = i; });
     var done = {};
     ops.forEach(function (o) {
@@ -325,15 +336,15 @@ function push_(P, unit, lvl, b) {
       if (o.del && lvl !== 'master') { res.push({ id: o.id, denied: 1 }); return; }
       if (!has) {
         if (o.del) { res.push({ id: o.id, rev: 0 }); return; }
-        max++; add.push(['#' + o.id, o.k, max, now, '', 'x:' + o.ct]); res.push({ id: o.id, rev: max }); return;
+        max++; add.push(['#' + o.id, o.k, max, now, '', 'x:' + o.ct, ph]); res.push({ id: o.id, rev: max }); return;
       }
       if (m[1] !== o.k) { res.push({ id: o.id, bad: 'Bad entry.' }); return; }
       if (m[4] === 'Deleted') { res.push(o.del ? { id: o.id, rev: +m[2] } : { id: o.id, conflict: 1, cur: row_(m) }); return; }
       var ct = String(sh.getRange(i + 2, 6, 1, 1).getValues()[0][0]);
       if (+m[2] !== +o.base) { res.push({ id: o.id, conflict: 1, cur: row_(m, ct) }); return; }
       max++;
-      if (o.del) { bin.push([now, 'Unit ' + unit, KIND_NAMES[o.k], '#' + o.id, '', 'x:' + (o.who || ''), ct]); upd.push([i, [m[0], m[1], max, now, 'Deleted', '']]); }
-      else { hist.push([now, 'Unit ' + unit, KIND_NAMES[o.k], '#' + o.id, ct]); upd.push([i, [m[0], m[1], max, now, '', 'x:' + o.ct]]); }
+      if (o.del) { bin.push([now, 'Unit ' + unit, KIND_NAMES[o.k], '#' + o.id, '', 'x:' + (o.who || ''), ct, ph, was[i][0]]); upd.push([i, [m[0], m[1], max, now, 'Deleted', '', ph]]); }
+      else { hist.push([now, 'Unit ' + unit, KIND_NAMES[o.k], '#' + o.id, ct, was[i][0], m[3]]); upd.push([i, [m[0], m[1], max, now, '', 'x:' + o.ct, ph]]); }
       res.push({ id: o.id, rev: max });
     });
     /* the copy in Trash or History is written first: if Google stops half way, nothing is lost */
@@ -342,7 +353,7 @@ function push_(P, unit, lvl, b) {
     if (max > (+P.getProperty('R_' + unit) || 0)) P.setProperty('R_' + unit, String(max));
     upd.forEach(function (x) { sh.getRange(x[0] + 2, 1, 1, COL).setValues([x[1]]); });
     addRows_(sh, add);
-    if (bin.length) log_(bin.length + (bin.length === 1 ? ' entry' : ' entries') + ' moved to Trash with the master key', unit);
+    if (bin.length) log_(bin.length + (bin.length === 1 ? ' entry' : ' entries') + ' moved to Trash with the master key', unit, ph);
     return { ok: true, res: res.concat(bad), max: max };
   });
 }
@@ -361,7 +372,7 @@ function trash_(unit) {
   });
   return { ok: true, list: L.slice(-300).reverse() };
 }
-function restore_(P, unit, id) {
+function restore_(P, unit, id, ph) {
   return locked_(function () {
     var T = data_().getSheetByName('Trash'), n = T.getLastRow() - 1, r = n > 0 ? T.getRange(2, 1, n, 7).getValues() : [], i;
     for (i = n - 1; i >= 0; i--) if (r[i][1] === 'Unit ' + unit && r[i][3] === '#' + id) break;
@@ -370,27 +381,42 @@ function restore_(P, unit, id) {
     var sh = tab_(unit), m = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues(), max = (+P.getProperty('R_' + unit) || 0) + 1, now = new Date();
     for (var k = 0; k < m.length; k++) if (m[k][0] === '#' + id) {
       P.setProperty('R_' + unit, String(max));
-      sh.getRange(k + 2, 1, 1, COL).setValues([[m[k][0], m[k][1], max, now, '', r[i][6]]]);
+      sh.getRange(k + 2, 1, 1, COL).setValues([[m[k][0], m[k][1], max, now, '', r[i][6], ph]]);
       T.getRange(i + 2, 5, 1, 1).setValues([[now]]);
-      log_('An entry was restored from Trash', unit);
+      log_('An entry was restored from Trash', unit, ph);
       return { ok: true };
     }
     return { ok: false, error: 'That entry could not be found.' };
   });
 }
 function history_(unit, id) {
-  var sh = data_().getSheetByName('History'), n = sh.getLastRow() - 1, L = [];
+  var sh = data_().getSheetByName('History'), n = sh.getLastRow() - 1, L = [], i;
   if (n > 0) {
     var m = sh.getRange(2, 1, n, 4).getValues();
-    for (var i = n - 1; i >= 0 && L.length < 30; i--) if (m[i][3] === '#' + id && m[i][1] === 'Unit ' + unit)
-      L.push({ at: iso_(m[i][0]), ct: String(sh.getRange(i + 2, 5, 1, 1).getValues()[0][0]).slice(2) });
+    for (i = n - 1; i >= 0 && L.length < 30; i--) if (m[i][3] === '#' + id && m[i][1] === 'Unit ' + unit) {
+      var x = sh.getRange(i + 2, 5, 1, 3).getValues()[0];
+      L.push({ at: iso_(m[i][0]), ct: String(x[0]).slice(2), ph: String(x[1] || ''), saved: x[2] ? iso_(x[2]) : '' });
+    }
   }
-  return { ok: true, list: L };
+  var t = tab_(unit), k = t.getLastRow() - 1, c = k > 0 ? t.getRange(2, 1, k, COL).getValues() : [], now = null;
+  for (i = 0; i < c.length; i++) if (c[i][0] === '#' + id) now = { ph: String(c[i][COL - 1] || ''), at: iso_(c[i][3]) };
+  return { ok: true, list: L, now: now };
+}
+/* which phone saved which entry, and when: [entry, kind, time, phone, what]. No entry is sent, only these marks. The newest 3000 */
+function trace_(unit) {
+  var L = [], add = function (id, k, at, ph, w) { L.push([String(id).slice(1), k, at ? +new Date(at) : 0, String(ph || ''), w]); };
+  var rows = function (name, w) { var sh = data_().getSheetByName(name), n = sh.getLastRow() - 1; return n > 0 ? sh.getRange(2, 1, n, w).getValues() : []; }, U = 'Unit ' + unit, back = {};
+  Object.keys(KIND_NAMES).forEach(function (k) { back[KIND_NAMES[k]] = k; });
+  rows(U, COL).forEach(function (r) { if (r[4] !== 'Deleted') add(r[0], r[1], r[3], r[6], 'now'); });
+  rows('History', 7).forEach(function (r) { if (r[1] === U) add(r[3], back[r[2]], r[6], r[5], 'old'); });
+  rows('Trash', 9).forEach(function (r) { if (r[1] === U) { add(r[3], back[r[2]], r[0], r[7], 'del'); } });
+  L.sort(function (a, b) { return b[2] - a[2]; });
+  return { ok: true, list: L.slice(0, 3000), more: L.length > 3000 };
 }
 
 /* ---------- which phones of a unit have synced, and when ----------
    The person's name and role arrive locked, like the entries: only the unit's own phones can read them. */
-function seen_(unit, dev) {
+function seen_(unit, dev, ph) {
   if (!dev || !/^[\w-]{4,20}$/.test(dev.id) || !ct_(dev.ct) || dev.ct.length > 600) return [];
   var P = PropertiesService.getScriptProperties(), k = 'D_' + unit, lock = LockService.getScriptLock(), got = lock.tryLock(3000);
   try {
@@ -399,9 +425,9 @@ function seen_(unit, dev) {
     var ids = Object.keys(m).sort(function (a, b) { return m[a].t - m[b].t; });
     while (ids.length > 24) delete m[ids.shift()];                       // a setting holds 9 KB at most
     var old = m[dev.id];
-    m[dev.id] = { ct: dev.ct, pend: Math.max(0, Math.min(99999, +dev.pend || 0)), t: now };
-    if (got && (!old || now - old.t > 5 * 6e4 || old.pend !== m[dev.id].pend)) P.setProperty(k, JSON.stringify(m));
-    return Object.keys(m).map(function (x) { return { id: x, ct: m[x].ct, pend: m[x].pend, at: new Date(m[x].t).toISOString() }; });
+    m[dev.id] = { ph: ph, ct: dev.ct, pend: Math.max(0, Math.min(99999, +dev.pend || 0)), t: now };
+    if (got && (!old || old.ph !== ph || now - old.t > 5 * 6e4 || old.pend !== m[dev.id].pend)) P.setProperty(k, JSON.stringify(m));
+    return Object.keys(m).map(function (x) { return { id: x, ph: m[x].ph || '', ct: m[x].ct, pend: m[x].pend, at: new Date(m[x].t).toISOString() }; });
   } finally { if (got) lock.releaseLock(); }
 }
 
@@ -463,20 +489,26 @@ function data_() {
     t.appendRow(head); t.setFrozenRows(1);
     dates.forEach(function (c) { t.getRange(c + '2:' + c).setNumberFormat('dd/MM/yyyy HH:mm:ss'); });
   };
-  UNITS.forEach(function (u, i) { add('Unit ' + u, ['ID', 'What', 'Number', 'Saved', 'Status', 'Locked data'], ['D'], i); });
-  add('Trash', ['Deleted', 'Unit', 'What', 'ID', 'Restored', 'Deleted by (locked)', 'Locked data'], ['A', 'E']);
-  add('History', ['Changed', 'Unit', 'What', 'ID', 'Locked earlier version'], ['A']);
-  add('Log', ['Time', 'What', 'Unit'], ['A']);
+  UNITS.forEach(function (u, i) { add('Unit ' + u, COLS.unit, ['D'], i); });
+  add('Trash', COLS.Trash, ['A', 'E']);
+  add('History', COLS.History, ['A', 'G']);
+  add('Log', COLS.Log, ['A']);
   DriveApp.getFileById(s.getId()).moveTo(folder_());
   p.setProperty('DATA', s.getId());
   return (book_ = s);
 }
 function tab_(u) { return data_().getSheetByName('Unit ' + u); }
-function log_(what, unit) { try { data_().getSheetByName('Log').appendRow([new Date(), what, unit ? 'Unit ' + unit : '']); } catch (e) {} }
+function log_(what, unit, ph) { try { data_().getSheetByName('Log').appendRow([new Date(), what, unit ? 'Unit ' + unit : '', ph || '']); } catch (e) {} }
 
 /* ---------- helpers ---------- */
 function unit_(P, u) { if (UNITS.indexOf(u) < 0) return null; var t = P.getProperty('U_' + u); return t ? JSON.parse(t) : null; }
 function ct_(s) { return typeof s === 'string' && /^[A-Za-z0-9+\/=.]{20,}$/.test(s); }
+function ph_(s) { return typeof s === 'string' && /^[A-Za-z0-9+\/=]{24,60}$/.test(s); }
+function phone_(P, s) {   // starts with a letter and has no vowels, so that the sheet never reads it as a number or a date
+  var h = hash_('phone|' + s + '|' + P.getProperty('SALT')), A = 'BCDFGHJKMNPQRSTVWXZ23456789', o = '', i;
+  for (i = 0; i < 6; i++) o += A.charAt(parseInt(h.substr(i * 6, 6), 16) % (i ? A.length : 19));
+  return o;
+}
 function wrap_(s) { return ct_(s) && s.length < 400; }
 function locked_(fn) {
   var l = LockService.getScriptLock();
