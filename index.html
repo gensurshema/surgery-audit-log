@@ -101,6 +101,11 @@ button:disabled{opacity:.5}
 .att summary::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
 .att details[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}.atb{padding:0 0 12px}
 @media(max-width:350px){.stat.stat.stat.stat{grid-template-columns:repeat(2,1fr)}}
+button.ar{display:inline-flex;align-items:center;gap:10px;min-height:36px;padding:0 4px 0 0;margin:-4px 0;background:none;border:0;box-shadow:none;border-radius:6px;font:inherit;font-weight:600;color:inherit;text-align:left}
+button.ar::after{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);opacity:.65}
+.arw{cursor:pointer}.arw:active td{background:var(--ld8)}
+@media print{button.ar::after{display:none}}
+.popf{position:sticky;bottom:-20px;background:var(--bg);padding:10px 0 2px;margin-top:8px}
 .nmh{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 #tourCard img{display:block;width:200px;max-width:100%;height:auto;margin:4px auto 10px;border-radius:12px;border:1px solid var(--line,#ddd)}
 .nmi{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;width:100%;margin:0 0 8px;font-weight:400;height:auto;white-space:normal}
@@ -313,7 +318,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.4';
+const VERSION='4.5';
 
 /* ---------- storage ---------- */
 let S;
@@ -926,16 +931,29 @@ const nmLoad=()=>{try{return JSON.parse(localStorage.getItem(NMK))||{}}catch(e){
 const nmMark=l=>{let h=5381;const t=JSON.stringify(l.g);for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)};
 const nmState=(k,l,O=nmLoad())=>{const x=O[S.unit+M+k];return !x?'':x.h===nmMark(l)?'ok':'old'};   // ticked, and nothing in the list has changed since
 const nmN=l=>l.g.reduce((a,g)=>a+g.items.length,0);
-const nmBtn=(R,k,O)=>{const l=R.lists[k],n=nmN(l);if(!n)return '';const s=nmState(k,l,O);return ` <button class="sm noprint" data-nm="${k}" style="margin-left:6px;vertical-align:middle">${s==='ok'?'✓ Checked':s==='old'?'Changed: check again':'Check names'}</button>`};
-function vNames(){
-  const R=compute(M),l=R.lists[nmK]||R.lists.scopy,ks=Object.keys(R.lists).filter(k=>nmN(R.lists[k])),i=ks.indexOf(nmK),nx=ks[i+1],s=nmState(nmK,l),tw=new Set(sameList(M).flatMap(x=>x.ids));
-  const one=x=>`<button class="nmi" ${x.id?`data-nid="${x.id}"`:`data-sid="${x.sid}"`}><span><b>${esc(x.name||'No name')}</b> <span class="tag">${x.st}</span>${tw.has(x.id||x.sid)?' <span class="tag w">may be entered twice</span>':''}</span>
+const nmBtn=(R,k,O)=>{const l=R.lists[k],n=nmN(l);if(!n)return '';const s=nmState(k,l,O);return ` <button class="sm noprint" data-nm="${k}" style="margin-left:6px;vertical-align:middle">${s==='ok'?'✓ Checked':s==='old'?'Changed: check again':'Check data'}</button>`};
+const nmTwice=()=>new Set(sameList(M).flatMap(x=>x.ids));
+const nmOne=(x,tw)=>`<button class="nmi" ${x.id?`data-nid="${x.id}"`:`data-sid="${x.sid}"`}><span><b>${esc(x.name||'No name')}</b> <span class="tag">${x.st}</span>${tw.has(x.id||x.sid)?' <span class="tag w">may be entered twice</span>':''}</span>
     <span>${x.date?fmtD(x.date):'<span class="tag w">no date</span>'}${x.what?' · '+esc(x.what):''}</span><span class="note keep" style="margin:0">${x.dx?esc(x.dx):'<span class="tag w">no diagnosis</span>'} · ${x.ip?'IP '+esc(x.ip):'no IP number'}</span></button>`;
+const nmHead=g=>{const ip=g.items.filter(x=>x.st==='IP').length,op=g.items.length-ip;return `${esc(g.t)}: ${g.items.length}${ip&&op?` (${ip} IP, ${op} OP)`:''}`};
+const nmBy=(k,i)=>({adm:'admission',dis:'discharge',pan:'admission'})[k]||(k==='gw'&&i===0?'admission':'procedure');
+const nmText=G=>G.filter(g=>g.items.length).map(g=>`\n${g.t}: ${g.items.length}\n`+g.items.map((x,i)=>`${i+1}. ${[x.name,x.st,x.ip&&'IP '+x.ip,fmtD(x.date),x.what,x.dx].filter(Boolean).join(' | ')}`).join('\n')).join('\n');
+const nmOpen=(root,shut)=>{
+  root.querySelectorAll('[data-nid]').forEach(b=>b.onclick=()=>{const p=S.patients.find(z=>z.id===b.dataset.nid);if(!p)return;shut&&shut();editing=structuredClone(p);render();scrollTo(0,0)});
+  root.querySelectorAll('[data-sid]').forEach(b=>b.onclick=()=>{shut&&shut();view='opd';render();toast('Correct it in the OPD scopies list')})};
+/* a number in the report with patients behind it: arrowhead, opens them in a popup. t: a name to show, or the number itself */
+const ar=(R,k,i,t)=>{const g=R.lists[k].g[i];return g&&g.items.length?`<button class="ar" data-ar="${k}|${i}" aria-haspopup="dialog" aria-label="${esc(g.t)}: ${g.items.length}, show patients">${t}</button>`:t};
+function nmPop(k,i){const g=compute(M).lists[k].g[i];if(!g||!g.items.length)return;const tw=nmTwice();
+  dialog(`<h3 style="margin-top:0">${nmHead(g)}</h3><p class="note keep">By date of ${nmBy(k,i)}. Tap a name to open and correct it.</p>${g.items.map(x=>nmOne(x,tw)).join('')}
+    <div class="row popf"><button class="pri" id="arX">Close</button><button id="arC">Copy the list</button></div>`,d=>{
+    $('#arX').onclick=()=>d.close();$('#arC').onclick=()=>copyText(`${mLabel(M)} – Unit ${S.unit}\n`+nmText([g]));nmOpen(d,()=>d.close());setTimeout(()=>{d.scrollTop=0},60)})}
+function vNames(){
+  const R=compute(M),l=R.lists[nmK]||R.lists.scopy,ks=Object.keys(R.lists).filter(k=>nmN(R.lists[k])),i=ks.indexOf(nmK),nx=ks[i+1],s=nmState(nmK,l),tw=nmTwice();
   return `<div class="row"><button id="nmB">← Report</button><h2 class="grow" style="margin:0">${esc(l.t)}</h2></div>
-  <p class="note keep">${esc(mLabel(M))}, by date of ${{adm:'admission',dis:'discharge',pan:'admission'}[nmK]||'procedure'}. Tap a name to open and correct it.</p>
-  ${l.g.filter(g=>g.items.length).map(g=>{const ip=g.items.filter(x=>x.st==='IP').length,op=g.items.length-ip;return `<h3>${esc(g.t)}: ${g.items.length}${ip&&op?` (${ip} IP, ${op} OP)`:''}</h3>${g.items.map(one).join('')}`}).join('')||'<p>Nobody in this list.</p>'}
+  <p class="note keep">${esc(mLabel(M))}, by date of ${nmBy(nmK)}. Tap a name to open and correct it.</p>
+  ${l.g.filter(g=>g.items.length).map(g=>`<h3>${nmHead(g)}</h3>${g.items.map(x=>nmOne(x,tw)).join('')}`).join('')||'<p>Nobody in this list.</p>'}
   ${l.g.some(g=>!g.items.length)&&l.g.length>1?`<p class="note keep" style="margin-top:14px"><b>None:</b> ${l.g.filter(g=>!g.items.length&&!/not counted/.test(g.t)).map(g=>esc(g.t)).join(', ')}</p>`:''}
-  <div class="chk" style="margin:16px 0 8px"><label><input type="checkbox" id="nmC" ${s==='ok'?'checked':''}>I have checked these names</label></div>
+  <div class="chk" style="margin:16px 0 8px"><label><input type="checkbox" id="nmC" ${s==='ok'?'checked':''}>I have checked this data</label></div>
   ${s==='old'?'<p class="warn">Something in this list changed since you checked it.</p>':''}
   <div class="row"><button id="nmCp">Copy the list</button>${nx?`<button class="pri" id="nmX">Next: ${esc(R.lists[nx].t)}</button>`:'<button class="pri" id="nmD">Back to the report</button>'}</div>
   <p class="note">The tick is kept on this phone only, and clears if the list changes.</p>`}
@@ -944,9 +962,8 @@ function bindNames(){
   $('#nmB').onclick=back;if($('#nmD'))$('#nmD').onclick=back;
   $('#nmC').onchange=e=>{const O=nmLoad();if(e.target.checked)O[S.unit+M+nmK]={h:nmMark(L()[nmK])};else delete O[S.unit+M+nmK];try{localStorage.setItem(NMK,JSON.stringify(O))}catch(x){}};
   if($('#nmX'))$('#nmX').onclick=()=>{const l=L(),ks=Object.keys(l).filter(k=>nmN(l[k]));nmK=ks[ks.indexOf(nmK)+1];render();scrollTo(0,0)};
-  $('#nmCp').onclick=()=>{const l=L()[nmK];copyText(`${l.t} – ${mLabel(M)} – Unit ${S.unit}\n`+l.g.filter(g=>g.items.length).map(g=>`\n${g.t}: ${g.items.length}\n`+g.items.map((x,i)=>`${i+1}. ${[x.name,x.st,x.ip&&'IP '+x.ip,fmtD(x.date),x.what,x.dx].filter(Boolean).join(' | ')}`).join('\n')).join('\n'))};
-  document.querySelectorAll('[data-nid]').forEach(b=>b.onclick=()=>{const p=S.patients.find(z=>z.id===b.dataset.nid);if(!p)return;editing=structuredClone(p);render();scrollTo(0,0)});
-  document.querySelectorAll('[data-sid]').forEach(b=>b.onclick=()=>{view='opd';render();toast('Correct it in the OPD scopies list')})}
+  $('#nmCp').onclick=()=>{const l=L()[nmK];copyText(`${l.t} – ${mLabel(M)} – Unit ${S.unit}\n`+nmText(l.g))};
+  nmOpen($('#app'))}
 
 /* ---------- could two entries be the same patient? ----------
    Looks at the name (spelling, initials, order), the IP number (one wrong or two swapped digits), the dates,
@@ -1050,27 +1067,28 @@ function vReport(){
     R.gaps.length&&{k:'gaps',t:`${R.gaps.length} patient${R.gaps.length>1?'s':''} with missing details`,h:R.gaps.map(p=>`<div class="fx"><a href="#" data-open="${p.id}">${esc(p.name||p.ip)}</a>: ${gaps(p).map(esc).join(', ')}</div>`).join('')},
     R.otUnclassified&&{k:'oc',t:`${R.otUnclassified} OT case${R.otUnclassified>1?'s':''} not counted`,h:'No OT classification was chosen, so the table below leaves '+(R.otUnclassified>1?'them':'it')+' out. Open the patient and choose one.'},
     tw.length&&{k:'tw',t:`${tw.length} possible double ${tw.length>1?'entries':'entry'}`,h:`${tw.slice(0,3).map(x=>`<div class="fx">${esc(x.a.r.name||x.a.r.ip||'')}${x.b&&x.b.r.name!==x.a.r.name?' and '+esc(x.b.r.name||x.b.r.ip||''):''}: ${esc(sameTitle(x).toLowerCase())}</div>`).join('')}<div class="row atr"><button class="sm" id="goDup">Look at ${tw.length>1?'them':'it'}</button></div>`}])}
-  ${nk.length?`<p class="note keep">${nd===nk.length?'✓ You have checked the names in every list.':`Tap <b>Check names</b> beside a category to see who is counted. Checked: <b>${nd} of ${nk.length}</b>.`}</p>`:''}
+  ${nk.length?`<p class="note keep">${nd===nk.length?'✓ You have checked the data in every list.':`Tap an arrowhead to see those patients, or <b>Check data</b> to check a whole category. Checked: <b>${nd} of ${nk.length}</b>.`}</p>`:''}
 
   <h3>${nh('morb',`Morbidity (slide for Unit ${u})`)}</h3>
   <pre class="txt" id="t-morb">${esc(morbText)}</pre>${copyBtn('t-morb')}
+  ${R.lists.morb.g.some(g=>g.items.length)?`<table><tbody>${R.lists.morb.g.map((g,i)=>g.items.length?`<tr><td>${ar(R,'morb',i,esc(g.t))}</td><td class="n">${g.items.length}</td></tr>`:'').join('')}</tbody></table>`:''}
 
   <h3>${nh('scopy',`Endoscopies`)}</h3>
   <table><thead><tr><th></th><th class="n">IP</th><th class="n">OP</th><th class="n">Unit ${u}</th></tr></thead><tbody>
-  ${SCOPIES.map(s=>`<tr><td>${s}</td><td class="n">${R.scopy[s].ip}</td><td class="n">${R.scopy[s].op}</td><td class="n"><b>${R.scopy[s].total}</b></td></tr>`).join('')}
+  ${SCOPIES.map((s,i)=>`<tr><td>${ar(R,'scopy',i,s)}</td><td class="n">${R.scopy[s].ip}</td><td class="n">${R.scopy[s].op}</td><td class="n"><b>${R.scopy[s].total}</b></td></tr>`).join('')}
   <tr><th>Total</th><th class="n">${scT.ip}</th><th class="n">${scT.op}</th><th class="n">${scT.total}</th></tr></tbody></table>
 
   <h3>${nh('ot',`OT cases by classification`)}</h3>
-  <table><tbody>${OT_CLASSES.map(c=>`<tr><td>${c}</td><td class="n">${R.ot[c]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${R.otTotal-R.otUnclassified}</th></tr></tbody></table>
+  <table><tbody>${OT_CLASSES.map((c,i)=>`<tr><td>${ar(R,'ot',i,c)}</td><td class="n">${R.ot[c]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${R.otTotal-R.otUnclassified}</th></tr></tbody></table>
 
   <h3>${nh('minor',`Minor cases (excluding dressings)`)}</h3>
-  <table><thead><tr><th class="n">IP patients</th><th class="n">OPD patients</th><th class="n">Total</th></tr></thead><tbody><tr><td class="n">${R.minor.ip}</td><td class="n">${R.minor.op}</td><td class="n"><b>${R.minor.ip+R.minor.op}</b></td></tr></tbody></table>
+  <table><thead><tr><th class="n">IP patients</th><th class="n">OPD patients</th><th class="n">Total</th></tr></thead><tbody><tr><td class="n">${ar(R,'minor',0,R.minor.ip)}</td><td class="n">${ar(R,'minor',1,R.minor.op)}</td><td class="n"><b>${R.minor.ip+R.minor.op}</b></td></tr></tbody></table>
 
   <h3>${nh('gw',`General ward &amp; SRP`)}</h3>
-  <table class="stack"><thead><tr><th>General ward cases</th><th>OT cases (GW)</th><th>Eligible for SRP</th><th>SRP done</th></tr></thead><tbody><tr><td>${R.gwAdm}</td><td>${R.gwOt}</td><td>${R.srpE}</td><td>${R.srpD}</td></tr></tbody></table>
+  <table class="stack"><thead><tr><th>General ward cases</th><th>OT cases (GW)</th><th>Eligible for SRP</th><th>SRP done</th></tr></thead><tbody><tr><td>${ar(R,'gw',0,R.gwAdm)}</td><td>${ar(R,'gw',1,R.gwOt)}</td><td>${ar(R,'gw',2,R.srpE)}</td><td>${ar(R,'gw',3,R.srpD)}</td></tr></tbody></table>
 
   <h3>${nh('adm',`OPD &amp; admissions`)}</h3>
-  <table class="stack"><thead><tr><th>OPD days</th><th>OPD patients</th><th>Total admissions</th><th>General ward admissions</th></tr></thead><tbody><tr><td>${R.opdDays}</td><td>${R.opdPts}</td><td>${R.adm}</td><td>${R.gwAdm}</td></tr></tbody></table>
+  <table class="stack"><thead><tr><th>OPD days</th><th>OPD patients</th><th>Total admissions</th><th>General ward admissions</th></tr></thead><tbody><tr><td>${R.opdDays}</td><td>${R.opdPts}</td><td>${ar(R,'adm',0,R.adm)}</td><td>${ar(R,'gw',0,R.gwAdm)}</td></tr></tbody></table>
 
   <h3>${nh('pan',`Antibiotic use in acute pancreatitis`)}</h3>
   ${R.pan.length?`<table class="stack"><thead><tr><th>Case</th><th>Revised Atlanta</th><th>Antibiotics used</th></tr></thead><tbody>${R.pan.map(p=>`<tr><td>IP-${esc(p.ip)} ${esc(p.panT||p.dx)}</td><td>${esc(p.panA)}</td><td>${esc(p.panAb)||'Nil'}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
@@ -1081,11 +1099,11 @@ function vReport(){
   <h3>${nh('pkg',`Cost slides (general ward)`)}</h3>
   <button class="pri noprint" id="goBills">Enter bills quickly (${billList(M).filter(x=>!x.p.bill).length} missing)</button>
   <table class="stack"><thead><tr><th>Operation</th><th>No.</th><th>Cost</th></tr></thead><tbody>
-  ${Object.entries(R.pkg).filter(([k,l])=>l.length).map(([k,l])=>`<tr><td>${esc(k)}</td><td>${l.length}</td><td>${l.map((x,i)=>`${i+1}) ${x.p.bill?rupee(x.p.bill):'<b>bill missing</b>'}${x.p.billN?' ('+esc(x.p.billN)+')':''}`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="3">Nil</td></tr>'}
+  ${Object.entries(R.pkg).map(([k,l],i)=>[k,l,i]).filter(x=>x[1].length).map(([k,l,j])=>`<tr><td>${ar(R,'pkg',j,esc(k))}</td><td>${l.length}</td><td>${l.map((x,i)=>`${i+1}) ${x.p.bill?rupee(x.p.bill):'<b>bill missing</b>'}${x.p.billN?' ('+esc(x.p.billN)+')':''}`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="3">Nil</td></tr>'}
   </tbody></table>
 
   <h3>${nh('res',`Utilisation of new resources`)}</h3>
-  <table><tbody>${RESOURCES.map(r=>`<tr><td>${r}</td><td class="n">${R.res[r]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${resTotal}</th></tr></tbody></table>
+  <table><tbody>${RESOURCES.map((r,i)=>`<tr><td>${ar(R,'res',i,r)}</td><td class="n">${R.res[r]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${resTotal}</th></tr></tbody></table>
 
   <h3>${nh('dis',`Discharge time data (copy to paper)`)}</h3>
   <div class="scroll"><table><thead><tr><th>Sl</th><th>Name</th><th>IP No</th><th>Diagnosis</th><th>Date of discharge</th><th>T1</th><th>T2</th><th>T2−T1</th><th>Remarks</th></tr></thead><tbody>
@@ -1150,6 +1168,7 @@ function bindReport(){
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(document.getElementById(b.dataset.copy).textContent));
   document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();editing=structuredClone(S.patients.find(p=>p.id===a.dataset.open));view='ward';render();scrollTo(0,0)});
   document.querySelectorAll('[data-nm]').forEach(b=>b.onclick=e=>{e.preventDefault();nmK=b.dataset.nm;view='names';render();scrollTo(0,0)});
+  document.querySelectorAll('[data-ar]').forEach(b=>{const go=()=>{const [k,i]=b.dataset.ar.split('|');nmPop(k,+i)},c=b.closest('td');if(b.closest('table').matches('.stack')||c!==c.parentNode.firstElementChild)b.onclick=go;else{const r=c.parentNode;r.classList.add('arw');r.onclick=go}});   // in a plain list the whole row opens it
   if($('#goDup'))$('#goDup').onclick=()=>{dupFrom='report';view='dups';render();scrollTo(0,0)};
   $('#copyAll').onclick=()=>copyText(reportText());
   $('#goBills').onclick=()=>{view='bills';render();scrollTo(0,0)};
@@ -2162,7 +2181,7 @@ const TOURS={
   {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it.'},
   {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
   {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (or, if your unit has joined with its PIN, the presenter can load it directly).'},
-  {v:'report',el:'button[data-nm]||nav button[data-v=report]',t:'Check the names',b:'Each number has names behind it. Tap <b>Check names</b> beside a category: you see each patient with the date, procedure, diagnosis and IP or OP. Compare with your registers, tap a name to correct it, then tick the list.',x:'<img src="names.gif" width="200" height="300" alt="Example: tapping Check names beside Endoscopies opens the list of patients, which is then ticked as checked" onerror="this.remove()">'},
+  {v:'report',el:'button[data-nm]||nav button[data-v=report]',t:'Check the data',b:'Tap a row with an arrowhead, such as UGI scopy, to see its patients. Tap <b>Check data</b> to go through the whole category: compare with your registers, tap a name to correct it, then tick the list.',x:'<img src="names.gif" width="200" height="300" alt="Example: the arrowhead beside UGI scopy opens its patients in a popup. Then Check data opens the whole category, which is ticked as checked" onerror="this.remove()">'},
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Join your unit here with its PIN, your name and role: everyone then logs together and an encrypted copy is kept safe. No account needed. Until you join, entries are only on this phone, so back up every week. This page also has What’s new, Check for updates and this walkthrough.'},
   {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and pull the patient list down to sync. Only the unit\'s master key can delete entries once you have joined. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
  pres:[
@@ -2215,7 +2234,7 @@ function ghostOf(app){
   const c=app.cloneNode(true);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
   c.style.cssText=`position:absolute;left:0;right:0;top:${r.top}px`;g.appendChild(c);return g;
 }
-const TITLES={ward:'Patients',opd:'OPD & scopies',report:'Month report',more:'Backup',bills:'Bills',names:'Check names',trace:'Who changed what',dups:'Check team entries',pres:'Presenter mode'};
+const TITLES={ward:'Patients',opd:'OPD & scopies',report:'Month report',more:'Backup',bills:'Bills',names:'Check data',trace:'Who changed what',dups:'Check team entries',pres:'Presenter mode'};
 function setTitles(){const k=screenKey(),t=k==='form'?(editing._new?'New patient':editing.name||'Patient'):TITLES[view]||'';
   $('#ttl').textContent=TITLES[view]||'';$('#tbT').textContent=t;$('header').classList.toggle('deep',depth(k)>0);onScrollUI()}
 function onScrollUI(){const h=$('header'),deep=h.classList.contains('deep'),y=scrollY;
@@ -2312,7 +2331,8 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
- ["4.4",["<b>See the names behind each number.</b> In Month report, tap <b>Check names</b> beside a category.","The app points out patients who may have been entered twice, even with different IP numbers.","Every change now shows which phone it came from. The ID is random and says nothing about you."]],
+ ["4.5",["<b>Tap any row with an arrowhead in Month report</b> to see its patients. For example, Head and neck under OT cases."]],
+ ["4.4",["<b>See the names behind each number.</b> In Month report, tap <b>Check data</b> beside a category.","The app points out patients who may have been entered twice, even with different IP numbers.","Every change now shows which phone it came from. The ID is random and says nothing about you."]],
  ["4.3",["<b>Presenter mode is now view only.</b> Changing anything there needs the presenter key. It is different from your unit's master key: contact the app developer for it."]],
  ["4.2",["<b>No unit PIN yet?</b> Start logging now and enter the PIN later. Your entries go with you into the unit."]],
  ["4.1.1",[]],
