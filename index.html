@@ -262,7 +262,7 @@ dialog{padding:20px}
 .pc{background:var(--bg);border-radius:16px;margin:10px 0;box-shadow:var(--shadow);overflow:hidden}
 .pc .pt{margin:0;box-shadow:none;background:none;border-radius:16px 16px 0 0;padding-bottom:8px}
 .pc .qk{padding:0 16px 14px}.pc .qk button{display:inline-block;margin:0 8px 0 0;background:var(--card);box-shadow:none;min-height:40px;padding:6px 16px}
-ul.news{margin:8px 0 14px;padding-left:20px}ul.news li{margin:8px 0;line-height:1.4}
+.dth{margin-top:0}#app .dth,#dlg h3.dth{font-size:20px;text-transform:none;letter-spacing:0;color:var(--ink);margin:0}.dty{margin:14px 0 18px;padding-left:22px}.dty li{margin:12px 0;line-height:1.4}.dty li::marker{font-weight:700}button.info.hp{margin-left:8px;font:700 13px/1 system-ui,sans-serif}.hph{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}.hph .txt{width:auto}.hpg{display:block;width:100%;max-width:300px;height:auto;aspect-ratio:10/13;margin:12px auto;border:1px solid var(--line);border-radius:14px}@media(max-height:700px){.hpg{max-width:190px}}.hps{margin:12px 0}.hps li{margin:8px 0}.hpl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.shr{align-items:center;margin:14px 0}.shc{overflow-x:auto;margin:10px 0}ul.news{margin:8px 0 14px;padding-left:20px}ul.news li{margin:8px 0;line-height:1.4}
 .tag[data-need]{padding:6px 11px;margin-top:6px}
 .stat .tap{cursor:pointer}.stat .tap:focus-visible{outline:3px solid var(--ld17);outline-offset:2px}.stat .tap[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accink)}
 .need{margin:10px 0 0}.need button{margin:6px 6px 0 0;background:var(--ld7);color:var(--ink);font-size:14px;min-height:40px;padding:6px 12px}
@@ -324,7 +324,7 @@ details.more[open]>summary::after{transform:rotate(90deg)}
   <button data-v="ward"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19"/><circle cx="10" cy="7.5" r="3.5"/><path d="M19 8v6M16 11h6"/></svg></span><span class="lb">Patients</span></button>
   <button data-v="opd"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v2a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/></svg></span><span class="lb">OPD &amp; scopies</span></button>
   <button data-v="report"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lb">Month report</span></button>
-  <button data-v="more"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 7.9"/><path d="M12 12v8M9 15l3-3 3 3"/></svg></span><span class="lb">Backup</span></button>
+  <button data-v="more"><span class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.6"/></svg></span><span class="lb">More</span></button>
 </nav>
 <div id="toast" role="status"><span id="toastT"></span><button id="toastA" class="sm" hidden></button></div>
 <div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v13M6 11l6 6 6-6"/></svg></div>
@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.14';
+const VERSION='4.15';
 
 /* ---------- storage ---------- */
 let S;
@@ -472,7 +472,7 @@ function fillHeader(){
   $('#monthSel').innerHTML=[...ms].sort().reverse().map(m=>`<option value="${m}" ${m===M?'selected':''}>${mLabel(m).slice(0,3)} ${m.slice(0,4)}</option>`).join('');
   $('#demoTag').innerHTML=S.demo?'<span class="tag w">Sample data</span>':'';
 }
-$('#unitSel').onchange=e=>{if(joined()){e.target.value=S.unit;dialog(`<p>This phone has joined Unit ${esc(C.unit)}. To log for another unit, leave this one first: Backup → Unit sync.</p><button class="pri" id="dgX">OK</button>`,d=>$('#dgX').onclick=()=>d.close());return}S.unit=e.target.value;save();render();unitAsk()};
+$('#unitSel').onchange=e=>{if(joined()){e.target.value=S.unit;dialog(`<p>This phone has joined Unit ${esc(C.unit)}. To log for another unit, leave this one first: More → Unit sync.</p><button class="pri" id="dgX">OK</button>`,d=>$('#dgX').onclick=()=>d.close());return}S.unit=e.target.value;save();render();unitAsk()};
 /* choosing a unit: offer to join it with the PIN, now or later */
 function unitAsk(n=0){
   if(joined()||!syncURL())return;
@@ -480,7 +480,7 @@ function unitAsk(n=0){
   dialog(`<h3 style="margin-top:0">Join Unit ${esc(S.unit)} with its PIN?</h3><p>You then share entries with your unit, and a safe copy is kept.</p>
     ${S.joined&&S.joined!==S.unit&&S.patients.length?'':'<p><b>No PIN yet?</b> Start logging now and join later. When you enter the PIN, everything you have entered goes with you into the unit.</p>'}
     <div class="row"><button class="pri" id="uaGo">Enter the PIN</button><button id="uaX">Later</button></div>`,d=>{
-    $('#uaX').onclick=()=>{d.close();toast('Join any time: Backup → Unit sync')};
+    $('#uaX').onclick=()=>{d.close();toast('Join any time: More → Unit sync')};
     $('#uaGo').onclick=()=>{d.close();view='more';render();const h=$('#cloudH');h&&h.scrollIntoView({block:'start'})}})}
 $('#monthSel').onchange=e=>{M=e.target.value;render()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.held){delete b.dataset.held;return}leave(()=>{view=b.dataset.v;editing=null;render();scrollTo(0,0)})});
@@ -493,7 +493,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.h
  (PE?['pointerup','pointerleave','pointercancel']:['touchend','touchmove','touchcancel','mouseup','mouseleave']).forEach(ev=>rb.addEventListener(ev,stop,{passive:true}));
  rb.addEventListener('contextmenu',e=>e.preventDefault());
  $('#shX').onclick=()=>$('#sheet').close();
- $('#shGo').onclick=()=>{$('#sheet').close();leave(()=>{view='pres';editing=null;render();scrollTo(0,0);if(!tourSeen('pres'))setTimeout(()=>tour('pres'),300)})};
+ $('#shGo').onclick=()=>{$('#sheet').close();leave(()=>{view='pres';editing=null;render();scrollTo(0,0);})};
  $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').close()});
  setTimeout(()=>delete rb.dataset.held,0);}
 
@@ -700,6 +700,57 @@ function lyOpen(b){const e=b.closest('label').querySelector('input');
     d.querySelectorAll('[data-lyn]').forEach(x=>x.onclick=()=>{if(d._pk)return;d._pk=1;x.setAttribute('aria-selected','true');e.value=[...LY,...LYS][+x.dataset.lyn][0];buzz();['input','change'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})));setTimeout(()=>{d._pk=0;if(d.open&&x.isConnected)d.close()},REDUCE.matches?0:140)});
     setTimeout(()=>{if(!d._pk)d.scrollTop=0},60)},'low')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ly]');if(b){e.preventDefault();e.stopPropagation();lyOpen(b)}},true);
+/* how-to guides, in the order of the slides. g: one line on what it is; s: the steps; l: what the same entry also fills */
+const HELP={
+ morb:{t:'Morbidity',g:'Your unit’s own slide.',s:['Open the patient. Under <b>Morbidity</b>, tap <b>+ Add morbidity</b>.','Choose the type, then its grade. Not listed? Choose <b>Other</b> and type its name.','Month report counts them for you.']},
+ scopy:{t:'Endoscopies',g:'Number of each scopy, IP and OP.',s:['Inpatient: open the patient and tick the scopy.','Outpatient: add it in <b>OPD &amp; scopies</b> with the IP number. No need to make a patient.'],l:['res']},
+ ot:{t:'OT cases',g:'Counted by OT classification.',s:['Tap <b>+ OT</b> on the patient.','Type a few letters of the operation and tap the suggestion.','Check the OT classification it fills in, then Save.'],l:['who','pkg','gw']},
+ minor:{t:'Minor cases',g:'Dressings are not counted.',s:['Inpatient: tap <b>+ OT</b> and tick <b>Minor procedure</b>.','Outpatient: in <b>OPD &amp; scopies</b>, choose the type <b>Minor procedure</b> and enter the IP number.']},
+ gw:{t:'General ward and SRP',g:'Only general ward patients count.',s:['Choose <b>General Ward</b> as the ward type.','On the operation, tick <b>SRP eligible</b>, and <b>SRP done</b> if it was done.'],l:['ot']},
+ adm:{t:'OPD and admissions',g:'OPD patients, and those admitted on your OPD days.',s:['Open <b>OPD &amp; scopies</b>. Your OPD days are already listed.','A PG types the number of patients beside each day.','Admissions are counted from the patients’ admission dates.']},
+ pan:{t:'Antibiotics in pancreatitis',g:'One line for each patient with acute pancreatitis.',s:['Open the patient and tick <b>Acute pancreatitis</b>.','Enter the cause and the revised Atlanta type.','Write the antibiotic and why it was given. Leave it blank if none.']},
+ ca:{t:'Lymph node yield',g:'One line for each carcinoma resection.',s:['Add the operation with <b>+ OT</b> first, or it is not counted.','Then open the patient and tick <b>Carcinoma resection</b>. Enter the procedure and the yield, such as 5/24.','For the standard yield, tap <b>(i)</b> and choose the operation.'],l:['ot']},
+ pkg:{t:'Costs',g:'General ward operations that have a cost slide.',s:['In Month report, tap <b>Enter bills quickly</b>.','Type each bill amount. It saves by itself.','Add a note, such as ABARK, if there was a scheme.'],l:['ot']},
+ res:{t:'New resources',g:'RFA, EVLA, intra op USG and others.',s:['Open the patient, then <b>Scopies &amp; new resources</b>.','Tick what was used, then Save.'],l:['scopy']},
+ dis:{t:'Discharge time, T1 and T2',g:'Copied to the paper sheet and signed.',s:['Tap <b>Discharge</b> on the patient.','Tap <b>Now</b> for T1 when staff confirm the discharge.','Tap <b>Now</b> for T2 when the copies and orange sheet are given.','Over 20 minutes? Write the reason in Remarks.']},
+ who:{t:'WHO checklist',g:'Copied to the paper sheet and signed.',s:['Tap <b>+ OT</b> on the patient.','Enter the WHO checklist time, then the incision time.','Not followed? Write why, such as Emergency.'],l:['ot']},
+ sheet:{t:'Fill the morbidity sheet',g:'Do this at month end. The sheet is final, not the app.',s:['In Month report, tap <b>Fill the morbidity sheet</b>.','It shows one section at a time, in the order of the slides.','Verify each number, enter it in the sheet, then tap <b>Entered</b>.','Submit the sheet.']}};
+const HK=Object.keys(HELP),SK=HK.slice(0,-1);
+const hpB=k=>`<button type="button" class="info hp" data-hp="${k}" aria-label="How to use: ${HELP[k].t}" aria-haspopup="dialog">?</button>`;
+function helpOpen(k){const h=HELP[k],i=HK.indexOf(k),end=k==='sheet';
+  dialog(`<div class="hph"><span class="note keep">${i+1} of ${HK.length}, in slide order</span><button type="button" class="txt" id="hpL">All guides</button></div><h3 class="dth">${h.t}</h3><p class="note keep">${h.g}</p>
+    <img class="hpg" src="help/${k}.gif" width="300" height="390" alt="Example with a made-up patient: ${h.t}" onerror="this.remove()">
+    <ol class="dty hps">${h.s.map(x=>`<li>${x}</li>`).join('')}</ol>
+    ${h.l?`<p class="hpl"><span class="note keep">Same entry also fills:</span> ${h.l.map(x=>`<button type="button" class="sm" data-hp="${x}">${HELP[x].t}</button>`).join('')}</p>`:''}
+    ${end?'<button type="button" class="pri" id="hpS" style="width:100%">Start filling the sheet</button>':''}
+    <div class="row popf"><button type="button" id="hpX">Close</button><span class="grow"></span>${i?'<button type="button" id="hpP">Back</button>':''}${end?'':'<button type="button" class="pri" id="hpN" autofocus>Next</button>'}</div>`,d=>{
+    $('#hpX').onclick=()=>d.close();$('#hpL').onclick=helpList;if(i)$('#hpP').onclick=()=>helpOpen(HK[i-1]);if(!end)$('#hpN').onclick=()=>helpOpen(HK[i+1]);
+    if(end)$('#hpS').onclick=()=>{d.close();if(editing){leave(()=>{editing=null;view='report';render();sheetOpen()});return}view='report';render();scrollTo(0,0);sheetOpen()};
+    setTimeout(()=>{d.scrollTop=0},60)},'low')}
+function helpList(){dialog(`<h3 class="dth">How-to guides</h3><p class="note keep">In the order of the slides.</p><div class="pkl">${HK.map((k,i)=>`<button type="button" class="pk" data-hp="${k}"><b>${i+1}</b><span>${HELP[k].t}<small>${HELP[k].g}</small></span></button>`).join('')}</div><div class="row popf"><button type="button" id="hpX">Close</button></div>`,d=>{$('#hpX').onclick=()=>d.close();setTimeout(()=>{d.scrollTop=0},60)},'low')}
+/* filling the sheet: the report's own sections, one at a time. A tick is kept on this phone and clears if that section's numbers change */
+const SHK='sal.sheet',shKey=()=>S.unit+'|'+M,shHash=t=>{let h=5381;for(const c of t)h=(h*33^c.codePointAt(0))>>>0;return h},shLoad=()=>{try{const o=JSON.parse(localStorage.getItem(SHK)||'{}');return o.k===shKey()?o:{k:shKey(),d:{}}}catch(e){return {k:shKey(),d:{}}}};
+let shMem=null;const shGet=()=>shMem&&shMem.k===shKey()?shMem:(shMem=shLoad());
+function shPart(k){const h=document.querySelector(`#app h3[data-sec="${k}"]`),box=document.createElement('div');if(!h)return null;
+  for(let e=h.nextElementSibling;e&&!e.matches('h3,[data-secend]');e=e.nextElementSibling)box.append(e.cloneNode(true));
+  box.querySelectorAll('button:not([data-ar]),.noprint,.info').forEach(e=>e.remove());
+  if(k==='morb')box.querySelectorAll('table').forEach(e=>e.remove());
+  box.querySelectorAll('[data-ar]').forEach(e=>e.replaceWith(e.textContent.trim()));box.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));return {box,h:shHash(box.textContent.replace(/\s+/g,' ').trim())}}
+const shDone=k=>{const p=shPart(k);return !!p&&shGet().d[k]===p.h},shCount=()=>SK.filter(shDone).length;
+const shLabel=()=>{const b=$('#shB');if(!b)return;const n=shCount();b.textContent=n===SK.length?'Morbidity sheet: all entered':n?`Continue the morbidity sheet (${n} of ${SK.length})`:'Fill the morbidity sheet'};
+function sheetOpen(at){const i=at===undefined?SK.findIndex(k=>!shDone(k)):at;
+  if(i<0||i>=SK.length){const L=SK.filter(k=>!shDone(k));
+    dialog(L.length?`<h3 class="dth">Not entered yet</h3><div class="pkl">${L.map(k=>`<button type="button" class="pk" data-shi="${SK.indexOf(k)}"><b>${SK.indexOf(k)+1}</b><span>${HELP[k].t}</span></button>`).join('')}</div><div class="row popf"><button id="shX">Close</button></div>`
+      :`<h3 class="dth">All entered. Submit the sheet</h3><ol class="dty"><li><b>Submit your unit’s morbidity sheet.</b></li><li>Get the discharge and WHO checklist sheets signed.</li><li>${isIntern()?'Ask a PG to sign off the month.':'Sign off the month at the end of Month report.'}</li></ol><div class="row popf"><button id="shA">Look again</button><span class="grow"></span><button class="pri" id="shX">Done</button></div>`,d=>{
+      $('#shX').onclick=()=>d.close();const a=$('#shA');if(a)a.onclick=()=>sheetOpen(0);d.querySelectorAll('[data-shi]').forEach(b=>b.onclick=()=>sheetOpen(+b.dataset.shi));setTimeout(()=>{d.scrollTop=0},60)},'low');return}
+  const k=SK[i],p=shPart(k);if(!p)return;
+  dialog(`<div class="hph"><span class="note keep">${i+1} of ${SK.length} · Unit ${esc(S.unit)}, ${esc(mLabel(M))}</span>${hpB(k)}</div><h3 class="dth">${HELP[k].t}</h3>${!i&&document.querySelector('#app .att')?'<p class="note keep"><b>Some details are still missing.</b> See the yellow box in Month report first, or these numbers may change.</p>':''}
+    <div class="shc"></div><p class="note keep">Verify these, then enter them in the sheet.</p>
+    <div class="row popf"><button type="button" id="shX">Close</button><span class="grow"></span>${i?'<button type="button" id="shP">Back</button>':''}<button type="button" class="pri" id="shN" autofocus>${shDone(k)?'Next':'Entered'}</button></div>`,d=>{
+    d.querySelector('.shc').append(p.box);$('#shX').onclick=()=>d.close();if(i)$('#shP').onclick=()=>sheetOpen(i-1);
+    $('#shN').onclick=()=>{const o=shGet();o.d[k]=p.h;try{localStorage.setItem(SHK,JSON.stringify(o))}catch(e){}buzz();shLabel();sheetOpen(i+1)};setTimeout(()=>{d.scrollTop=0},60)},'low')}
+document.addEventListener('click',e=>{const q=x=>e.target.closest&&e.target.closest(x),b=q('[data-hp]'),t=q('[data-tour]'),l=q('[data-hl]');
+  if(b||t||l){e.preventDefault();e.stopPropagation();b?helpOpen(b.dataset.hp):l?helpList():tour(t.dataset.tour)}},true);
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
 const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}" placeholder="${esc(ph)}">`;
@@ -751,7 +802,7 @@ function vForm(){
     <div style="margin-top:10px">${fld('Diagnosis',`<textarea id="dx" placeholder="e.g. Right inguinal hernia">${esc(p.dx)}</textarea>`)}</div>
   </fieldset>
 
-  <fieldset><legend>Procedures</legend>
+  <fieldset><legend>Procedures ${hpB('ot')}</legend>
     ${(p.procs||[]).map((x,i)=>`<div class="sub-item" data-proc="${i}">
       ${fld('Procedure',inp('pn'+i,x.name,'text','e.g. Lap cholecystectomy'))}
       <div class="grid" style="margin-top:8px">
@@ -776,14 +827,14 @@ function vForm(){
     <button id="addProc">+ Add procedure</button>
   </fieldset>
 
-  ${fold('sc','Scopies &amp; new resources',(p.scopies||[]).length||(p.res||[]).length||p.scopyDate,`
+  ${fold('sc','Scopies &amp; new resources '+hpB('scopy'),(p.scopies||[]).length||(p.res||[]).length||p.scopyDate,`
     <div class="chk">${SCOPIES.map((s,i)=>`<label><input type="checkbox" id="sc${i}" ${(p.scopies||[]).includes(s)?'checked':''}>${s}</label>`).join('')}</div>
     <p class="note" style="margin:6px 0">Scopy date (if different from admission)</p>
     ${inp('scd',p.scopyDate,'date')}
     <div class="chk" style="margin-top:10px">${RESOURCES.map((s,i)=>`<label><input type="checkbox" id="rs${i}" ${(p.res||[]).includes(s)?'checked':''}>${s}</label>`).join('')}</div>
   `)}
 
-  ${fold('mo','Morbidity',(p.morb||[]).length,`
+  ${fold('mo','Morbidity '+hpB('morb'),(p.morb||[]).length,`
     ${(p.morb||[]).length?`<p style="margin:0 0 8px"><b>Total morbidities: ${String(p.morb.length).padStart(2,'0')}</b></p>`:''}
     ${(p.morb||[]).map((m,i)=>{const g=mgr(m.type),st=m.type==='Superficial thrombophlebitis',c=g[0]||(!st&&m.cd),h=g[1]||(!st&&m.sh);return `<div class="sub-item">
       ${fld(`<b>${i+1}. Morbidity</b>`,sel('mt'+i,MORB,m.type))}
@@ -795,7 +846,7 @@ function vForm(){
     <button id="addMorb">+ Add morbidity</button>
   `)}
 
-  ${fold('pa','Pancreatitis &amp; carcinoma',p.pan||p.ca,`
+  ${fold('pa','Pancreatitis &amp; carcinoma '+hpB('pan'),p.pan||p.ca,`
     <div class="chk"><label><input type="checkbox" id="pan" ${p.pan?'checked':''}>Acute pancreatitis</label><label><input type="checkbox" id="ca" ${p.ca?'checked':''}>Carcinoma resection (LN yield)</label></div>
     ${p.pan?`<div class="grid" style="margin-top:8px">
       ${fld('Type / cause',inp('panT',p.panT,'text','e.g. Gall stone'))}
@@ -807,7 +858,7 @@ function vForm(){
     </div>`:''}
   `)}
 
-  <fieldset><legend>Discharge &amp; bill</legend>
+  <fieldset><legend>Discharge &amp; bill ${hpB('dis')}</legend>
     <div class="chk"><label><input type="checkbox" id="dis" ${p.discharged?'checked':''}>Discharged</label></div>
     ${p.discharged?`<div class="grid" style="margin-top:8px">
       ${fld('Date of discharge',`<input id="dod" type="date" value="${esc(p.dod)}" min="${esc(p.doa)}">`)}
@@ -1004,7 +1055,7 @@ function vOpd(){
   const line=(d,x,ex='')=>{const fut=d>today()&&!(x&&opdHas(x)),v=x&&opdHas(x);return `<div class="opl"><span><b${wdOf(d)===0?' class="sun"':''}>${fmtW(d)}</b>${ex}${x&&x._by?`<small>${esc(short(x._by))}</small>`:''}</span>${fut?'<span class="note keep">not yet</span>':!can?(v?`<span>${esc(x.n)} patients</span>`:'<span class="note keep">not entered</span>'):`<input type="number" min="0" inputmode="numeric" data-ow="${d}" ${x?`data-oi="${x.id}"`:''} value="${x&&x.n!=null?esc(x.n):''}" placeholder="Patients" aria-label="Patients on ${fmtW(d)}">`}</div>`};
   const s=S.scopies.filter(x=>inM(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
   return `
-  <h2>OPD days</h2>
+  <h2>OPD days ${hpB('adm')}</h2>
   <p class="note keep">Unit ${esc(S.unit)}: every ${pl.wd}${du.days.length?', and '+du.days.map(fmtW).join(', ')+(du.days.join()===du.plan?' by the Sunday roster':''):''}.${can?' Type the number of patients seen.':''}</p>
   ${can?'':`<div class="sub-item" id="opG"><b>Only a PG can enter these</b><p class="note keep">${isIntern()?'OPD numbers need the unit’s master key, which is only for its PGs.':mkLapsed()?'For '+mLabel(M)+', enter your unit’s master key once more on this phone.':`They need your unit’s master key${joined()?'':', and this phone has to join the unit first'}. Enter it once on this phone for ${mLabel(M)}, and it works everywhere in the app for that month.`}</p>
     ${isIntern()?'':`<div class="row"><button class="pri" id="opK">Enter the master key</button>${C.mkUsed?'':'<button class="txt" id="opN" style="width:auto">I don’t have it</button>'}</div>`}${held?`<p class="note keep"><b>${held} OPD day${held>1?'s':''} typed on this phone ${held>1?'are':'is'} not shared with the unit yet.</b> The master key is needed for that.</p>`:''}</div>`}
@@ -1015,7 +1066,7 @@ function vOpd(){
     <div class="opl opt"><b id="opT"></b><b id="opP"></b></div></div>
   ${can&&(odd.length||du.act.length>1)?`<p class="note keep">${odd.length?`Clear the number beside a day marked “not a ${pl.wd}” if it was entered by mistake. `:''}${du.act.length>1?'More than one Sunday is entered. Tap “Change the Sunday” and choose the right one.':''}</p>`:''}
 
-  <h2>OPD scopies &amp; minor procedures</h2>
+  <h2>OPD scopies &amp; minor procedures ${hpB('scopy')}</h2>
   <p class="note">For outpatients you don't want to add as full patients. Inpatient scopies go on the patient's page.</p>
   <div class="grid">
     ${fld('Date',inp('sd',sKeep().d,'date'))}
@@ -1260,56 +1311,58 @@ function vReport(){
     om.length&&{k:'opd',t:`${om.length} OPD day${om.length>1?'s':''} without a number`,h:`${om.map(fmtW).join(', ')}${isIntern()?'<br>A PG fills these in, with the master key.':'<div class="row atr"><button class="sm" data-go="opd">Fill in</button></div>'}`},
     R.otUnclassified&&{k:'oc',t:`${R.otUnclassified} OT case${R.otUnclassified>1?'s':''} not counted`,h:'No OT classification was chosen, so the table below leaves '+(R.otUnclassified>1?'them':'it')+' out. Open the patient and choose one.'},
     tw.length&&{k:'tw',t:`${tw.length} possible double ${tw.length>1?'entries':'entry'}`,h:`${tw.slice(0,3).map(x=>`<div class="fx">${esc(x.a.r.name||x.a.r.ip||'')}${x.b&&x.b.r.name!==x.a.r.name?' and '+esc(x.b.r.name||x.b.r.ip||''):''}: ${esc(sameTitle(x).toLowerCase())}</div>`).join('')}<div class="row atr"><button class="sm" id="goDup">Look at ${tw.length>1?'them':'it'}</button></div>`}])}
+  <div class="row noprint shr"><button class="pri" id="shB">Fill the morbidity sheet</button>${hpB('sheet')}</div>
   ${nk.length?`<p class="note keep">${nd===nk.length?'✓ You have checked the data in every list.':`Tap an arrowhead to see those patients, or <b>Check data</b> to check a whole category. Checked: <b>${nd} of ${nk.length}</b>.`}</p>`:''}
 
-  <h3>${nh('morb',`Morbidity (slide for Unit ${u})`)}</h3>
+  <h3 data-sec="morb">${nh('morb',`Morbidity (slide for Unit ${u})`)}${hpB('morb')}</h3>
   <pre class="txt" id="t-morb">${esc(morbText)}</pre>${copyBtn('t-morb')}
   ${R.lists.morb.g.some(g=>g.items.length)?`<table><tbody>${R.lists.morb.g.map((g,i)=>g.items.length?`<tr><td>${ar(R,'morb',i,esc(g.t))}</td><td class="n">${g.items.length}</td></tr>`:'').join('')}</tbody></table>`:''}
 
-  <h3>${nh('scopy',`Endoscopies`)}</h3>
+  <h3 data-sec="scopy">${nh('scopy',`Endoscopies`)}${hpB('scopy')}</h3>
   <table><thead><tr><th></th><th class="n">IP</th><th class="n">OP</th><th class="n">Unit ${u}</th></tr></thead><tbody>
   ${SCOPIES.map((s,i)=>`<tr><td>${ar(R,'scopy',i,s)}</td><td class="n">${R.scopy[s].ip}</td><td class="n">${R.scopy[s].op}</td><td class="n"><b>${R.scopy[s].total}</b></td></tr>`).join('')}
   <tr><th>Total</th><th class="n">${scT.ip}</th><th class="n">${scT.op}</th><th class="n">${scT.total}</th></tr></tbody></table>
 
-  <h3>${nh('ot',`OT cases by classification`)}</h3>
+  <h3 data-sec="ot">${nh('ot',`OT cases by classification`)}${hpB('ot')}</h3>
   <table><tbody>${OT_CLASSES.map((c,i)=>`<tr><td>${ar(R,'ot',i,c)}</td><td class="n">${R.ot[c]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${R.otTotal-R.otUnclassified}</th></tr></tbody></table>
 
-  <h3>${nh('minor',`Minor cases (excluding dressings)`)}</h3>
+  <h3 data-sec="minor">${nh('minor',`Minor cases (excluding dressings)`)}${hpB('minor')}</h3>
   <table><thead><tr><th class="n">IP patients</th><th class="n">OPD patients</th><th class="n">Total</th></tr></thead><tbody><tr><td class="n">${ar(R,'minor',0,R.minor.ip)}</td><td class="n">${ar(R,'minor',1,R.minor.op)}</td><td class="n"><b>${R.minor.ip+R.minor.op}</b></td></tr></tbody></table>
 
-  <h3>${nh('gw',`General ward &amp; SRP`)}</h3>
+  <h3 data-sec="gw">${nh('gw',`General ward &amp; SRP`)}${hpB('gw')}</h3>
   <table class="stack"><thead><tr><th>General ward cases</th><th>OT cases (GW)</th><th>Eligible for SRP</th><th>SRP done</th></tr></thead><tbody><tr><td>${ar(R,'gw',0,R.gwAdm)}</td><td>${ar(R,'gw',1,R.gwOt)}</td><td>${ar(R,'gw',2,R.srpE)}</td><td>${ar(R,'gw',3,R.srpD)}</td></tr></tbody></table>
 
-  <h3>${nh('adm',`OPD &amp; admissions`)}</h3>
+  <h3 data-sec="adm">${nh('adm',`OPD &amp; admissions`)}${hpB('adm')}</h3>
   <table class="stack"><thead><tr><th>OPD days</th><th>OPD patients</th><th>Total admissions</th><th>General ward admissions</th></tr></thead><tbody><tr><td>${R.opdDays}</td><td>${R.opdPts}</td><td>${ar(R,'adm',0,R.adm)}</td><td>${R.gwOpd}</td></tr></tbody></table>
   <p class="note keep">Only patients admitted on your OPD days are counted here.${R.admX?` Admitted on other days: ${ar(R,'adm',1,R.admX)}`:''}</p>
 
-  <h3>${nh('pan',`Antibiotic use in acute pancreatitis`)}</h3>
+  <h3 data-sec="pan">${nh('pan',`Antibiotic use in acute pancreatitis`)}${hpB('pan')}</h3>
   ${R.pan.length?`<table class="stack"><thead><tr><th>Case</th><th>Revised Atlanta</th><th>Antibiotics used</th></tr></thead><tbody>${R.pan.map(p=>`<tr><td>IP-${esc(p.ip)} ${esc(p.panT||p.dx)}</td><td>${esc(p.panA)}</td><td>${esc(p.panAb)||'Nil'}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
 
-  <h3>${nh('ca',`Lymph node yield in carcinoma`)}</h3>
+  <h3 data-sec="ca">${nh('ca',`Lymph node yield in carcinoma`)}${hpB('ca')}</h3>
   ${R.ca.length?`<table class="stack"><thead><tr><th>Case</th><th>Procedure</th><th>LN yield</th><th>Standard</th></tr></thead><tbody>${R.ca.map(p=>`<tr><td>${esc(p.dx)}</td><td>${esc(p.caP)}</td><td>${esc(p.caY)}</td><td>${esc(p.caS)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nil</p>'}
 
-  <h3>${nh('pkg',`Cost slides (general ward)`)}</h3>
+  <h3 data-sec="pkg">${nh('pkg',`Cost slides (general ward)`)}${hpB('pkg')}</h3>
   <button class="pri noprint" id="goBills">Enter bills quickly (${billList(M).filter(x=>!x.p.bill).length} missing)</button>
   <table class="stack"><thead><tr><th>Operation</th><th>No.</th><th>Cost</th></tr></thead><tbody>
   ${Object.entries(R.pkg).map(([k,l],i)=>[k,l,i]).filter(x=>x[1].length).map(([k,l,j])=>`<tr><td>${ar(R,'pkg',j,esc(k))}</td><td>${l.length}</td><td>${l.map((x,i)=>`${i+1}) ${x.p.bill?rupee(x.p.bill):'<b>bill missing</b>'}${x.p.billN?' ('+esc(x.p.billN)+')':''}`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="3">Nil</td></tr>'}
   </tbody></table>
 
-  <h3>${nh('res',`Utilisation of new resources`)}</h3>
+  <h3 data-sec="res">${nh('res',`Utilisation of new resources`)}${hpB('res')}</h3>
   <table><tbody>${RESOURCES.map((r,i)=>`<tr><td>${ar(R,'res',i,r)}</td><td class="n">${R.res[r]}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${resTotal}</th></tr></tbody></table>
 
-  <h3>${nh('dis',`Discharge time data (copy to paper)`)}</h3>
+  <h3 data-sec="dis">${nh('dis',`Discharge time data (copy to paper)`)}${hpB('dis')}</h3>
   <div class="scroll"><table><thead><tr><th>Sl</th><th>Name</th><th>IP No</th><th>Diagnosis</th><th>Date of discharge</th><th>T1</th><th>T2</th><th>T2−T1</th><th>Remarks</th></tr></thead><tbody>
   ${R.dis.map((p,i)=>`<tr${late(p)?' style="background:var(--ld8)"':''}><td>${i+1}</td><td>${esc(p.name)}</td><td>${esc(p.ip)}</td><td>${esc(p.dx)}</td><td>${fmtD(p.dod)}</td><td>${fmtT(p.t1)}</td><td>${fmtT(p.t2)}</td><td>${delay(p)===null?'':delay(p)+' min'+(late(p)?' ⚑':'')}</td><td>${esc(p.drem)}</td></tr>`).join('')||'<tr><td colspan="9">None</td></tr>'}
   </tbody></table></div>
   ${R.dis.filter(late).length?`<p class="note"><b>${R.dis.filter(late).length}</b> discharge(s) took more than 20 minutes from T1 to T2 (highlighted).</p>`:''}
 
-  <h3>WHO checklist (copy to paper)</h3>
+  <h3 data-sec="who">WHO checklist (copy to paper)${hpB('who')}</h3>
   <div class="scroll"><table><thead><tr><th>Sl</th><th>Date</th><th>Name</th><th>IP Number</th><th>Procedure</th><th>WHO time</th><th>Incision time</th><th>Remarks</th></tr></thead><tbody>
   ${R.who.map((x,i)=>`<tr><td>${i+1}</td><td>${fmtD(x.date)}</td><td>${esc(x.p.name)}</td><td>${esc(x.p.ip)}</td><td>${esc(x.name)}</td><td>${fmtT(x.who)}</td><td>${fmtT(x.inc)}</td><td>${esc(x.whoRem)}</td></tr>`).join('')||'<tr><td colspan="8">None</td></tr>'}
   </tbody></table></div>
 
+  <span data-secend></span>
   ${(()=>{const so=(S.signoffs||{})[M];return so?`<p class="${so.reopened?'warn':'tag ok'}" style="font-size:14px">${so.reopened?`Reopened by ${esc(short(so.by))} on ${fmtD(so.at.slice(0,10))}: sign off again when it is checked.`:`Signed off by ${esc(so.by)} on ${fmtD(so.at.slice(0,10))}.${cloudOn()?' Interns can no longer change this month.':''}`}</p>`:''})()}
   <div class="row noprint" style="margin:18px 0">
     ${isIntern()?'':`<button class="pri" id="expMonth">${signedOff(M)?'Export':'Sign off and export'} ${MN[+M.slice(5)-1]} file for presenter</button>`}
@@ -1317,7 +1370,7 @@ function vReport(){
     <button id="copyAll">Copy whole report as text</button>
   </div>
   ${isIntern()?'<p class="note">A PG of the unit checks the month and signs it off.</p>':''}
-  <p class="note">The export file is what the presenter will load in presenter mode (coming next). It contains this unit's patients for the month.</p>`;
+  <p class="note">The export file is what the presenter will load in presenter mode. It contains this unit's patients for the month.</p>`;
 }
 function reportText(){
   const R=compute(M);const L=[];
@@ -1358,7 +1411,8 @@ function monthExportFrom(D,m,exported,signedBy){
     patients:D.patients.filter(p=>ids.has(p.id)),opd:(D.opd||[]).filter(x=>inM(x.date)),scopies:(D.scopies||[]).filter(x=>inM(x.date)),
     summary:{scopy:R.scopy,ot:R.ot,minor:R.minor,adm:R.adm,gwOpd:R.gwOpd,gwAdm:R.gwAdm,gwOt:R.gwOt,srpE:R.srpE,srpD:R.srpD,opdDays:R.opdDays,opdPts:R.opdPts,res:R.res}};
 }
-function bindReport(){
+function bindReport(){{const b=$('#shB');if(b){b.onclick=()=>sheetOpen();shLabel()}}
+
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(document.getElementById(b.dataset.copy).textContent));
   document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();editing=structuredClone(S.patients.find(p=>p.id===a.dataset.open));view='ward';render();scrollTo(0,0)});
   document.querySelectorAll('[data-nm]').forEach(b=>b.onclick=e=>{e.preventDefault();nmK=b.dataset.nm;view='names';render();scrollTo(0,0)});
@@ -1535,7 +1589,7 @@ function emptyState(){
     <label class="f">Restore from backup<input type="file" id="rsE" accept=".json,application/json"></label>
     ${cloudOn()?'<button class="pri" id="cGetE">Get my unit\'s entries</button>':'<button data-go="more">Join your unit with its PIN</button>'}
     ${IN_APK?'<p>Reinstalled this app? Your automatic backup is in <b>Documents → AuditLog → audit_autobackup.json</b>.</p>':''}
-    <p class="note" style="margin-bottom:0">New here? Tap “Add patient” below, or load sample patients from the Backup tab to see how it works.</p>
+    <p class="note" style="margin-bottom:0">New here? Tap “Add patient” below. Tap <b>?</b> on any section to see how it works.</p><div class="row" style="margin-top:8px"><button class="sm" data-hl>How-to guides</button><button class="sm" data-tour="unit">Walkthrough</button></div>
   </div>`;
 }
 
@@ -1703,7 +1757,7 @@ function syncNow(){
   if(syncing){syncing.again=true;return syncing}
   const p=syncing=(async()=>{
     const t0=new Date().toISOString(),unit=C.unit;p1={changed:0};let refused='';
-    if(S.unit!==unit){C.err=`This phone holds Unit ${S.unit}'s entries but has joined Unit ${unit}. Leave the unit (Backup tab) and join Unit ${S.unit}.`;C.errAt=t0;saveC();return}
+    if(S.unit!==unit){C.err=`This phone holds Unit ${S.unit}'s entries but has joined Unit ${unit}. Leave the unit (More tab) and join Unit ${S.unit}.`;C.errAt=t0;saveC();return}
     if(!C.dev){C.dev=uid();saveC()}
     const still=()=>C.unit===unit&&S.unit===unit&&cloudOn();
     try{
@@ -1884,7 +1938,7 @@ const MK_NOTE='<ul class="mkn"><li><b>Only a PG of the unit may use the master k
 const mkMsg=()=>`Surgery audit log: I am a PG${joined()?' of Unit '+C.unit:''}${C.who&&C.who.name?' ('+C.who.name+')':''}. Please send me my unit's master key.`;
 const mkNone=()=>dialog(`<h3 style="margin-top:0">You don’t have the master key?</h3><p>Contact the app developer to get your unit’s master key. Only the unit’s PGs can have it.</p><div class="row"><button class="pri" id="mnG">Send a message</button><button id="mnX">Close</button></div>`,d=>{$('#mnX').onclick=()=>d.close();$('#mnG').onclick=()=>{d.close();copyOrShare(mkMsg(),true)}});
 function mkAsk(){
-  if(isIntern()){okBox('Only a PG can use the master key. This phone is set to intern. If you are a PG, change your role first: Backup → Change.');return}
+  if(isIntern()){okBox('Only a PG can use the master key. This phone is set to intern. If you are a PG, change your role first: More → Change.');return}
   if(M>ym(today())){okBox(mLabel(M)+' has not started yet. The master key can be entered for it from the 1st.');return}
   if(!joined()){jn.mk=true;view='more';render();const e=$('#jN');if(e)setTimeout(()=>e.scrollIntoView({block:'center'}),80);return}
   dialog(`<h3 style="margin-top:0">Unit ${esc(C.unit)} master key</h3>${mkLapsed()?`<p><b>For ${esc(mLabel(M))}.</b> The key is entered once for each month. After that it works everywhere in the app while ${esc(mLabel(M))} is chosen at the top.</p>`:`<p><b>For ${esc(mLabel(M))}</b>, the month chosen at the top. Enter it once, and it works everywhere in the app for that month.</p>`}
@@ -1941,7 +1995,7 @@ let TR=null;
 const TKIND={'Patient':'patients','OPD day':'opd','OPD scopy':'scopies'};
 const dt=t=>new Date(t).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function vTrash(){
-  return `<div class="row"><button id="tBack">← Backup</button><h2 class="grow" style="margin:0">Trash · Unit ${esc(C.unit)}</h2></div>
+  return `<div class="row"><button id="tBack">← More</button><h2 class="grow" style="margin:0">Trash · Unit ${esc(C.unit)}</h2></div>
   <p class="note keep">Deleted entries stay here for good. Restoring one puts it back for the whole unit.</p>
   ${TR===null?'<p>Loading…</p>':typeof TR==='string'?`<div class="warn">${esc(TR)}</div>`:TR.length?TR.map((x,i)=>{const r=x.r;return `<div class="sub-item"><b>${x.k==='patients'?esc(r.name||'Unnamed')+' · IP '+esc(r.ip):x.k==='opd'?`OPD day ${fmtD(r.date)}: ${esc(r.n)} patients`:`${esc(r.t)} ${fmtD(r.date)} · IP ${esc(r.ip)}`}</b>
     ${x.k==='patients'?`<div class="note keep">${esc(r.dx||'')}${(r.procs||[]).length?' → '+esc(r.procs.map(z=>z.name).join(', ')):''}</div>`:''}
@@ -1977,7 +2031,7 @@ function traceSum(L){
   (C.team||[]).forEach(d=>{if(d.ph&&P[d.ph]){P[d.ph].names.add(d.n);P[d.ph].l=d.l}});
   return Object.values(P).sort((a,b)=>b.last-a.last)}
 function vTrace(){
-  const head=`<div class="row"><button id="tcB">← ${tcP===''?'Backup':'All phones'}</button><h2 class="grow" style="margin:0">Who changed what</h2></div>`;
+  const head=`<div class="row"><button id="tcB">← ${tcP===''?'More':'All phones'}</button><h2 class="grow" style="margin:0">Who changed what</h2></div>`;
   if(TC===null)return head+'<p>Loading…</p>';if(typeof TC==='string')return head+`<div class="warn">${esc(TC)}</div>`;
   const P=traceSum(TC.L);
   if(tcP!==''){const x=P.find(z=>'p'+z.ph===tcP);if(!x)return head+'<p>Nothing found.</p>';
@@ -2024,18 +2078,18 @@ async function mgPres(){
   for(const u of UNITS)if(MG.st.units[u].own)w[u]=await lock1(await open1(MG.st.units[u].own,ok),s.wk);
   await mgApi({do:'presenter',auth:s.auth,w});return {pres:k}}
 const mgAdd=r=>{MG.made=MG.made.filter(x=>!((x.u||'')===(r.u||'')&&((x.pin&&r.pin)||(x.mk&&r.mk)||(x.pres&&r.pres))));MG.made.push(...[r.pin&&{u:r.u,pin:r.pin},r.mk&&{u:r.u,mk:r.mk},r.pres&&{pres:r.pres}].filter(Boolean))};
-const mgText=x=>x.pin?`Surgery audit log, Unit ${x.u}\n1. Open the app: ${appLink()}\n2. Backup → Unit sync: enter your name, your role and this PIN: ${x.pin}\nOnly for Unit ${x.u}'s PGs and interns.`:
-  x.mk?`Surgery audit log: master key of Unit ${x.u}\n${x.mk}\nOnly for the PGs of Unit ${x.u}, never for interns. It works on two phones of the unit each month, so use it on your own phone only. It is needed for OPD numbers, deleting entries and changing the unit PIN. Enter it in Backup → Unit sync → I have the master key, once for each month.`:
+const mgText=x=>x.pin?`Surgery audit log, Unit ${x.u}\n1. Open the app: ${appLink()}\n2. More → Unit sync: enter your name, your role and this PIN: ${x.pin}\nOnly for Unit ${x.u}'s PGs and interns.`:
+  x.mk?`Surgery audit log: master key of Unit ${x.u}\n${x.mk}\nOnly for the PGs of Unit ${x.u}, never for interns. It works on two phones of the unit each month, so use it on your own phone only. It is needed for OPD numbers, deleting entries and changing the unit PIN. Enter it in More → Unit sync → I have the master key, once for each month.`:
   `Surgery audit log: presenter key\n${x.pres}\nIt loads all six units and turns on editing in presenter mode. It is different from a unit's master key, and cannot change any unit's entries. Hold Month report → Open presenter mode → Load all units.`;
 const mgSeats=(x,s)=>x.mks||(x.mk?[{mon:s.mon,L:x.mk}]:[]);
 function vMgr(){
-  if(!C.mgr||!syncURL())return `<div class="row"><button id="mBack">← Backup</button><h2 class="grow" style="margin:0">App developer</h2></div>
+  if(!C.mgr||!syncURL())return `<div class="row"><button id="mBack">← More</button><h2 class="grow" style="margin:0">App developer</h2></div>
     <p class="note keep">Only for the person who looks after the app. Enter the access key from the script.</p>
     <label class="f">Access key<input id="cKey" type="password" autocomplete="off"></label>
     <details class="more"><summary>The script has a new address</summary><label class="f">Department link, or web app address<input id="cUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label></details>
     <p><button class="pri" id="cL">Open</button></p>`;
   const s=MG.st,none=s&&UNITS.every(u=>!s.units[u].ready),miss=s?UNITS.filter(u=>!s.units[u].ready):[];
-  return `<div class="row"><button id="mBack">← Backup</button><h2 class="grow" style="margin:0">App developer</h2></div>
+  return `<div class="row"><button id="mBack">← More</button><h2 class="grow" style="margin:0">App developer</h2></div>
   ${MG.err?`<div class="warn">${esc(MG.err)}</div>`:''}
   ${MG.old?'<div class="warn"><b>The email code is not on yet.</b> Paste the new script, run setup, and deploy a new version.</div>':''}
   ${MG.made.length?`<h3>New PINs and keys</h3><div class="warn"><b>Shown only until you leave this page.</b> Send each one to the right person now, or copy them all somewhere safe.</div>
@@ -2048,12 +2102,12 @@ function vMgr(){
   ${miss.length?`<h3>${none?'Start here':'Units without a PIN'}</h3><p class="note keep">Makes a PIN and a master key for ${none?'all six units':'Unit '+miss.join(', ')}, and a ${none?'':'new '}presenter key.</p><button class="pri" id="mMake">Make the PINs and keys</button>`:''}
   ${UNITS.some(u=>s.units[u].mks)?'':'<div class="warn"><b>The script in Google is an older one.</b> Paste the new script, run setup, and deploy a new version. All PINs and keys stay the same.</div>'}
   <h3>Units</h3>
-  <p class="note keep">If a PG changes phones, free the old phone’s place, and the key can be entered on the new one. A phone’s ID is shown in its Backup tab, and in the unit’s list of phones there.</p>
+  <p class="note keep">If a PG changes phones, free the old phone’s place, and the key can be entered on the new one. A phone’s ID is shown in its More tab, and in the unit’s list of phones there.</p>
   ${UNITS.map(u=>{const x=s.units[u];return `<div class="sub-item"><b>Unit ${u}</b> ${x.ready?'<span class="tag ok">Ready</span>':'<span class="tag w">No PIN yet</span>'}${x.locked?' <span class="tag w">PIN paused after wrong tries</span>':''}
     ${x.ready?`<div class="note keep">PIN set ${esc(dt(x.pinAt))} · master key set ${esc(dt(x.masterAt))}</div><div class="row" style="margin-top:6px"><button class="sm" data-mp="${u}">New PIN</button><button class="sm" data-mm="${u}">New master key</button>${x.locked?`<button class="sm" data-mu="${u}">Unlock</button>`:''}<button class="sm dan" data-mo="${u}">Sign out all phones</button></div>
       ${mgSeats(x,s).map(q=>`<p class="note keep" style="margin:10px 0 0"><b>Master key for ${esc(mLabel(q.mon))}: ${q.L.length} of ${s.max} phones</b></p>${q.L.map(h=>`<div class="row" style="justify-content:space-between;margin-top:6px"><span>Phone <b>${esc(h.ph)}</b><br><span class="note keep">since ${esc(dt(h.at))}${h.seen?' · last synced '+esc(dt(h.seen)):''}</span></span><button class="sm" data-mf="${u}|${esc(h.ph)}|${q.mon}">Free this place</button></div>`).join('')}`).join('')}`:''}</div>`}).join('')}
   <h3>Presenter key</h3><p class="note keep">${s.presAt?'Set '+esc(dt(s.presAt))+'. A new key stops the old one.':'Not made yet.'}</p>${none?'':'<button id="mPres">New presenter key</button>'}
-  <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account (the codes go to its Gmail), and show them how to open this page (hold the Backup button and the version number together for 2 seconds, until the page opens; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
+  <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account (the codes go to its Gmail), and show them how to open this page (hold the More button and the version number together for 2 seconds, until the page opens; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
   <h3>More</h3><p><a href="${esc(s.sheet)}" target="_blank" rel="noopener">Open the data sheet in Google</a> <span class="note">(entries, Trash and History, all locked)</span></p>
   <p class="note keep">Whoever controls the Google account that owns the script can reset every PIN. Keep 2-Step Verification on for it.</p>
   <div class="row"><button id="mKey">Replace the access key</button><button class="dan" id="mOff">Remove developer access from this phone</button></div>`}`}
@@ -2305,7 +2359,7 @@ function lockNow(){
     if(!good){o.fails=(o.fails||0)+1;if(o.fails>=5)o.until=Date.now()+Math.min(3600,30*2**(o.fails-5))*1000;pinSet(o);E.textContent=rec?'That code is not right.':'That PIN is not right.';wait();I.focus();return}
     if(o&&rec)pinSet(null);else if(o){o.fails=0;o.until=0;pinSet(o)}
     locked=false;L.close();L.innerHTML='';const q=lockedDlg;lockedDlg=[];if(q.length)dialog(...q[q.length-1]);
-    if(rec){if(!editing)render();toast('PIN removed. Set a new one in Backup')}};
+    if(rec){if(!editing)render();toast('PIN removed. Set a new one in More')}};
   G.onclick=go;I.onkeydown=e=>{if(e.key==='Enter')go()};
   $('#lkF').onclick=()=>{rec=!rec;I.value='';E.textContent='';I.inputMode=rec?'text':'numeric';$('#lkL').textContent=rec?'Recovery code':'Enter your PIN';$('#lkF').textContent=rec?'Use my PIN':'Forgot PIN?';wait();I.focus()};
   L.oncancel=e=>e.preventDefault();L.onclose=()=>{if(locked)L.showModal()};
@@ -2334,6 +2388,8 @@ setTimeout(()=>{if(!BT.on||locked||view!=='ward'||editing||$('#dlg').open)return
 function vMore(){
   const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
   return `
+  <h2>How to use</h2>
+  <div class="row"><button class="pri" data-hl>How-to guides</button><button id="tourGo">Walkthrough</button><button id="tourP">Presenter walkthrough</button><button id="newsGo">What’s new</button></div>
   <h2>Backup &amp; restore</h2>
   ${cloudOn()?'<p class="tag ok" style="font-size:14px">Your unit has an encrypted copy of these entries. A backup file now and then is still a good idea.</p>':'<div class="sub-item"><b>Your entries live only on this phone.</b> Uninstalling the app, clearing browser data or losing the phone deletes them. Join your unit below, or back up at least once a week and keep the file somewhere safe (for example, send it to yourself).</div>'}
   <p>Last backup: <b>${days===null?'never':days===0?'today':days+' day(s) ago'}</b> · ${S.patients.length} patients stored</p>
@@ -2341,8 +2397,6 @@ function vMore(){
   <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
   ${storageOK?'':'<div class="warn"><b>This browser is not letting the app save data.</b> Anything you enter will be lost when you close it.</div>'}
   ${cloudHTML()}
-  <h2>How to use</h2>
-  <div class="row"><button class="pri" id="tourGo">Show the walkthrough</button><button id="tourP">Presenter walkthrough</button></div>
   ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
   <h2>App updates</h2>
   <p>Screens and features: version <b>${VERSION}</b></p>
@@ -2353,7 +2407,6 @@ function vMore(){
   `${SIMPLE?'<details class="more"><summary>More options</summary>':''}<h2>Android app (optional)</h2><p class="note">An Android app version adds automatic backups that survive uninstalling. Your data in this browser does not move across by itself: back up here first, then restore the file in the app.</p><p><a href="${APK_URL}">Download the Android app (APK)</a></p>`}
   ${installHTML()}
   ${!IN_APK&&'serviceWorker' in navigator&&window.top===window?`<h2>App updates</h2><p>You have version <b>${VERSION}</b>.</p><button id="upNow">Check for updates</button>`:''}
-  <p><button id="newsGo">What’s new</button></p>
   <h2>Handing over to the next PG</h2>
   <p class="note">Back up here, send the file to the next PG, and they restore it on their phone. Everything carries over, including patients still in the ward.</p>
   ${SIMPLE&&!IN_APK?'</details>':''}
@@ -2378,7 +2431,7 @@ function bindMore(){
   const ua=$('#upAuto');if(ua)ua.onchange=()=>{setUpd({auto:ua.checked});toast(ua.checked?'Will check for updates automatically':'Automatic update checks are off')};
   const un=$('#upNow');if(un)un.onclick=async()=>{setUpd({skip:0});un.disabled=true;un.textContent='Checking…';
     try{await checkAll()}finally{if(un.isConnected){un.disabled=false;un.textContent=apkLatest>apkVer()&&IN_APK?'Update now':'Check for updates'}}};
-  $('#newsGo').onclick=()=>{newsBox(NEWS.filter(x=>x[1].length).slice(0,6),updatable()?'Checking for updates…':'');if(!updatable())return;
+  $('#newsGo').onclick=()=>{newsBox(newsAll(),updatable()?'Checking for updates…':'');if(!updatable())return;
     siteInfo().then(I=>{const e=$('#nwU');if(!e||!e.closest('dialog'))return;if(newer(I.v,VERSION)){$('#nwOk').click();setTimeout(()=>updateBox(I),350)}else e.textContent='You have the newest version ('+VERSION+').'})
       .catch(()=>{const e=$('#nwU');if(e)e.textContent='Could not check for updates: no internet.'})};$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{if(S.patients.length||S.opd.length||S.scopies.length||joined()){okBox('Sample patients can only be loaded into an empty app, so they never mix with real ones. To practise, open the app in another browser or phone.');return}loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
@@ -2410,7 +2463,7 @@ function loadDemo(){
 /* ---------- walkthrough ---------- */
 const TOURS={
  unit:[
-  {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.'},
+  {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute. Later, tap <b>?</b> on any section to see how it works.'},
   {v:'ward',el:'#unitSel',t:'Your unit and month',b:'Joining with your unit’s PIN sets the unit by itself. Without a PIN, choose it here once. The month next to it decides which month the report shows.'},
   {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name and ward type. For the diagnosis, type a few letters and tap the suggestion. Then Save.'},
   {v:'ward',el:'[data-ot]||.stat',t:'OT day',b:'Tap + OT on the patient. Type a few letters of the operation and tap the suggestion. The app fills in the OT class and cost slide: check them, add the WHO and incision times (tap <b>Now</b>), then Save. The button appears once you have added a patient.'},
@@ -2419,10 +2472,10 @@ const TOURS={
   {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it. Morbidity not in the list? Choose <b>Other</b> and type its name.'},
   {v:'ward',t:'Choosing a morbidity grade',b:'Tap the grade field: every grade is listed with its meaning, so tap the one that fits. Tap <b>(i)</b> to read the full table and its reference.',x:'<img src="grades.gif" width="200" height="300" alt="Example: tapping the Clavien-Dindo field opens the grades with their meanings. IVb is chosen, and its meaning stays in the field" onerror="this.remove()">'},
   {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'Your OPD days are listed with their dates. A <b>PG</b> enters the unit’s master key once for each month, then types how many patients were seen. Your <b>Sunday duty</b> is listed by the roster. If there was a swap, tap “not your OPD?” below the dates. OPD scopies and minor procedures go here too.'},
-  {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (or, if your unit has joined with its PIN, the presenter can load it directly).'},
+  {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (or, if your unit has joined with its PIN, the presenter can load it directly). Then tap <b>Fill the morbidity sheet</b>: it takes you through each section in slide order, so you can verify and enter it. That sheet is final, not the app.'},
   {v:'report',el:'button[data-nm]||nav button[data-v=report]',t:'Check the data',b:'Tap a row with an arrowhead, such as UGI scopy, to see its patients. Tap <b>Check data</b> to go through the whole category: compare with your registers, tap a name to correct it, then tick the list.',x:'<img src="names.gif" width="200" height="300" alt="Example: the arrowhead beside UGI scopy opens its patients in a popup. Then Check data opens the whole category, which is ticked as checked" onerror="this.remove()">'},
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Join your unit here with its PIN, your name and role: everyone then logs together and an encrypted copy is kept safe. No account needed. Until you join, entries are only on this phone, so back up every week. This page also has What’s new, Check for updates and this walkthrough.'},
-  {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and pull the patient list down to sync. Only the unit\'s master key can delete entries once you have joined. It is for the unit’s PGs, on two phones a month. Want to practise first? Backup → Load sample patients, and remove them before real use.'}],
+  {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and pull the patient list down to sync. Only the unit\'s master key can delete entries once you have joined. It is for the unit’s PGs, on two phones a month. Want to practise first? More → Load sample patients, and remove them before real use.'}],
  pres:[
   {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. It opens as view only. To load or change anything, enter the presenter key. It is not your unit\'s master key.'},
   {v:'pres',el:'#pM',t:'Month',b:'Set the month you are presenting.'},
@@ -2475,7 +2528,7 @@ function ghostOf(app){
   const c=app.cloneNode(true);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
   c.style.cssText=`position:absolute;left:0;right:0;top:${r.top}px`;g.appendChild(c);return g;
 }
-const TITLES={ward:'Patients',opd:'OPD & scopies',report:'Month report',more:'Backup',bills:'Bills',names:'Check data',trace:'Who changed what',dups:'Check team entries',pres:'Presenter mode'};
+const TITLES={ward:'Patients',opd:'OPD & scopies',report:'Month report',more:'More',bills:'Bills',names:'Check data',trace:'Who changed what',dups:'Check team entries',pres:'Presenter mode'};
 function setTitles(){const k=screenKey(),t=k==='form'?(editing._new?'New patient':editing.name||'Patient'):TITLES[view]||'';
   $('#ttl').textContent=TITLES[view]||'';$('#tbT').textContent=t;$('header').classList.toggle('deep',depth(k)>0);onScrollUI()}
 function onScrollUI(){const h=$('header'),deep=h.classList.contains('deep'),y=scrollY;
@@ -2573,6 +2626,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.15",["<b>See how it works.</b> Tap <b>?</b> beside any section for a short example. All the guides are in More.","<b>Fill the morbidity sheet step by step.</b> Month report shows one section at a time, in slide order. Verify it, enter it in the sheet and tap Entered.","<b>Fewer popups.</b> What’s new and the walkthrough open only when you ask. They are in <b>More</b>, the new name of the Backup tab."]],
  ["4.14",["<b>Standard lymph node yield:</b> every number now has a link to its paper. Read it before you use the number, so you can justify it when staff ask. Numbers from studies only are listed separately as not agreed."]],
  ["4.13",["<b>Standard lymph node yield, one tap away.</b> Tap (i) beside Standard yield to see the number for each cancer, and tap one to fill it in.","<b>For the presenter:</b> if a unit’s standard yield is not the usual number, you are asked which one to use before the presentation is made."]],
  ["4.12",["<b>Much less typing.</b> Type a few letters of a diagnosis or operation and tap the suggestion. For times, tap <b>Now</b>. After saving a new patient, tap <b>Add another</b> for the next one.","<b>Examples in the boxes.</b> Where it was not clear what to type, such as lymph node yield and antibiotics, the box now shows an example."]],
@@ -2590,23 +2644,32 @@ const NEWS=[
  ["4.1",[]],
  ["4.0.3",[]],
  ["4.0.2",[]],
- ["4.0.1",["<b>Log together as a unit.</b> Go to Backup → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.","<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.","Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back."]],
+ ["4.0.1",["<b>Log together as a unit.</b> Go to More → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.","<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.","Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back."]],
  ["4.0",[]],
  ["3.9.1",["<b>Incision time</b> can’t be before the <b>WHO checklist</b> time."]],
  ["3.9",["Tap <b>+ OT</b> or <b>Discharge</b> on a patient to go straight there.","Tap a yellow <b>Needs…</b> tag to fill in what is missing.","OT class and cost slide are suggested when you type the operation. Please check them."]],
  ["3.8",["The app warns you before you lose something you typed.","It opens even without internet."]]];
-const NK='sal.news',newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0"><b>Version ${v}</b></p>`:''}<ul class="news">${x.map(t=>`<li>${t}</li>`).join('')}</ul>`).join('');
+const newsAll=()=>NEWS.filter(x=>x[1].length).slice(0,6),newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0"><b>Version ${v}</b></p>`:''}<ul class="news">${x.map(t=>`<li>${t}</li>`).join('')}</ul>`).join('');
 function newsBox(L,u){dialog(`<h3 style="margin-top:0">What’s new${L.length>1?'':' in version '+L[0][0]}</h3>${u?`<p id="nwU" class="note keep" aria-live="polite">${u}</p>`:''}${newsLi(L)}<div class="row"><button class="pri" id="nwOk">Got it</button></div>`,d=>{$('#nwOk').onclick=()=>d.close();setTimeout(()=>{d.scrollTop=0},60)})}   // a long list opens at its top, not at the button
-function newsDue(){try{const o=localStorage.getItem(NK);
-  if(!o&&!tourSeen('unit')){localStorage.setItem(NK,VERSION);return []}   // a new user: nothing is "new" to them
-  return o?NEWS.filter(x=>newer(x[0],o)&&x[1].length).slice(0,6):NEWS.filter(x=>x[1].length).slice(0,1)}catch(e){return []}}
-function newsOffer(n=0){
-  if(!newsDue().length)return;
-  if(locked||TS||editing||document.querySelector('dialog[open]')){if(n<400)setTimeout(()=>newsOffer(n+1),1500);return}
-  const L=newsDue();try{localStorage.setItem(NK,VERSION)}catch(e){return}
-  newsBox(L)}
-lockNow();fillHeader();render();setTimeout(newsOffer,450);setTimeout(draftOffer,700);
-if(!tourSeen('unit')&&!location.hash.includes('connect='))setTimeout(()=>tour('unit'),400);
+/* the unit's morbidity sheet is what counts: said on every new device and on the first opening of each month, until acknowledged */
+const DUK='sal.duty';let dutyNow='',dutyOn=0;
+const dutyDue=()=>{const m=today().slice(0,7);if(dutyNow===m)return false;try{return localStorage.getItem(DUK)!==m}catch(e){return true}};
+function dutyOffer(then,n=0){
+  if(!dutyDue()){then&&then();return}
+  if(locked||TS||editing||document.querySelector('dialog[open]')){if(n<400)setTimeout(()=>dutyOffer(then,n+1),1500);else dutyOn=0;return}
+  dialog(`<h3 class="dth">Submit your unit’s morbidity sheet</h3>
+    <ol class="dty"><li><b>The sheet is still compulsory,</b> every month. This app does not replace it.</li>
+    <li><b>The sheet is final, not the app.</b> PGs must verify every number before entering it.</li>
+    <li><b>Use Month report to help.</b> It has the totals and patient lists to check against.</li>
+    <li><b>Found a mistake in the app?</b> Tell the developer so it gets fixed: More → Give feedback. The app cannot be blamed for a wrong sheet.</li></ol>
+    <button class="pri" id="dtOk" style="width:100%">I understand. The sheet must be submitted</button>`,d=>{
+    $('#dtOk').onclick=()=>{dutyNow=today().slice(0,7);try{localStorage.setItem(DUK,dutyNow)}catch(e){}d.close()};
+    d.addEventListener('close',()=>{dutyOn=0;then&&then()},{once:true});setTimeout(()=>{d.scrollTop=0},60)})}
+const dutyStart=then=>{if(dutyOn){return}dutyOn=1;dutyOffer(()=>{dutyOn=0;then&&then()})};
+/* an app left open into a new month */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&dutyDue())setTimeout(()=>dutyStart(),600)});
+lockNow();fillHeader();render();setTimeout(draftOffer,700);
+setTimeout(()=>dutyStart(),/connect=|join=/.test(location.hash)?2000:300);
 snapTake();
 if(cloudOn()&&!S.demo)setTimeout(()=>syncNow(),3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloudOn()&&!S.demo&&(!C.last||Date.now()-new Date(C.last)>5*6e4))syncNow()});
@@ -2630,10 +2693,10 @@ function updateBox({v,news}){updAsk=v;
     <p class="note keep">Your patients and settings stay as they are.</p>
     <div class="row"><button class="pri" id="uvGo">Update now</button><button id="uvX">Later</button></div>`,d=>{
     $('#uvX').onclick=()=>{d.close();toast('It will update the next time you open the app')};
-    $('#uvGo').onclick=()=>{try{localStorage.setItem(NK,v)}catch(e){}d.close();siteUpdate(v)}})}   // the list was just read: not again after updating
+    $('#uvGo').onclick=()=>{d.close();siteUpdate(v)}})}
 function updateOffer(I,n=0){if(I.v===updAsk)return;
   if(locked||TS||editing||document.visibilityState!=='visible'||document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on')){if(n<2400)setTimeout(()=>updateOffer(I,n+1),1500);return}
-  updateBox(I)}
+  updAsk=I.v;toast('A new version is ready',{label:'Update',fn:()=>siteUpdate(I.v)})}
 const updatable=()=>'serviceWorker' in navigator&&window.top===window;
 /* fetch the new version completely first, then reopen the app on it */
 let updating=false;
@@ -2647,7 +2710,7 @@ async function checkAll(){
   if(IN_APK)await checkApk(true);else toast('You have the newest version ('+VERSION+')')}
 /* after an update: say whether it really arrived */
 {let v=null;try{v=sessionStorage.getItem(UPT);sessionStorage.removeItem(UPT)}catch(e){}
-  if(v&&(newer(v,VERSION)||!newsDue().length))setTimeout(()=>toast(newer(v,VERSION)?'The update did not finish. Check the internet and try again.':'Updated to version '+VERSION),900)}
+  if(v)setTimeout(()=>newer(v,VERSION)?toast('The update did not finish. Check the internet and try again.'):toast('Updated to version '+VERSION,{label:'What’s new',fn:()=>newsBox(newsAll())}),900)}
 /* the Android app can stay open for days: look for new screens when it is brought back to the front */
 {let at=Date.now();document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||Date.now()-at<10*6e4||!('serviceWorker' in navigator))return;at=Date.now();
   navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})})}
@@ -2656,7 +2719,7 @@ async function checkApk(manual){
   try{const r=await fetch('https://api.github.com/repos/gensurshema/surgery-audit-log/releases/latest',{cache:'no-store'});
     const n=+((String((await r.json()).tag_name||'').match(/apk-(\d+)/)||[])[1]);if(!n)throw 0;
     apkLatest=n;setUpd({last:Date.now()});
-    if(n>apkVer()){if(manual||updPrefs().skip!==n)updBox(n)}else if(manual)toast('You have the newest version ('+VERSION+')');
+    if(n>apkVer()){if(manual)updBox(n);else if(updPrefs().skip!==n)toast('An Android app update is ready',{label:'See',fn:()=>updBox(n)})}else if(manual)toast('You have the newest version ('+VERSION+')');
   }catch(e){if(manual)toast('Screens are up to date ('+VERSION+'). Could not check the Android app: check the internet.')}
   if(view==='more'&&!editing&&!document.querySelector('dialog[open]')&&!document.activeElement.closest('#app'))render();
 }
@@ -2677,9 +2740,11 @@ if(IN_APK&&updPrefs().auto&&Date.now()-(updPrefs().last||0)>12*36e5)setTimeout((
 function apkHint(){
   if(IN_APK||!/Android/i.test(navigator.userAgent)||TS||editing||document.querySelector('dialog[open]'))return;
   try{if(window.top!==window||sessionStorage.getItem('sal.apk'))return;sessionStorage.setItem('sal.apk','1')}catch(e){return}
+  toast('There is an Android app too',{label:'See',fn:apkBox})}
+function apkBox(){
   dialog(`<h3 style="margin-top:0">Get the Android app</h3>
     <p>You are using the web version. The free Android app works the same and also saves an automatic backup on the phone that survives uninstalling.</p>
-    <p class="note">Already have entries here? Back up first (Backup tab), then restore the file in the app. Your data does not move across by itself.</p>
+    <p class="note">Already have entries here? Back up first (More tab), then restore the file in the app. Your data does not move across by itself.</p>
     <div class="row"><a class="btn pri" id="apkGo" href="${APK_URL}" style="display:inline-flex;align-items:center;padding:8px 14px;border-radius:8px;background:var(--acc);color:var(--accink);font-weight:600;text-decoration:none;min-height:44px">Download the app</a><button id="apkX">Not now</button></div>`,d=>{
     $('#apkX').onclick=()=>d.close();$('#apkGo').onclick=()=>setTimeout(()=>d.close(),300)});
 }

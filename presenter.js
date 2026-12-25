@@ -445,7 +445,7 @@ function view(){
   const morbN=r=>Object.values(r.morb).reduce((a,x)=>a+x.length,0);
   const scN=r=>SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0);
   return `
-  <h2>Presenter</h2>
+  <h2>Presenter <button type="button" class="info hp" data-tour="pres" aria-label="How to use presenter mode">?</button></h2>
   <p class="note">Load each unit's month file, review the checks, then fill last month's presentation. Nothing leaves this phone.</p>
   ${edit?`<div class="sub-item row" style="justify-content:space-between"><span><b>Editing is on</b> until you lock it or close the app.</span><button class="sm" id="pLock">Lock</button></div>`:
     `<div class="warn" id="pView"><b>View only.</b> To load or change anything, enter the presenter key. It is <b>different from your unit’s master key</b>. Don’t have it? Contact the app developer.<div style="margin-top:8px"><button class="sm" id="pUn">Enter the presenter key</button></div></div>`}
