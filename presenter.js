@@ -54,7 +54,7 @@ function morbRows(L){const pick=(i,f,l,opts,v)=>`<label class="f">${l}<select da
   return `<p style="margin:0 0 8px"><b>Total morbidities: <span id="mTot">${mTot(L)}</span></b></p>
   ${L.map((x,i)=>{const g=x.t?A.mgr(x.t):[0,0],one=mNeed(x.t)&&mN(x)<2;return `<div class="sub-item mgi">${pick(i,'t',`<b>${i+1}. Morbidity</b>`,['',...MORB_T],x.t)}
     ${x.t?`<div class="grid" style="margin-top:8px">${one?'':`<label class="f">Number of patients<input type="number" inputmode="numeric" min="0" data-r="morb.${i}.n" value="${esc(x.n||'')}"></label>`}${g[0]?gp(i,'cd','Clavien-Dindo classification',g[0]===2?'':'(if any)',A.CD,x.cd):''}${g[1]?gp(i,'sh','Southampton score',g[1]===2?'':'(wounds only)',A.SOUTH,x.sh):''}
-    <label class="f" style="grid-column:1/-1">Details on the slide (optional)<input data-r="morb.${i}.g" value="${esc(x.g||'')}" placeholder="${x.t==='Intra-op change of plan'?'e.g. (Whipple’s to triple bypass)':''}"></label></div>`:''}
+    <label class="f" style="grid-column:1/-1">Details on the slide (optional)<input data-r="morb.${i}.g" value="${esc(x.g||'')}" placeholder="${x.t==='Intra-op change of plan'?'e.g. (Whipple’s to triple bypass)':'e.g. (Right groin wound)'}"></label></div>`:''}
     <button class="sm dan" style="margin-top:8px" data-rdel="morb.${i}">Remove</button></div>`}).join('')}<button class="sm" data-radd="morb">+ Add morbidity</button>
   <p class="note keep">Superficial thrombophlebitis needs only the number. For wound infection, dehiscence and seroma, add each patient separately with the grades.</p>`}
 const mTot=L=>String(L.filter(x=>x.t).reduce((a,x)=>a+mN(x),0)).padStart(2,'0');
@@ -62,7 +62,7 @@ function manualView(u){
   const m=P.manual[u]=P.manual[u]||blankM();
   const num=(path,label,ph)=>{const [a,b]=path.split('.');return `<label class="f mf"><span>${esc(label)}</span><input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" placeholder="${esc(ph||'')}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
   const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
-  const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="grid" style="margin:6px 0">${fields.map(([f,l,opts])=>opts?`<label class="f">${l}<select data-r="${key}.${i}.${f}">${opts.map(o=>`<option ${o===(x[f]||'')?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`:`<label class="f">${l}<input data-r="${key}.${i}.${f}" value="${esc(x[f]||'')}"></label>`).join('')}<button class="sm dan" style="align-self:end;justify-self:start" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add</button>`;
+  const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="sub-item mgi"><b>Patient ${i+1}</b><div class="grid" style="margin-top:8px">${fields.map(([f,l,o,wide])=>`<label class="f mf"${wide?' style="grid-column:1/-1"':''}><span>${l}</span>${Array.isArray(o)?`<select data-r="${key}.${i}.${f}">${o.map(o=>`<option value="${esc(o)}" ${o===(x[f]||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select>`:`<input data-r="${key}.${i}.${f}" placeholder="${esc(o)}" value="${esc(x[f]||'')}">`}</label>`).join('')}</div><button class="sm dan" style="margin-top:8px" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add patient</button>`;
   return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
   <p class="note">For a unit that gave paper sheets instead of an app file. Type the counts from their sheet; leave blank for zero. Saves as you type.</p>
   <div class="sub-item" id="aiBox">${aiBox(u)}</div>
@@ -74,9 +74,9 @@ function manualView(u){
     <h4 class="mh">OPD slide</h4><div class="grid">${num('opd.days','Number of OPDs')}${num('opd.pts','OPD patients')}${num('opd.adm','Admissions')}${num('opd.gw','General ward admissions',m.gw.adm)}</div>
     <p class="note keep">Count the unit’s Sunday duty in the number of OPDs. General ward admissions follows General ward cases: type it only if the sheet gives a different number.</p>`)}
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
-  ${sec('Pancreatitis',rows('pan',[['ip','IP number'],['dx','Diagnosis'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['ab','Antibiotics used + reason']]))}
-  ${sec('Lymph node yield',rows('ca',[['dx','Case'],['p','Procedure'],['y','LN yield, e.g. 5/24'],['s','Standard']]))}
-  ${sec('Cost slides (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="none">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
+  ${sec('Pancreatitis',rows('pan',[['ip','IP number','8 digits'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['dx','Diagnosis','e.g. Acute pancreatitis',1],['ab','Antibiotics used and why (blank = Nil)','e.g. Piptaz 4.5 g (fever)',1]]))}
+  ${sec('Lymph node yield',rows('ca',[['dx','Case: the cancer and its site','e.g. Carcinoma left breast',1],['p','Procedure','e.g. Left MRM',1],['y','LN yield (positive/total)','e.g. 5/24'],['s','Standard yield','e.g. 12']]))}
+  ${sec('Cost slides (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="${esc({'Other GI surgery':'e.g. 39515 (Ileostomy closure)','Revised surgery package list':'e.g. 18000 (Right open inguinal hernioplasty)'}[k]||'none')}">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
   <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
 }
 function bindManual(u){

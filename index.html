@@ -92,7 +92,8 @@ dialog::backdrop{background:#0008}
 .gp{position:relative}.gp select{position:absolute;left:0;bottom:0;width:100%;height:46px;margin:0;opacity:0;pointer-events:none}
 .gpb{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:4px;padding:10px 34px 10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-align:left;font-size:15px;line-height:1.3;font-weight:400;position:relative}
 .gpb b{flex:none;font-weight:700}.gpb .mut{color:var(--mut)}.gpb::after{content:"";position:absolute;right:15px;top:50%;width:7px;height:7px;margin-top:-7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}
-.pk small{display:block;margin-top:3px;font-size:13px;color:var(--mut)}.pk[aria-selected=true] small{color:#3a3210}.sub-item .gpb{background:var(--ld10);border-color:transparent}.mh{margin:14px 0 6px;font-size:14px}.mh:first-child{margin-top:0}label.mf{display:flex;flex-direction:column}label.mf>input{margin-top:auto}label.mf>span{padding-bottom:4px}.gps{display:grid;gap:10px;margin-top:8px}
+.pk small{display:block;margin-top:3px;font-size:13px;color:var(--mut)}.pk[aria-selected=true] small{color:#3a3210}.sub-item .gpb{background:var(--ld10);border-color:transparent}.sgs{display:flex;gap:8px;overflow-x:auto;margin:8px 0 0;padding-bottom:2px;scrollbar-width:none}.sgs[hidden]{display:none}.sgs::-webkit-scrollbar{display:none}#app .sgs button.sm{flex:none;min-height:40px;border-radius:999px;padding:4px 14px;font-weight:600;background:var(--ld7);color:var(--ink);border-color:transparent}
+.tn{position:relative;display:block;margin-top:4px}.tn input{width:100%;box-sizing:border-box;color:var(--ink);font-weight:400}#app .tn .nowb{position:absolute;right:5px;top:5px;bottom:5px;min-height:0;padding:0 14px;border-radius:9px;font-size:14px;font-weight:700;background:var(--acc);color:#101418;border:0}#app .tn .nowb[hidden]{display:none}.nowb::after{content:'';position:absolute;top:-5px;right:-5px;bottom:-5px;left:-5px}.mh{margin:14px 0 6px;font-size:14px}.mh:first-child{margin-top:0}label.mf{display:flex;flex-direction:column}label.mf>input,label.mf>select{margin-top:auto}label.mf>span{padding-bottom:4px}.gps{display:grid;gap:10px;margin-top:8px}
 #dlg::backdrop,#sheet::backdrop{background:#0006;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#101418e0;background:color-mix(in srgb,#101418 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;display:none;z-index:9;box-shadow:0 8px 24px #0004;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
 /* iOS-like feel: soft press, no grey flash, smooth state changes */
@@ -355,7 +356,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.11';
+const VERSION='4.12';
 
 /* ---------- storage ---------- */
 let S;
@@ -600,8 +601,9 @@ function byLine(r){
   const c=r._modBy&&(r._modBy!==r._by||(r._mod&&r._at&&r._mod.slice(0,10)!==r._at.slice(0,10)))?`changed by ${esc(short(r._modBy))} ${d(r._mod)}`:'';
   return [a,c].filter(Boolean).join(' · ');
 }
+function addPt(){editing={id:uid(),type:'IP',unit:S.unit,doa:today(),room:'General Ward',procs:[],scopies:[],res:[],morb:[],discharged:false,_new:true};render();scrollTo(0,0);setTimeout(()=>{const e=$('#ip');if(e&&editing&&!e.value)e.focus({preventScroll:true})},REDUCE.matches?0:340)}
 function bindWard(){
-  $('#add').onclick=()=>{editing={id:uid(),type:'IP',unit:S.unit,doa:today(),room:'General Ward',procs:[],scopies:[],res:[],morb:[],discharged:false,_new:true};render()};
+  $('#add').onclick=addPt;
   $('#q').oninput=e=>{filter=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(pos,pos)};
   document.querySelectorAll('input[name=wt]').forEach(r=>r.onchange=()=>{wardTab=r.value;render()});
   const open=id=>editing=structuredClone(S.patients.find(p=>p.id===id));
@@ -673,6 +675,31 @@ const inp=(id,v,t='text',ph='')=>`<input id="${id}" type="${t}" value="${esc(v)}
 const WHOH='The incision cannot be before the WHO checklist.';
 const SUG='<span class="sg">Suggested from the name. Please check.</span>';
 /* a form section that stays closed until it is needed or already filled in */
+/* ---------- less typing ----------
+   Suggestions under Diagnosis and Procedure: what this unit types often comes first, then common names. All worked out on this phone. */
+const SGN={pn:['Laparoscopic cholecystectomy|lc','Laparoscopic appendicectomy|appendectomy','Open appendicectomy|appendectomy','Open inguinal hernioplasty','Laparoscopic inguinal hernioplasty','Open ventral hernioplasty','Laparoscopic ventral hernioplasty|ipom','Haemorrhoidectomy|hemorrhoidectomy piles','Fistulectomy','Lateral sphincterotomy|lis','Incision and drainage|i&d id','Wound debridement','Split skin grafting|ssg','Below knee amputation|bka','Above knee amputation|aka','Toe amputation','Ray amputation','Exploratory laparotomy','Modified radical mastectomy|mrm','Wide local excision|wle','Excision of lipoma','Excision of sebaceous cyst','Hemithyroidectomy','Total thyroidectomy','Open cholecystectomy','Right hemicolectomy','Anterior resection','Whipple’s procedure','Stoma closure','EVLA of varicose veins','Circumcision','Hydrocelectomy'],
+ dx:['Acute appendicitis','Cholelithiasis|gall stone','Acute cholecystitis','Choledocholithiasis|cbd stone','Acute pancreatitis','Right inguinal hernia','Left inguinal hernia','Bilateral inguinal hernia','Umbilical hernia','Incisional hernia','Haemorrhoids|hemorrhoids piles','Fistula in ano','Fissure in ano','Perianal abscess','Right diabetic foot','Left diabetic foot','Cellulitis of right leg','Cellulitis of left leg','Right varicose veins','Left varicose veins','Intestinal obstruction','Hollow viscus perforation','Carcinoma right breast','Carcinoma left breast','Multinodular goitre|mng','Lipoma','Sebaceous cyst','Abscess']};
+const sgKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9&]+/g,' ').trim();
+function sgList(k,q){
+  const n={},add=(t,by)=>{t=String(t||'').trim();const key=sgKey(t);if(!key||t.length>60||/\n/.test(t))return;const o=n[key]=n[key]||{t,c:0};o.c+=by};
+  S.patients.forEach(p=>k==='dx'?add(p.dx,1):(p.procs||[]).forEach(x=>add(x.name,1)));
+  const own=Object.values(n).filter(o=>o.c>1).sort((a,b)=>b.c-a.c).map(o=>({t:o.t,s:sgKey(o.t)})),have=new Set(own.map(o=>o.s));
+  const all=own.concat(SGN[k].map(x=>{const [t,a='']=x.split('|');return {t,s:sgKey(t+' '+a),k:sgKey(t)}}).filter(o=>!have.has(o.k)));
+  const w=sgKey(q).split(' ').filter(Boolean),hit=o=>{const z=o.s.split(' ');return w.every(a=>z.some(b=>b.startsWith(a)))};
+  const L=all.filter(hit);return L.some(o=>sgKey(o.t)===sgKey(q))?[]:L.slice(0,4).map(o=>o.t)}
+function sgOn(e,k){
+  const box=document.createElement('div');box.className='sgs';box.setAttribute('role','group');box.setAttribute('aria-label','Suggestions');box.hidden=true;e.closest('label').after(box);
+  const draw=()=>{const L=document.activeElement===e?sgList(k,e.value):[];box.hidden=!L.length;box.innerHTML=L.map(t=>`<button type="button" class="sm">${esc(t)}</button>`).join('');
+    [...box.children].forEach((b,i)=>{b.onpointerdown=v=>v.preventDefault();b.onmousedown=v=>v.preventDefault();b.onclick=()=>{e.value=L[i];buzz();['input','change'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})));box.hidden=true;box.innerHTML='';e.blur()}})};
+  e.addEventListener('focus',draw);e.addEventListener('input',draw);e.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==e&&!box.contains(document.activeElement))box.hidden=true},120))}
+/* "Now" inside an empty time box, only when the entry is dated today */
+const tNow=(id,v,on)=>`<span class="tn">${inp(id,v,'time')}<button type="button" class="nowb" data-now="${id}" data-on="${on}" aria-label="Set the time to now" hidden>Now</button></span>`;
+function nowOn(){const L=[...document.querySelectorAll('[data-now]')],see=()=>L.forEach(b=>{const d=$('#'+b.dataset.on);b.hidden=!!$('#'+b.dataset.now).value||!d||d.value!==today()});
+  L.forEach(b=>{const e=$('#'+b.dataset.now),d=$('#'+b.dataset.on);b.onclick=v=>{v.preventDefault();const t=new Date();e.value=pad(t.getHours())+':'+pad(t.getMinutes());buzz();['input','change'].forEach(x=>e.dispatchEvent(new Event(x,{bubbles:true})))};
+    ['input','change'].forEach(x=>{e.addEventListener(x,see);d&&d.addEventListener(x,see)})});see()}
+/* the keyboard's Next key goes to the next box to type in */
+function nextOn(){const q='#app input[type=text]:not([disabled]),#app input[type=number]:not([disabled]),#app textarea:not([disabled])',L=()=>[...document.querySelectorAll(q)].filter(e=>e.offsetParent);
+  document.querySelectorAll('#app input[type=text],#app input[type=number]').forEach(e=>{e.enterKeyHint='next';e.addEventListener('keydown',v=>{if(v.key!=='Enter'||v.isComposing)return;v.preventDefault();const l=L(),n=l[l.indexOf(e)+1];if(n){n.focus({preventScroll:true});n.scrollIntoView({block:'center',behavior:REDUCE.matches?'auto':'smooth'})}else e.blur()})})}
 const fold=(k,title,filled,inner)=>`<fieldset><details class="fold" data-f="${k}" ${(k in folds?folds[k]:filled)?'open':''}><summary>${title}</summary>${inner}</details></fieldset>`;
 function vForm(){
   const p=editing;if(formOf!==p)folds={};
@@ -690,12 +717,12 @@ function vForm(){
       ${fld('Ward type',sel('room',['',...ROOMS],p.room))}
       ${fld('MLC',sel('mlc',['','MLC'],p.mlc,x=>x||'No'))}
     </div>
-    <div style="margin-top:10px">${fld('Diagnosis',`<textarea id="dx">${esc(p.dx)}</textarea>`)}</div>
+    <div style="margin-top:10px">${fld('Diagnosis',`<textarea id="dx" placeholder="e.g. Right inguinal hernia">${esc(p.dx)}</textarea>`)}</div>
   </fieldset>
 
   <fieldset><legend>Procedures</legend>
     ${(p.procs||[]).map((x,i)=>`<div class="sub-item" data-proc="${i}">
-      ${fld('Procedure',inp('pn'+i,x.name))}
+      ${fld('Procedure',inp('pn'+i,x.name,'text','e.g. Lap cholecystectomy'))}
       <div class="grid" style="margin-top:8px">
         ${fld('Date',inp('pd'+i,x.date,'date'))}
         ${fld('OT classification',sel('pc'+i,['',...OT_CLASSES],x.otClass)+SUG)}
@@ -708,8 +735,8 @@ function vForm(){
       </div>
       ${fld('Cost slide in PPT'+infoB('About the cost slide','<p><b>Cost slide in the PPT</b></p><p>Pick the operation if it is on this list. The PPT shows the price for each one done in the general ward.</p><p>This is not about insurance or schemes. If the operation is not on the list, choose Not applicable.</p>'),sel('pk'+i,['',...PACKAGES],x.pkg)+SUG)}
       <div class="grid" style="margin-top:8px">
-        ${fld('WHO checklist time',inp('pw'+i,x.who,'time'))}
-        ${fld('Incision time',inp('pi'+i,x.inc,'time'))}
+        ${fld('WHO checklist time',tNow('pw'+i,x.who,'pd'+i))}
+        ${fld('Incision time',tNow('pi'+i,x.inc,'pd'+i))}
       </div>
       <p id="wh${i}" class="note" aria-live="polite" style="margin:6px 0 0;color:var(--bad);font-weight:700">${!x.minor&&incEarly(x)?WHOH:''}</p>
       <div style="margin-top:8px">${fld('WHO remark if not followed',inp('pwr'+i,x.whoRem,'text','e.g. Emergency'))}</div>
@@ -740,11 +767,10 @@ function vForm(){
   ${fold('pa','Pancreatitis &amp; carcinoma',p.pan||p.ca,`
     <div class="chk"><label><input type="checkbox" id="pan" ${p.pan?'checked':''}>Acute pancreatitis</label><label><input type="checkbox" id="ca" ${p.ca?'checked':''}>Carcinoma resection (LN yield)</label></div>
     ${p.pan?`<div class="grid" style="margin-top:8px">
-      ${fld('Type / cause',inp('panT',p.panT,'text','e.g. Gall stone induced'))}
+      ${fld('Type / cause',inp('panT',p.panT,'text','e.g. Gall stone'))}
       ${fld('Revised Atlanta',sel('panA',ATLANTA,p.panA))}
-    </div><div style="margin-top:8px">${fld('Antibiotics used + reason (TC, CRP, collection…)',`<textarea id="panAb">${esc(p.panAb)}</textarea>`)}</div>`:''}
-    ${p.ca?`<div class="grid" style="margin-top:8px">
-      ${fld('Procedure',inp('caP',p.caP))}
+    </div><div style="margin-top:8px">${fld('Antibiotics used and why (blank = Nil)',`<textarea id="panAb" placeholder="e.g. Inj Piptaz 4.5 g (fever, TC 16,620)">${esc(p.panAb)}</textarea>`)}</div>`:''}
+    ${p.ca?`<p class="note keep" style="margin:10px 0 0">The slide shows the diagnosis above as the case. Write the cancer and its site there, e.g. <b>Carcinoma left breast</b>.</p><div style="margin-top:8px">${fld('Procedure',inp('caP',p.caP,'text','e.g. Left MRM'))}</div><div class="grid" style="margin-top:8px">
       ${fld('LN yield (positive/total)',inp('caY',p.caY,'text','e.g. 5/24'))}
       ${fld('Standard yield',inp('caS',p.caS,'text','e.g. 12'))}
     </div>`:''}
@@ -754,8 +780,8 @@ function vForm(){
     <div class="chk"><label><input type="checkbox" id="dis" ${p.discharged?'checked':''}>Discharged</label></div>
     ${p.discharged?`<div class="grid" style="margin-top:8px">
       ${fld('Date of discharge',`<input id="dod" type="date" value="${esc(p.dod)}" min="${esc(p.doa)}">`)}
-      ${fld('T1'+infoB('About T1','<p><b>T1: discharge confirmed</b></p><p>The time staff confirmed that the patient can be discharged.</p>'),inp('t1',p.t1,'time'))}
-      ${fld('T2'+infoB('About T2','<p><b>T2: discharge processed</b></p><p>The time the discharge copies and the filled orange sheet were given to the sisters.</p><p>T2 − T1 should be 20 minutes or less. If it is longer, give the reason in Remarks.</p>'),inp('t2',p.t2,'time'))}
+      ${fld('T1'+infoB('About T1','<p><b>T1: discharge confirmed</b></p><p>The time staff confirmed that the patient can be discharged.</p>'),tNow('t1',p.t1,'dod'))}
+      ${fld('T2'+infoB('About T2','<p><b>T2: discharge processed</b></p><p>The time the discharge copies and the filled orange sheet were given to the sisters.</p><p>T2 − T1 should be 20 minutes or less. If it is longer, give the reason in Remarks.</p>'),tNow('t2',p.t2,'dod'))}
       ${fld('Remarks',inp('drem',p.drem,'text','e.g. DAMA'))}
     </div>
     <p id="dhint" class="note" aria-live="polite">${dHint(p)}</p>
@@ -863,6 +889,7 @@ function bindForm(){
     ['pw','pi','pm'].forEach(o=>['input','change'].forEach(ev=>$('#'+o+i).addEventListener(ev,()=>{$('#wh'+i).textContent=!$('#pm'+i).checked&&incEarly({who:$('#pw'+i).value,inc:$('#pi'+i).value})?WHOH:''})))});
   /* a minor procedure doesn't need OT class/WHO: auto-suggest class */
   if(lockedFor(editing)){document.querySelectorAll('#app input,#app select,#app textarea,#app button:not(#back)').forEach(e=>e.disabled=true);return}
+  sgOn($('#dx'),'dx');(editing.procs||[]).forEach((x,i)=>{const e=$('#pn'+i);if(e)sgOn(e,'pn')});nowOn();nextOn();{const n=$('#name');n.autocapitalize='words';n.autocomplete='off';n.setAttribute('autocorrect','off')}
   $('#savePt').onclick=()=>{
     readForm();let p=editing;const then=afterSave;afterSave=null;
     if(!/^\d{8}$/.test(p.ip||'')){toast('IP number must be exactly 8 digits');$('#ip').focus();return}
@@ -880,14 +907,14 @@ function bindForm(){
         $('#twS').onclick=()=>{d.close();bindForm.ok=1;$('#savePt').click();bindForm.ok=0};
         $('#twX').onclick=()=>d.close()});
       return}
-    delete p._new;const nowIso=new Date().toISOString();if(!p.createdAt)p.createdAt=nowIso;p.updatedAt=nowIso;
+    const fresh=p._new&&!then;delete p._new;const nowIso=new Date().toISOString();if(!p.createdAt)p.createdAt=nowIso;p.updatedAt=nowIso;
     const i=S.patients.findIndex(x=>x.id===p.id);let note='';
     /* someone else's change arrived while this form was open: keep both */
     if(i>=0&&formOrig&&modOf(S.patients[i])!==modOf(formOrig)){const cur=S.patients[i],t=three(formOrig,{...p,_mod:nowIso},cur);
       if(t.clash.length){S.conflicts=S.conflicts||[];addConf(p.id,cur);note='Saved. Someone changed the same details: see “edits to review”'}else note='Saved, together with someone else’s change';
       t.out.updatedAt=nowIso;p=t.out}
     if(i<0)S.patients.push(p);else S.patients[i]=p;
-    save();if(storageOK)draftDrop();editing=null;render();buzz(10);toast(storageOK?note||'Saved':'Could not save on this device!');if(then)then();
+    save();if(storageOK)draftDrop();editing=null;render();buzz(10);toast(storageOK?note||'Saved':'Could not save on this device!',storageOK&&fresh&&!note?{label:'Add another',fn:()=>{if(!editing&&view==='ward')addPt()}}:undefined);if(then)then();
   };
   const vp=$('#verPt');if(vp)vp.onclick=()=>busyB(vp,'Loading…',()=>versions(editing.id));
   const d=$('#delPt');if(d)d.onclick=()=>confirmBox(joined()?'Delete this patient for the whole unit? You can bring them back from Trash.':'Delete this patient and all their data?',()=>{const rec=S.patients.find(x=>x.id===editing.id);S.patients=S.patients.filter(x=>x.id!==editing.id);save();draftDrop();editing=null;render();buzz(12);if(rec)undoable('patients',rec,'Patient deleted');else toast('Deleted')});
@@ -938,6 +965,8 @@ function sunSwap(m){const U=S.unit,D=sunDuty(S,m),p=D.plan,pl=opdPlan(U,m),opts=
       dialog(`<h3 style="margin-top:0">Saved. Please verify</h3><p>${esc(sunSay(U,sw,d))}</p><p><b>Check this with the PG${ask.length>1?'s':''} of Unit ${ask.join(' and Unit ')}.</b> The presenter will see it too.</p><div class="row"><button class="pri" id="dgX">OK</button></div>`,q=>$('#dgX').onclick=()=>q.close())}})}
 
 /* ---------- OPD & SCOPIES view ---------- */
+/* several patients of one scopy list: the date and type stay for the next one, for 10 minutes */
+let sLast=null;const sKeep=()=>sLast&&Date.now()-sLast.at<6e5&&sLast.u===S.unit&&sLast.m===M?sLast:{d:today(),t:SCOPIES[0]};
 function vOpd(){
   const o=S.opd.filter(x=>inM(x.date)&&!x.off).sort((a,b)=>a.date.localeCompare(b.date)),pl=opdPlan(S.unit,M),at=d=>o.find(x=>x.date===d),can=opdOK(),held=opdHeld().filter(x=>inM(x.date)&&opdHas(x)).length;
   const odd=o.filter(x=>wdOf(x.date)!==0&&!pl.fixed.includes(x.date)),du=sunDuty(S,M),days=[...new Set([...pl.fixed,...du.days])].sort();
@@ -958,8 +987,8 @@ function vOpd(){
   <h2>OPD scopies &amp; minor procedures</h2>
   <p class="note">For outpatients you don't want to add as full patients. Inpatient scopies go on the patient's page.</p>
   <div class="grid">
-    ${fld('Date',inp('sd',today(),'date'))}
-    ${fld('Type',sel('st',[...SCOPIES,'Minor procedure'],SCOPIES[0]))}
+    ${fld('Date',inp('sd',sKeep().d,'date'))}
+    ${fld('Type',sel('st',[...SCOPIES,'Minor procedure'],sKeep().t))}
     ${fld('IP number',`<input id="sip" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 digits" value="${esc('')}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)">`)}
     ${fld('Patient name',inp('snm',''))}
     <label class="f"><span id="snL">Indication (optional)</span><input id="sn" type="text" placeholder="e.g. dyspepsia"></label>
@@ -988,7 +1017,7 @@ function bindOpd(){
     if($('#st').value==='Minor procedure'&&!$('#sn').value.trim()){toast('Enter which procedure was done');$('#sn').focus();return}
     if(d>today()&&!bindOpd.ok){askSlips([`The date is in the future (${fmtFull(d)})`],()=>{bindOpd.ok=1;$('#sadd').click();bindOpd.ok=0});return}
     if(S.scopies.some(x=>x.ip===ipv&&x.date===d&&x.t===$('#st').value)&&!bindOpd.ok){confirmBox(`${$('#st').value} for IP ${ipv} on ${fmtD(d)} is already in the list. Add it again?`,()=>{bindOpd.ok=1;$('#sadd').click();bindOpd.ok=0});return}
-    S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),name:$('#snm').value.trim(),n:$('#sn').value.trim()});save();render();toast('Added')};
+    S.scopies.push({id:uid(),date:d,t:$('#st').value,ip:$('#sip').value.trim(),name:$('#snm').value.trim(),n:$('#sn').value.trim()});sLast={d,t:$('#st').value,at:Date.now(),u:S.unit,m:M};save();render();toast('Added. The next one can go in now');const e=$('#sip');if(e)e.focus({preventScroll:true})};
   document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const r=S.scopies.find(x=>x.id===b.dataset.sd);S.scopies=S.scopies.filter(x=>x.id!==b.dataset.sd);save();render();buzz(12);undoable('scopies',r,'Entry removed')});
 }
 
@@ -2352,9 +2381,9 @@ const TOURS={
  unit:[
   {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.'},
   {v:'ward',el:'#unitSel',t:'Your unit and month',b:'Joining with your unit’s PIN sets the unit by itself. Without a PIN, choose it here once. The month next to it decides which month the report shows.'},
-  {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
-  {v:'ward',el:'[data-ot]||.stat',t:'OT day',b:'Tap + OT on the patient. Type the operation and the app suggests the OT class and cost slide: check them, add the WHO and incision times, then Save. The button appears once you have added a patient.'},
-  {v:'ward',el:'[data-dis]||.stat',t:'Discharge',b:'Tap Discharge on the patient. Enter T1 (staff confirmed discharge) and T2 (copies and filled orange sheet given to the sisters), then Save.'},
+  {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name and ward type. For the diagnosis, type a few letters and tap the suggestion. Then Save.'},
+  {v:'ward',el:'[data-ot]||.stat',t:'OT day',b:'Tap + OT on the patient. Type a few letters of the operation and tap the suggestion. The app fills in the OT class and cost slide: check them, add the WHO and incision times (tap <b>Now</b>), then Save. The button appears once you have added a patient.'},
+  {v:'ward',el:'[data-dis]||.stat',t:'Discharge',b:'Tap Discharge on the patient. Enter T1 (staff confirmed discharge) and T2 (copies and filled orange sheet given to the sisters), or tap <b>Now</b> at each moment. Then Save.'},
   {v:'ward',el:'#gapT||.stat',t:'What is still missing',b:'Yellow “Needs …” tags show what a patient still needs: tap one to go straight to it. Tap “with missing details” to see only those patients.'},
   {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it. Morbidity not in the list? Choose <b>Other</b> and type its name.'},
   {v:'ward',t:'Choosing a morbidity grade',b:'Tap the grade field: every grade is listed with its meaning, so tap the one that fits. Tap <b>(i)</b> to read the full table and its reference.',x:'<img src="grades.gif" width="200" height="300" alt="Example: tapping the Clavien-Dindo field opens the grades with their meanings. IVb is chosen, and its meaning stays in the field" onerror="this.remove()">'},
@@ -2513,6 +2542,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.12",["<b>Much less typing.</b> Type a few letters of a diagnosis or operation and tap the suggestion. For times, tap <b>Now</b>. After saving a new patient, tap <b>Add another</b> for the next one.","<b>Examples in the boxes.</b> Where it was not clear what to type, such as lymph node yield and antibiotics, the box now shows an example."]],
  ["4.11",["<b>Presenter: less to type for a unit with paper sheets.</b> The form asks only for what is on each slide. Sunday duty is no longer asked twice."]],
  ["4.10",["<b>Sundays are now in soft red</b> in the OPD list and the presenter’s calendar.","<b>Morbidities ask only for the classifications they need:</b> Clavien-Dindo and Southampton for wound infection and dehiscence, Clavien-Dindo for seroma, just a number for superficial thrombophlebitis. Tap the grade field to choose from a list with every meaning, or (i) for the full table."]],
  ["4.9",["<b>For the presenter:</b> the numbers in brackets now come from the same month last year. Load last year’s presentation along with last month’s."]],
