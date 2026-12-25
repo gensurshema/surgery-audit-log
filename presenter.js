@@ -401,7 +401,8 @@ function askFirst(then){const N=usgN(),L=othList().filter(x=>othSet(x.k)===undef
     ${n?`<div class="sub-item"><b>Intra op USG</b> · ${n} patient${n>1?'s':''}<div class="note keep">New resources slide. ${N.map(([u,k])=>`Unit ${u}: ${k}`).join(', ')}</div>${yn('usg','Include','Leave out',(P.usg||{})[P.month])}</div>`:''}
     ${L.map((x,i)=>`<div class="sub-item"><b>${esc(x.t)}</b> · ${x.n} patient${x.n>1?'s':''}<div class="note keep">Morbidity typed by Unit ${x.u}</div>${yn('ot'+i,'Include by name','Show as Other')}</div>`).join('')}
     ${Y.length&&(N.length||L.length)?'<h4 class="lnh">Check the standard lymph node yield</h4>':''}
-    ${Y.map((x,i)=>`<div class="sub-item"><b>${esc(x.p.dx||x.p.caP)}</b> · Unit ${x.u}<div class="note keep">${x.p.dx&&x.p.caP?esc(x.p.caP)+'. ':''}${x.s?`Unit entered ${esc(x.s)}`:'Unit left it empty'}. ${x.m.w} standard: ${x.m.n}.</div>${yn('ly'+i,`Use ${x.m.n}`,x.s?`Keep ${esc(x.s)}`:'Leave empty',(P.lnStd||{})[x.k])}</div>`).join('')}
+    ${Y.map((x,i)=>`<div class="sub-item"><b>${esc(x.p.dx||x.p.caP)}</b> · Unit ${x.u}<div class="note keep">${x.p.dx&&x.p.caP?esc(x.p.caP)+'. ':''}${x.s?`Unit entered ${esc(x.s)}`:'Unit left it empty'}. ${x.m.w} standard: ${x.m.n}. ${A.lyA(x.m.d)}</div>${yn('ly'+i,`Use ${x.m.n}`,x.s?`Keep ${esc(x.s)}`:'Leave empty',(P.lnStd||{})[x.k])}</div>`).join('')}
+    ${Y.length?'<p class="note keep">Read the paper before you use its number, so you can justify it when staff ask.</p>':''}
     <p class="warn" id="afE" hidden>Choose one for each.</p>
     <div class="row popf"><button class="pri" id="afG">Make the presentation</button><button id="afX">Cancel</button></div>`,d=>{
     const val=k=>{const e=d.querySelector(`input[name="${k}"]:checked`);return e?e.value==='1':undefined};

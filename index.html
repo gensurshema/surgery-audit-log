@@ -304,6 +304,7 @@ details.more[open]>summary::after{transform:rotate(90deg)}
 .nogap nav button .ic{margin-bottom:3px}
 .nogap #toast>*+*{margin-left:12px}
 @media print{nav,header .sub,.noprint,button,#topbar,#ptr{display:none!important}body{padding:0}}
+.lyr{display:flex;align-items:center;gap:4px}.lyr .pk{flex:1;min-width:0}.lya{flex:none;padding:12px 8px;font-size:14px}.lyh{margin:16px 10px 4px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=(c.closest('table').rows[0].cells[i]||{}).textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -356,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.13';
+const VERSION='4.14';
 
 /* ---------- storage ---------- */
 let S;
@@ -683,16 +684,20 @@ const LYK=[[0,/breast|\bMRM\b|mastectom/i],[1,/colon|colectom|colorect|\brect(um
 const LYNO=/sentinel|\bSLNB?\b|\bGIST\b|stromal|lymphoma|sarcoma|neuro-?endocrine|carcinoid|\bNET\b|melanoma|phyllod|thyroid|\banal\b|\banus\b|distal pancrea|(tail|body)( and (tail|body))? of (the )?pancreas/i;
 function lyFor(dx,proc,std){dx=String(dx||'');proc=String(proc||'');if(LYNO.test(dx+' | '+proc))return null;
   const get=(t,d)=>LYK.filter(([i,r,only])=>(d||!only)&&r.test(t)).map(k=>LY[k[0]]),A=get(proc),B=get(dx,1),one=L=>new Set(L.map(x=>x[0])).size===1?L[0]:null,m=one(A)||one(B);if(!m)return null;
-  const n=(String(std||'').match(/\d+/g)||[]).map(Number);return {n:m[0],t:m[1],w:m[2],ok:[...A,...B].some(x=>n.includes(+x[0]))}}
+  const n=(String(std||'').match(/\d+/g)||[]).map(Number);return {n:m[0],t:m[1],w:m[2],d:m[3],ok:[...A,...B].some(x=>n.includes(+x[0]))}}
+/* numbers proposed in studies only: offered in the list, never used to question a unit */
+const LYS=[['19','Distal pancreatectomy','One study. Others say 11 or 20','10.1245/s10434-021-10797-2'],['18','Neck dissection for oral cancer','Review of studies','10.1016/j.oraloncology.2024.107070'],
+  ['>3','Thyroid: central neck','One study','10.1002/wjs.12395'],['>20','Thyroid: lateral neck','One study','10.1002/wjs.12395']];
+const lyA=d=>`<a class="lya" href="https://doi.org/${d}" target="_blank" rel="noopener">Paper</a>`;
 const lyB=()=>'<button type="button" class="info lab" data-ly aria-label="Standard lymph node yield: show the list" aria-haspopup="dialog">i</button>';
 function lyOpen(b){const e=b.closest('label').querySelector('input');
   dialog(`<h3 class="pkh">Standard lymph node yield</h3><p class="note keep">The least number of nodes to be examined. ${e.disabled?'':'Tap the operation to fill in its number, or type another.'}</p>
-    <div class="pkl">${LY.map(([n,t,w],i)=>`<button type="button" class="pk" data-lyn="${i}" ${e.disabled?'disabled':''}><b>${n}</b><span>${t}<small>${w}</small></span></button>`).join('')}
-    <div class="pk"><b>–</b><span>Thyroid and hilar bile duct<small>No agreed number. Type the one your unit uses.</small></span></div></div>
+    <p class="note keep"><b>Read the paper before you use a number,</b> so you can justify it when staff ask. These papers quote the guidelines, which change.</p>
+    <div class="pkl">${[...LY,...LYS].map(([n,t,w,d],i)=>`${i===LY.length?'<h4 class="lyh">Not agreed: from studies only</h4>':''}<div class="lyr"><button type="button" class="pk" data-lyn="${i}" ${e.disabled?'disabled':''}><b>${n}</b><span>${t}<small>${w}</small></span></button>${lyA(d)}</div>`).join('')}
+    <h4 class="lyh">No agreed number</h4><div class="lyr"><div class="pk"><b>–</b><span>Hilar bile duct<small>Papers differ</small></span></div>${lyA('10.3390/cancers14235770')}</div><div class="lyr"><div class="pk"><b>–</b><span>Melanoma<small>No consensus</small></span></div>${lyA('10.3747/co.24.3593')}</div></div>
     <p class="note keep">After chemotherapy or radiotherapy, fewer nodes are often found.</p>
-    <details class="more"><summary>Where the numbers come from</summary><p class="note keep">Guidelines of NCCN, AJCC and CAP, as quoted in these papers. Guidelines change, so check the current edition.</p><ul class="note keep">${LY.map(([n,t,w,d])=>`<li>${t}: <a href="https://doi.org/${d}" target="_blank" rel="noopener">${w}, ${n}</a></li>`).join('')}</ul></details>
     <div class="row popf"><button type="button" id="lyX">Close</button></div>`,d=>{$('#lyX').onclick=()=>d.close();
-    d.querySelectorAll('[data-lyn]').forEach(x=>x.onclick=()=>{if(d._pk)return;d._pk=1;x.setAttribute('aria-selected','true');e.value=LY[+x.dataset.lyn][0];buzz();['input','change'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})));setTimeout(()=>{d._pk=0;if(d.open&&x.isConnected)d.close()},REDUCE.matches?0:140)});
+    d.querySelectorAll('[data-lyn]').forEach(x=>x.onclick=()=>{if(d._pk)return;d._pk=1;x.setAttribute('aria-selected','true');e.value=[...LY,...LYS][+x.dataset.lyn][0];buzz();['input','change'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})));setTimeout(()=>{d._pk=0;if(d.open&&x.isConnected)d.close()},REDUCE.matches?0:140)});
     setTimeout(()=>{if(!d._pk)d.scrollTop=0},60)},'low')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ly]');if(b){e.preventDefault();e.stopPropagation();lyOpen(b)}},true);
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
@@ -2561,13 +2566,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.14",["<b>Standard lymph node yield:</b> every number now has a link to its paper. Read it before you use the number, so you can justify it when staff ask. Numbers from studies only are listed separately as not agreed."]],
  ["4.13",["<b>Standard lymph node yield, one tap away.</b> Tap (i) beside Standard yield to see the number for each cancer, and tap one to fill it in.","<b>For the presenter:</b> if a unit’s standard yield is not the usual number, you are asked which one to use before the presentation is made."]],
  ["4.12",["<b>Much less typing.</b> Type a few letters of a diagnosis or operation and tap the suggestion. For times, tap <b>Now</b>. After saving a new patient, tap <b>Add another</b> for the next one.","<b>Examples in the boxes.</b> Where it was not clear what to type, such as lymph node yield and antibiotics, the box now shows an example."]],
  ["4.11",["<b>Presenter: less to type for a unit with paper sheets.</b> The form asks only for what is on each slide. Sunday duty is no longer asked twice."]],
