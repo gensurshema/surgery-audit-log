@@ -12,7 +12,7 @@ UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
 /* ---------- view only until the presenter key is entered (each time the app is opened) ---------- */
 let edit=false;
-const EDIT='#pF,#pT,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi]';
+const EDIT='#pF,#pT,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
 const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
 const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();toast('Editing is on');then&&then()},WHY);
 ['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
@@ -39,7 +39,7 @@ function manualR(m){
   OT_CLASSES.forEach(k=>r.ot[k]=nv(m.ot[k]));r.otTotal=OT_CLASSES.reduce((a,k)=>a+r.ot[k],0);r.otUnclassified=0;
   r.minor={ip:nv(m.minor.ip),op:nv(m.minor.op)};
   r.gwAdm=nv(m.gw.adm);r.gwOt=nv(m.gw.ot);r.srpE=nv(m.gw.srpE);r.srpD=nv(m.gw.srpD);
-  r.opdDays=nv(m.opd.days);r.opdPts=nv(m.opd.pts);r.adm=nv(m.opd.adm);
+  r.opdDays=nv(m.opd.days);r.opdPts=nv(m.opd.pts);r.adm=nv(m.opd.adm);r.gwOpd=m.opd.gw===undefined||m.opd.gw===''?r.gwAdm:nv(m.opd.gw);
   RESOURCES.forEach(k=>r.res[k]=nv(m.res[k]));
   r.pan=(m.pan||[]).filter(x=>x.ip||x.dx).map(x=>({ip:x.ip,panT:x.dx,dx:x.dx,panA:x.a,panAb:x.ab}));
   r.ca=(m.ca||[]).filter(x=>x.dx||x.p).map(x=>({dx:x.dx,caP:x.p,caY:x.y,caS:x.s}));
@@ -59,7 +59,7 @@ function manualView(u){
   ${sec('Morbidity',rows('morb',[['t','Type',['',...MORB_T]],['n','Number'],['g','Grades / details (optional)']]),true)}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
   ${sec('OT cases by classification',`<div class="grid">${OT_CLASSES.map(k=>num('ot.'+k,k)).join('')}</div>`)}
-  ${sec('Minor cases, general ward &amp; OPD',`<div class="grid">${num('minor.ip','Minor – IP patients')}${num('minor.op','Minor – OPD patients')}${num('gw.adm','General ward cases (admissions)')}${num('gw.ot','OT cases (general ward)')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP done')}${num('opd.days',`OPD days (${A.opdPlan(u,P.month).fixed.length} ${A.opdPlan(u,P.month).wd}s, plus a Sunday if any)`)}<label class="f">Sunday duty<select data-m="opd.sun"><option value="">Not known</option><option value="none" ${m.opd.sun==='none'?'selected':''}>None this month</option>${A.opdPlan(u,P.month).sundays.map(d=>`<option value="${d}" ${m.opd.sun===d?'selected':''}>${A.fmtW(d)}</option>`).join('')}</select></label>${num('opd.pts','OPD patients')}${num('opd.adm','Total admissions')}</div>`)}
+  ${sec('Minor cases, general ward &amp; OPD',`<div class="grid">${num('minor.ip','Minor – IP patients')}${num('minor.op','Minor – OPD patients')}${num('gw.adm','General ward cases (admissions)')}${num('gw.ot','OT cases (general ward)')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP done')}${num('opd.days',`OPD days (${A.opdPlan(u,P.month).fixed.length} ${A.opdPlan(u,P.month).wd}s, plus a Sunday if any)`)}<label class="f">Sunday duty<select data-m="opd.sun"><option value="">${A.opdPlan(u,P.month).sun?'By the roster: '+A.fmtW(A.opdPlan(u,P.month).sun):'By the roster: none'}</option><option value="none" ${m.opd.sun==='none'?'selected':''}>None this month</option>${A.opdPlan(u,P.month).sundays.map(d=>`<option value="${d}" ${m.opd.sun===d?'selected':''}>${A.fmtW(d)}</option>`).join('')}</select></label>${num('opd.pts','OPD patients')}${num('opd.adm','Admissions on OPD days')}${num('opd.gw','Of these, general ward (blank = same as general ward cases)')}</div>`)}
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
   ${sec('Pancreatitis',rows('pan',[['ip','IP number'],['dx','Diagnosis'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['ab','Antibiotics used + reason']]))}
   ${sec('Lymph node yield',rows('ca',[['dx','Case'],['p','Procedure'],['y','LN yield, e.g. 5/24'],['s','Standard']]))}
@@ -143,7 +143,7 @@ Reply with only one JSON object of this shape. Leave a key out when the sheets d
  "scopy": {totals (IP + OP); keys exactly from: ${L(SCOPIES)}. "Endoscopy", "OGD" and "UGI" mean "UGI scopy"},
  "minor": {"ip": minor OT cases for in-patients, "op": minor OT cases for OPD patients},
  "gw": {"adm": general ward admissions, "ot": OT cases in the general ward, "srpE": cases eligible for SRP, "srpD": SRP done},
- "opd": {"days": number of OPD days, "pts": total OPD patients, "adm": total admissions},
+ "opd": {"days": number of OPD days, "pts": total OPD patients, "adm": total admissions on the unit's OPD days, "gw": how many of those were general ward, only if given separately},
  "res": {new resources used; keys exactly from: ${L(RESOURCES)}},
  "morb": [{"t": one of ${L(MORB_T)}, "n": number of patients, "g": grades as they should appear on the slide, e.g. "(Clavien Dindo Grade II, Southampton Grade IIIB)"}],
  "pan": [{"ip": 8-digit IP number, "dx": diagnosis, "a": "Mild" | "Moderate" | "Severe" (revised Atlanta), "ab": antibiotics used and reason}],
@@ -159,7 +159,7 @@ function applyAI(u,j){
   const m=P.manual[u];aiUndo[u]=JSON.stringify(m);let n=0;
   const pick=(list,k)=>list.find(x=>x.toLowerCase()===String(k).toLowerCase().trim());
   const nums=(k,keys)=>{const o=j[k];if(!o||typeof o!=='object')return;Object.entries(o).forEach(([kk,v])=>{const key=pick(keys,kk);if(key&&v!==null&&v!==''&&isFinite(+v)){m[k][key]=String(Math.round(+v));n++}})};
-  nums('ot',OT_CLASSES);nums('scopy',SCOPIES);nums('minor',['ip','op']);nums('gw',['adm','ot','srpE','srpD']);nums('opd',['days','pts','adm']);nums('res',RESOURCES);
+  nums('ot',OT_CLASSES);nums('scopy',SCOPIES);nums('minor',['ip','op']);nums('gw',['adm','ot','srpE','srpD']);nums('opd',['days','pts','adm','gw']);nums('res',RESOURCES);
   if(Array.isArray(j.morb)&&j.morb.length){m.morb=j.morb.map(x=>({t:pick(MORB_T,x.t||'')||'Other',n:String(Math.round(+x.n)||''),g:String(x.g||'')+(pick(MORB_T,x.t||'')?'':` ${x.t||''}`)}));n+=m.morb.length}
   if(Array.isArray(j.pan)&&j.pan.length){m.pan=j.pan.map(x=>({ip:String(x.ip||'').replace(/\D/g,''),dx:String(x.dx||''),a:pick(['Mild','Moderate','Severe'],x.a||'')||'',ab:String(x.ab||'')}));n+=m.pan.length}
   if(Array.isArray(j.ca)&&j.ca.length){m.ca=j.ca.map(x=>({dx:String(x.dx||''),p:String(x.p||''),y:String(x.y||''),s:String(x.s||'')}));n+=m.ca.length}
@@ -256,43 +256,65 @@ function checks(u){
    Units I to VI have Monday to Saturday; each Sunday belongs to one unit, as per the roster. So every day of the month is one unit's OPD day. */
 const over=()=>P.month<ym(A.today());   // the month is finished
 function opdRow(u){const D=P.units[u],M=P.manual[u],pl=A.opdPlan(u,P.month),L=[],W=l=>l.map(A.fmtW).join(', ');
-  if(D){const E=(D.opd||[]).filter(x=>ym(x.date)===P.month&&!x.off),has=E.filter(A.opdHas),sun=[...new Set(E.filter(x=>A.wdOf(x.date)===0).map(x=>x.date))].sort(),miss=A.opdMiss({...D,unit:u},P.month);
+  if(D){const E=(D.opd||[]).filter(x=>ym(x.date)===P.month&&!x.off),has=E.filter(A.opdHas),du=A.sunDuty({...D,unit:u},P.month),sun=du.act,miss=A.opdMiss({...D,unit:u},P.month);
     const odd=has.filter(x=>A.wdOf(x.date)!==0&&!pl.fixed.includes(x.date)).map(x=>x.date),dup=[...new Set(has.filter((x,i)=>has.findIndex(y=>y.date===x.date)!==i).map(x=>x.date))];
-    if(miss.length)L.push(`OPD: no number for ${W(miss)}`);if(odd.length)L.push(`OPD: ${W(odd)} entered, but the unit's day is ${pl.wd}`);if(dup.length)L.push(`OPD: ${W(dup)} entered twice`);if(sun.length>1)L.push(`OPD: more than one Sunday duty (${W(sun)})`);
-    return {u,pl,sun,days:has.length,past:has.filter(x=>over()||x.date<A.today()).length,pts:has.reduce((a,x)=>a+(+x.n||0),0),L}}
-  if(M){const n=nv(M.opd.days),s=M.opd.sun||'',on=s&&s!=='none'&&pl.sundays.includes(s),want=pl.fixed.length+(on?1:0);
-    if(over()&&n!==want)L.push(n===want+1&&!s?`OPD: ${n} days typed, but the month has ${pl.fixed.length} ${pl.wd}s. Choose its Sunday duty`:`OPD: ${n} days typed, but ${pl.fixed.length} ${pl.wd}s${on?' and one Sunday':''} make ${want}`);
-    return {u,pl,sun:on?[s]:[],days:n,past:n,pts:nv(M.opd.pts),L}}
+    if(miss.length)L.push(`OPD: no number for ${W(miss)}`);if(odd.length)L.push(`OPD: ${W(odd)} entered, but the unit's day is ${pl.wd}`);if(dup.length)L.push(`OPD: ${W(dup)} entered twice`);if(sun.length>1)L.push(`OPD: more than one Sunday duty (${W(sun)})`);const gone=!!pl.sun&&!du.days.includes(pl.sun);
+    return {u,pl,sun,sw:du.sw,gone,days:has.length,past:has.filter(x=>over()||x.date<A.today()).length,pts:has.reduce((a,x)=>a+(+x.n||0),0),L}}
+  if(M){const n=nv(M.opd.days),s=M.opd.sun||'',on=s==='none'?'':pl.sundays.includes(s)?s:pl.sun,want=pl.fixed.length+(on?1:0);
+    if(over()&&n!==want)L.push(`OPD: ${n} days typed, but ${pl.fixed.length} ${pl.wd}s${on?` and ${A.fmtW(on)}`:', with no Sunday,'} make ${want}`);
+    return {u,pl,sun:on?[on]:[],gone:!!pl.sun&&on!==pl.sun,days:n,past:n,pts:nv(M.opd.pts),L}}
   return {u,pl,sun:[],days:null,past:0,pts:0,L}}
 function opdTally(){const T=UNITS.map(opdRow),L=[],pl=T[0].pl,none=T.filter(x=>x.days===null).map(x=>x.u),done=over();
   const S=pl.sundays.map(d=>({d,u:T.filter(x=>x.sun.includes(d)).map(x=>x.u)}));
   S.filter(x=>x.u.length>1).forEach(x=>L.push(`${A.fmtW(x.d)}: Units ${x.u.join(' and ')} both say it was their Sunday duty`));
-  const free=S.filter(x=>!x.u.length&&(done||x.d<A.today())).map(x=>x.d);if(free.length&&!none.length)L.push(`No unit has entered a duty for ${free.map(A.fmtW).join(', ')}`);
+  S.forEach(x=>{x.by=A.sunUnit(x.d)});const R=Object.fromEntries(T.map(x=>[x.u,x]));
+  /* changes of the roster, one sentence each. Agreed = the other unit's own entry says the same */
+  const swaps=[];T.forEach(x=>{const act=x.sun.find(d=>d!==x.pl.sun)||'';if(x.sw){const y=R[x.sw.by],other=!x.sw.of||(y&&y.sun.includes(x.sw.of)),yours=!act||!A.sunUnit(act)||(R[A.sunUnit(act)]||{}).gone;
+      swaps.push({t:A.sunSay(x.u,x.sw,act),ok:!!(other&&yours),who:[...new Set([x.u,x.sw.by,act&&A.sunUnit(act)])].filter(Boolean)})}
+    else if(act&&A.sunUnit(act)&&!T.some(y=>y.sw&&y.sw.by===x.u&&y.sw.of===act))swaps.push({t:`Unit ${x.u} entered ${A.fmtW(act)}, which is Unit ${A.sunUnit(act)}’s by the roster.`,ok:false,who:[x.u,A.sunUnit(act)]})});
+  swaps.filter(x=>!x.ok).forEach(x=>L.push(`${x.t} Verify with the PGs of Units ${x.who.join(' and ')}`));
+  const free=S.filter(x=>!x.u.length&&(done||x.d<A.today())&&(!x.by||R[x.by].gone)).map(x=>x.d);if(free.length&&!none.length)L.push(`No unit has entered a duty for ${free.map(A.fmtW).join(', ')}`);
   T.forEach(x=>x.L.forEach(t=>L.push(`Unit ${x.u}: ${t.replace(/^OPD: /,'')}`)));
   const due=pl.all.filter(d=>done||d<A.today()).length,got=T.reduce((a,x)=>a+x.past,0);
   if(!none.length&&got!==due)L.push(`${got} OPD days are entered in all, but ${done?'the month has':'so far there should be'} ${due}`);
-  return {T,S,L,due,got,none,done,free}}
+  return {T,S,L,due,got,none,done,free,swaps}}
 /* the month as a calendar: one column for each unit's day, so a gap or an overlap stands out */
 let calD='';
 function opdCal(t){const T=Object.fromEntries(t.T.map(x=>[x.u,x])),lead=(A.wdOf(T.I.pl.all[0])+6)%7,past=d=>t.done||d<A.today();
   const on=(u,d)=>P.units[u]?(P.units[u].opd||[]).filter(x=>x.date===d&&!x.off):[];
-  const cell=d=>{const wd=A.wdOf(d),own=wd?[UNITS[wd-1]]:UNITS.filter(u=>T[u].sun.includes(d)),also=UNITS.filter(u=>!own.includes(u)&&on(u,d).some(A.opdHas)),all=[...own,...also],hand=u=>!P.units[u]&&!!P.manual[u];
-    let k='ok',m='';const nums=all.map(u=>{const l=on(u,d).filter(A.opdHas);return hand(u)?`Unit ${u}: only its total was typed`:T[u].days===null?`Unit ${u}: not loaded`:l.length?`Unit ${u}: ${l.map(x=>x.n).join(' and ')} patients`:`Unit ${u}: no number`});
+  const cell=d=>{const wd=A.wdOf(d),own=wd?[UNITS[wd-1]]:(l=>{const by=A.sunUnit(d);return l.length||!by||T[by].gone?l:[by]})(UNITS.filter(u=>T[u].sun.includes(d))),also=UNITS.filter(u=>!own.includes(u)&&on(u,d).some(A.opdHas)),all=[...own,...also],hand=u=>!P.units[u]&&!!P.manual[u];
+    let k='ok',m='',q='';const nums=all.map(u=>{const l=on(u,d).filter(A.opdHas);return hand(u)?`Unit ${u}: only its total was typed`:T[u].days===null?`Unit ${u}: not loaded`:l.length?`Unit ${u}: ${l.map(x=>x.n).join(' and ')} patients`:`Unit ${u}: no number`});
     if(all.length>1){k='two';m='Two units on one day. '}
-    else if(!own.length){k=past(d)?'gap':'no';m=past(d)?(t.none.length?'No unit so far.':'No unit has this Sunday.'):'No unit yet.'}
+    else if(!own.length){k=past(d)?'gap':'no';const by=t.S.find(x=>x.d===d).by;m=(past(d)?(t.none.length?'No unit so far.':'No unit has entered this Sunday.'):'No unit yet.')+(by?` By the roster it is Unit ${by}’s, but it said no.`:'');q=by?by+'?':''}
     else{const u=own[0],l=on(u,d).filter(A.opdHas);if(T[u].days===null)k='no';else if(hand(u))k=T[u].L.length?'ask':'ok';else if(l.length>1){k='two';m='Entered twice. '}else if(!l.length)k=past(d)?'gap':'no';}
     const sum=all.reduce((a,u)=>a+on(u,d).filter(A.opdHas).reduce((b,x)=>b+(+x.n||0),0),0);
-    return {d,k,t:`${A.fmtW(d)}: ${m}${nums.join(', ')}`,u:all.join('+')||'?',n:k==='gap'?'missing':k==='two'?'overlap':k==='ask'?'check':k==='no'?'':all.some(hand)?'✓':sum}};
+    return {d,k,t:`${A.fmtW(d)}: ${m}${nums.join(', ')}`,u:all.join('+')||q||'?',n:k==='gap'?'missing':k==='two'?'overlap':k==='ask'?'check':k==='no'?'':all.some(hand)?'✓':sum}};
   const L=T.I.pl.all.map(cell),cur=L.find(x=>x.d===calD)||null,has=k=>L.some(x=>x.k===k);
   return `<div class="ocal" role="grid" aria-label="OPD days of ${esc(mLabel(P.month))}">${UNITS.map((u,i)=>`<span class="och">${['Mon','Tue','Wed','Thu','Fri','Sat'][i]}<b>${u}</b></span>`).join('')}<span class="och">Sun<b>roster</b></span>${'<span></span>'.repeat(lead)}${L.map(x=>`<button class="oc ${x.k}" data-cd="${x.d}" aria-label="${esc(x.t)}" aria-pressed="${x.d===calD}"><i>${+x.d.slice(8)}</i><b>${x.u}</b><small>${x.n}</small></button>`).join('')}</div>
     <p class="note keep" id="calT" aria-live="polite">${cur?esc(cur.t):'Tap a day for details. The small number is the patients seen.'}</p>
     <p class="ockey note keep">${[['ok','entered'],['gap','missing'],['two','overlap'],['ask','total does not match'],['no','not yet, or unit not loaded']].filter(x=>has(x[0])).map(([k,l])=>`<span><i class="oc ${k}"></i>${l}</span>`).join('')}</p>`}
+/* the presenter changes the roster: one Sunday and its unit; every later Sunday follows, on every phone */
+function rosterAsk(){const S=A.opdPlan('I',P.month).sundays,ros=()=>A.cloud.state().C.ros||[],w=calD&&S.includes(calD)?calD:'';
+  A.dialog(`<h3 style="margin-top:0">Change the Sunday roster</h3><p class="note keep">Only if the order itself has changed. If two units just swapped, their PGs note it in their OPD tab and the order stays.</p>
+    <p><b>From which Sunday?</b></p><div class="chk yn">${S.map(d=>`<label><input type="radio" name="rsD" value="${d}" ${d===w?'checked':''}>${A.fmtW(d)}<small class="sut">now ${A.sunUnit(d)||'–'}</small></label>`).join('')}</div>
+    <p><b>Which unit has that Sunday?</b></p><div class="chk yn">${UNITS.map(u=>`<label><input type="radio" name="rsU" value="${u}">Unit ${u}</label>`).join('')}</div>
+    <p class="note keep" id="rsT" aria-live="polite"></p><p id="rsE" class="note keep" style="color:var(--bad);font-weight:700" aria-live="polite"></p>
+    <div class="row"><button class="pri" id="rsG">Change it for all units</button><button id="rsX">Cancel</button></div>
+    ${ros().length?`<p style="margin-top:14px"><b>Changes made so far</b></p>${ros().slice(-4).reverse().map(([d,u])=>`<div class="row" style="justify-content:space-between"><span>From ${d.slice(8)}/${d.slice(5,7)}/${d.slice(2,4)}: Unit ${esc(u)}</span><button class="sm" data-rs="${esc(d)}">Take back</button></div>`).join('')}`:''}`,dl=>{
+    const v=n=>{const e=document.querySelector(`[name=${n}]:checked`);return e?e.value:''},next=d=>{const x=new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8)+7),p=n=>String(n).padStart(2,'0');return x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate())};
+    const show=()=>{const d=v('rsD'),u=v('rsU');$('#rsE').textContent='';if(!d||!u){$('#rsT').textContent='';return}const r=[...ros().filter(x=>x[0]!==d),[d,u]],later=ros().filter(x=>x[0]>d);let z=d,o=[];for(let i=0;i<6;i++){o.push(`${A.fmtW(z)} Unit ${A.sunUnit(z,r)}`);z=next(z)}$('#rsT').textContent='Then: '+o.join(', ')+', and so on.'+(later.length?' An earlier change from '+A.fmtW(later[0][0])+' still applies after that.':'')};
+    document.querySelectorAll('[name=rsD],[name=rsU]').forEach(e=>e.onchange=show);$('#rsX').onclick=()=>dl.close();
+    const go=async(b,d,u,ok)=>{const t=b.textContent;b.disabled=true;b.textContent='Saving…';try{await A.cloud.roster(d,u);dl.close();result=null;A.render();toast(ok)}catch(e){if($('#rsE'))$('#rsE').textContent=e.message;b.disabled=false;b.textContent=t}};
+    $('#rsG').onclick=e=>{const d=v('rsD'),u=v('rsU');if(!d||!u){$('#rsE').textContent='Choose the Sunday and the unit.';return}if(A.sunUnit(d)===u){$('#rsE').textContent=`${A.fmtW(d)} is already Unit ${u}’s.`;return}go(e.target,d,u,'Roster changed for all units')};
+    document.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>go(b,b.dataset.rs,'','Taken back'))})}
 function opdBox(){const t=opdTally(),bad=t.L.length;if(t.none.length===6)return '';
   return `<details class="sub-item" id="pOpd" data-acc="chk" data-k="opd" ${chkOpen('opd',bad)}><summary><b>OPD days: ${t.got} of ${t.due}</b> · ${bad?`${bad} to check`:t.none.length?`waiting for Unit ${t.none.join(', ')}`:'all accounted for ✓'}</summary>
+    ${t.swaps.some(x=>x.ok)?`<p class="note keep"><b>Sunday swaps, entered the same way by the units:</b> ${t.swaps.filter(x=>x.ok).map(x=>esc(x.t)).join(' ')}</p>`:''}
     ${bad?`<ul>${t.L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
     ${opdCal(t)}
+    <p><button class="txt" id="rosB">Change the Sunday roster</button></p>
     <div class="scroll"><table class="slt"><thead><tr><th>Unit</th><th>OPD day</th><th class="n">In month</th><th>Sunday</th><th class="n">Entered</th></tr></thead><tbody>
-    ${t.T.map(x=>`<tr><td><b>${x.u}</b></td><td>${x.pl.wd}</td><td class="n">${x.pl.fixed.length}</td><td>${x.sun.length?x.sun.map(d=>A.fmtW(d).slice(4)).join(', '):x.days===null?'':'–'}</td><td class="n">${x.days===null?'?':x.L.length?`<span class="tag w">${x.days}</span>`:x.days}</td></tr>`).join('')}</tbody></table></div>
+    ${t.T.map(x=>`<tr><td><b>${x.u}</b></td><td>${x.pl.wd}</td><td class="n">${x.pl.fixed.length}</td><td>${x.sun.length?x.sun.map(d=>A.fmtW(d).slice(4)).join(', '):x.days===null||(x.pl.sun&&!x.gone)?(x.pl.sun?A.fmtW(x.pl.sun).slice(4):'–'):'–'}</td><td class="n">${x.days===null?'?':x.L.length?`<span class="tag w">${x.days}</span>`:x.days}</td></tr>`).join('')}</tbody></table></div>
     </details>`}
 /* one row open at a time: the one last opened, else the first that needs attention */
 let chkSeen=false;
@@ -313,7 +335,7 @@ function slideTables(){const R={};UNITS.forEach(u=>R[u]=RU(u));const has1=UNITS.
     {k:'ot',t:'OT cases by classification',n:tot(r=>r.otTotal-r.otUnclassified),head:['',...UNITS,'Total'],rows:cols([...OT_CLASSES.map(c=>[c,c]),['T','Total']],'c',(r,k)=>k==='T'?r.otTotal-r.otUnclassified:r.ot[k])},
     {k:'mi',t:'Minor cases',n:tot(r=>r.minor.ip+r.minor.op),head:[...uh,'IP patients','OPD patients','Total'],rows:rows([r=>r.minor.ip,r=>r.minor.op,r=>r.minor.ip+r.minor.op])},
     {k:'gw',t:'General ward cases',n:tot(r=>r.gwAdm),head:[...uh,'General ward cases','OT cases','Eligible for SRP','SRP done'],rows:rows([r=>r.gwAdm,r=>r.gwOt,r=>r.srpE,r=>r.srpD])},
-    {k:'op',t:'OPD and admissions',n:tot(r=>r.opdPts),head:[...uh,'OPD days','OPD patients','Admissions','General ward admissions'],rows:rows([r=>r.opdDays,r=>r.opdPts,r=>r.adm,r=>r.gwAdm])},
+    {k:'op',t:'OPD and admissions',n:tot(r=>r.opdPts),head:[...uh,'OPD days','OPD patients','Admissions','General ward admissions'],rows:rows([r=>r.opdDays,r=>r.opdPts,r=>r.adm,r=>r.gwOpd])},
     {k:'pa',t:'Antibiotics in acute pancreatitis',n:tot(r=>r.pan.length),head:['Unit','Case','Revised Atlanta','Antibiotics'],rows:UNITS.map(u=>{const p=R[u]&&R[u].pan;return [u,...(!p?['?','?','?']:!p.length?['Nil','Nil','Nil']:[numbered(p.map(x=>`IP- ${x.ip} ${x.panT||x.dx}`)),numbered(p.map(x=>x.panA||'-')),numbered(p.map(x=>x.panAb||'Nil'))])]})},
     {k:'ln',t:'Lymph node yield',n:tot(r=>r.ca.length),head:['Unit','Case','Procedure','LN yield','Standard'],rows:UNITS.map(u=>{const c=R[u]&&R[u].ca;return [u,...['dx','caP','caY','caS'].map(k=>!c?'?':!c.length?'Nil':numbered(c.map(x=>x[k]||'-')))]})},
     {k:'rs',t:'New resources',n:tot(r=>RS.reduce((a,k)=>a+r.res[k],0)),head:[...uh,...RS,'Total'],rows:rows([...RS.map(k=>r=>r.res[k]),r=>RS.reduce((a,k)=>a+r.res[k],0)])}];
@@ -425,7 +447,7 @@ function view(){
 
   <h3>3 · Totals</h3>
   <div class="scroll"><table><thead><tr><th></th>${loaded.map(u=>`<th class="n">${u}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
-  ${[['Morbidities',morbN],['OT cases',r=>r.otTotal],['Scopies',scN],['Minor cases',r=>r.minor.ip+r.minor.op],['Admissions',r=>r.adm],['Discharges',r=>r.dis.length]].map(([l,f])=>`<tr><td>${l}</td>${loaded.map(u=>`<td class="n">${f(C[u].r)}</td>`).join('')}<td class="n"><b>${sum(f)}</b></td></tr>`).join('')}
+  ${[['Morbidities',morbN],['OT cases',r=>r.otTotal],['Scopies',scN],['Minor cases',r=>r.minor.ip+r.minor.op],['Admissions on OPD days',r=>r.adm],['Discharges',r=>r.dis.length]].map(([l,f])=>`<tr><td>${l}</td>${loaded.map(u=>`<td class="n">${f(C[u].r)}</td>`).join('')}<td class="n"><b>${sum(f)}</b></td></tr>`).join('')}
   </tbody></table></div>
   <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it.${tpl?' Last month’s numbers are in brackets.':' Load last month’s presentation below to see its numbers in brackets.'}</p>
   ${slidesBox()}`:''}
@@ -453,6 +475,7 @@ function view(){
 function bind(){
   if(manualU){bindManual(manualU);bindAI(manualU);return}
   const re=()=>A.render();
+  if($('#rosB'))$('#rosB').onclick=rosterAsk;
   document.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{calD=b.dataset.cd;document.querySelectorAll('[data-cd]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#calT').textContent=b.getAttribute('aria-label')});
   if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;re();toast('View only')};
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
@@ -620,7 +643,7 @@ async function build(){
         const fs=[x=>x.gwAdm,x=>x.gwOt,x=>x.srpE,x=>x.srpD];
         byUnitRows((r,u)=>fs.forEach((f,i)=>r[i+1]&&setCell(r[i+1],u==='T'?tot(f):val(u,f))));
       }else if(H.includes('NUMBER OF OPD')){
-        const fs=[x=>x.opdDays,x=>x.opdPts,x=>x.adm,x=>x.gwAdm];
+        const fs=[x=>x.opdDays,x=>x.opdPts,x=>x.adm,x=>x.gwOpd];
         byUnitRows((r,u)=>fs.forEach((f,i)=>r[i+1]&&setCell(r[i+1],u==='T'?tot(f):val(u,f))));
       }else if(H.includes('RFA')){
         const some=usgN().length,inc=usgIn();if(some&&!usgColumn(tbl,inc))warn.push(`Slide ${deck.slides.indexOf(sl)+1}: the Intra op USG column could not be ${inc?'added':'taken out'}. Do it by hand.`);

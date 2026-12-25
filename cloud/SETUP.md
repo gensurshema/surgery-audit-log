@@ -43,7 +43,11 @@ A lost PIN or key cannot be looked up, but you can make a new one here at any ti
 
 ## The master key: two phones a month
 
-Each unit's master key works on two phones in a calendar month, one for each PG. On the 1st both places are free again, and each PG enters the same key once more. If a PG changes phones, open the App developer page and tap **Free this place** beside the old phone's ID. A new master key also frees both places.
+Each unit's master key works on two phones for each month, one for each PG. It counts for the month chosen at the top of the app: for a new month both places are free again, and each PG enters the same key once more. A place lasts until the end of the next month, so that last month can be finished. If a PG changes phones, open the App developer page and tap **Free this place** beside the old phone's ID. A new master key also frees both places.
+
+## Sunday OPD
+
+The app follows the Sunday roster (Unit I to VI in turn). If the order changes, the presenter changes it once in presenter mode (**Change the Sunday roster**) and every later Sunday follows on all phones. For this, only the date of a Sunday and the unit number are kept unscrambled, in the script's settings.
 
 ## The Google Sheet
 
