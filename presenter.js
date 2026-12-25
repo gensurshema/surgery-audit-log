@@ -60,7 +60,7 @@ function morbRows(L){const pick=(i,f,l,opts,v)=>`<label class="f">${l}<select da
 const mTot=L=>String(L.filter(x=>x.t).reduce((a,x)=>a+mN(x),0)).padStart(2,'0');
 function manualView(u){
   const m=P.manual[u]=P.manual[u]||blankM();
-  const num=(path,label)=>{const [a,b]=path.split('.');return `<label class="f">${esc(label)}<input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
+  const num=(path,label,ph)=>{const [a,b]=path.split('.');return `<label class="f mf"><span>${esc(label)}</span><input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" placeholder="${esc(ph||'')}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
   const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
   const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="grid" style="margin:6px 0">${fields.map(([f,l,opts])=>opts?`<label class="f">${l}<select data-r="${key}.${i}.${f}">${opts.map(o=>`<option ${o===(x[f]||'')?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`:`<label class="f">${l}<input data-r="${key}.${i}.${f}" value="${esc(x[f]||'')}"></label>`).join('')}<button class="sm dan" style="align-self:end;justify-self:start" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add</button>`;
   return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
@@ -69,7 +69,10 @@ function manualView(u){
   ${sec('Morbidity',morbRows(m.morb||[]),true)}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
   ${sec('OT cases by classification',`<div class="grid">${OT_CLASSES.map(k=>num('ot.'+k,k)).join('')}</div>`)}
-  ${sec('Minor cases, general ward &amp; OPD',`<div class="grid">${num('minor.ip','Minor – IP patients')}${num('minor.op','Minor – OPD patients')}${num('gw.adm','General ward cases (admissions)')}${num('gw.ot','OT cases (general ward)')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP done')}${num('opd.days',`OPD days (${A.opdPlan(u,P.month).fixed.length} ${A.opdPlan(u,P.month).wd}s, plus a Sunday if any)`)}<label class="f">Sunday duty<select data-m="opd.sun"><option value="">${A.opdPlan(u,P.month).sun?'By the roster: '+A.fmtW(A.opdPlan(u,P.month).sun):'By the roster: none'}</option><option value="none" ${m.opd.sun==='none'?'selected':''}>None this month</option>${A.opdPlan(u,P.month).sundays.map(d=>`<option value="${d}" ${m.opd.sun===d?'selected':''}>${A.fmtW(d)}</option>`).join('')}</select></label>${num('opd.pts','OPD patients')}${num('opd.adm','Admissions on OPD days')}${num('opd.gw','Of these, general ward (blank = same as general ward cases)')}</div>`)}
+  ${sec('Minor cases, general ward &amp; OPD',`<h4 class="mh">Minor cases slide</h4><div class="grid">${num('minor.ip','IP patients')}${num('minor.op','OPD patients')}</div>
+    <h4 class="mh">General ward slide</h4><div class="grid">${num('gw.adm','General ward cases')}${num('gw.ot','OT cases')}${num('gw.srpE','Eligible for SRP')}${num('gw.srpD','SRP cases done')}</div>
+    <h4 class="mh">OPD slide</h4><div class="grid">${num('opd.days','Number of OPDs')}${num('opd.pts','OPD patients')}${num('opd.adm','Admissions')}${num('opd.gw','General ward admissions',m.gw.adm)}</div>
+    <p class="note keep">Count the unit’s Sunday duty in the number of OPDs. General ward admissions follows General ward cases: type it only if the sheet gives a different number.</p>`)}
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
   ${sec('Pancreatitis',rows('pan',[['ip','IP number'],['dx','Diagnosis'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['ab','Antibiotics used + reason']]))}
   ${sec('Lymph node yield',rows('ca',[['dx','Case'],['p','Procedure'],['y','LN yield, e.g. 5/24'],['s','Standard']]))}
@@ -81,7 +84,7 @@ function bindManual(u){
   document.querySelectorAll('[data-sec]').forEach(d=>d.ontoggle=()=>{d.open?openSecs.add(d.dataset.sec):openSecs.delete(d.dataset.sec)});
   $('#mBack').onclick=$('#mDone').onclick=()=>{manualU=null;aiFiles=[];aiMsg='';aiNotes=[];re()};
   $('#mDel').onclick=()=>A.confirmBox(`Delete everything entered manually for Unit ${u}?`,()=>{delete P.manual[u];saveP();manualU=null;re()});
-  document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch()});
+  document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch();if(i.dataset.m==='gw.adm'){const g=document.querySelector('[data-m="opd.gw"]');if(g)g.placeholder=i.value}});
   document.querySelectorAll('[data-pk]').forEach(i=>i.oninput=()=>{m.pkg[i.dataset.pk]=i.value;touch()});
   document.querySelectorAll('[data-r]').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.');m[k][+n][f]=i.value;touch();if(k==='morb')$('#mTot').textContent=mTot(m.morb)});
   document.querySelectorAll('[data-mt]').forEach(i=>i.onchange=()=>{const x=m.morb[+i.dataset.r.split('.')[1]],was=x.t;x.t=i.value;if(x.t!==was){const g=x.t?A.mgr(x.t):[0,0];if(!g[0])x.cd='';if(!g[1])x.sh='';if(mNeed(x.t))x.n='1';else if(mNeed(was))x.n=''}touch();re()});
@@ -271,11 +274,12 @@ function opdRow(u){const D=P.units[u],M=P.manual[u],pl=A.opdPlan(u,P.month),L=[]
     const odd=has.filter(x=>A.wdOf(x.date)!==0&&!pl.fixed.includes(x.date)).map(x=>x.date),dup=[...new Set(has.filter((x,i)=>has.findIndex(y=>y.date===x.date)!==i).map(x=>x.date))];
     if(miss.length)L.push(`OPD: no number for ${W(miss)}`);if(odd.length)L.push(`OPD: ${W(odd)} entered, but the unit's day is ${pl.wd}`);if(dup.length)L.push(`OPD: ${W(dup)} entered twice`);if(sun.length>1)L.push(`OPD: more than one Sunday duty (${W(sun)})`);const gone=!!pl.sun&&!du.days.includes(pl.sun);
     return {u,pl,sun,sw:du.sw,gone,days:has.length,past:has.filter(x=>over()||x.date<A.today()).length,pts:has.reduce((a,x)=>a+(+x.n||0),0),L}}
-  if(M){const n=nv(M.opd.days),s=M.opd.sun||'',on=s==='none'?'':pl.sundays.includes(s)?s:pl.sun,want=pl.fixed.length+(on?1:0);
+  if(M){const n=nv(M.opd.days),on=pl.sun,want=pl.fixed.length+(on?1:0);
     if(over()&&n!==want)L.push(`OPD: ${n} days typed, but ${pl.fixed.length} ${pl.wd}s${on?` and ${A.fmtW(on)}`:', with no Sunday,'} make ${want}`);
-    return {u,pl,sun:on?[on]:[],gone:!!pl.sun&&on!==pl.sun,days:n,past:n,pts:nv(M.opd.pts),L}}
+    return {u,pl,sun:on?[on]:[],hand:true,gone:false,days:n,past:n,pts:nv(M.opd.pts),L}}
   return {u,pl,sun:[],days:null,past:0,pts:0,L}}
-function opdTally(){const T=UNITS.map(opdRow),L=[],pl=T[0].pl,none=T.filter(x=>x.days===null).map(x=>x.u),done=over();
+function opdTally(){const T=UNITS.map(opdRow);T.filter(x=>x.hand).forEach(x=>{if(T.some(y=>!y.hand&&y.sun.includes(x.sun[0])))x.sun=[]});   // only a total was typed: the Sunday is the roster's, unless another unit entered it
+  const L=[],pl=T[0].pl,none=T.filter(x=>x.days===null).map(x=>x.u),done=over();
   const S=pl.sundays.map(d=>({d,u:T.filter(x=>x.sun.includes(d)).map(x=>x.u)}));
   S.filter(x=>x.u.length>1).forEach(x=>L.push(`${A.fmtW(x.d)}: Units ${x.u.join(' and ')} both say it was their Sunday duty`));
   S.forEach(x=>{x.by=A.sunUnit(x.d)});const R=Object.fromEntries(T.map(x=>[x.u,x]));

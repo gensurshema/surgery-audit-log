@@ -92,7 +92,7 @@ dialog::backdrop{background:#0008}
 .gp{position:relative}.gp select{position:absolute;left:0;bottom:0;width:100%;height:46px;margin:0;opacity:0;pointer-events:none}
 .gpb{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:4px;padding:10px 34px 10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-align:left;font-size:15px;line-height:1.3;font-weight:400;position:relative}
 .gpb b{flex:none;font-weight:700}.gpb .mut{color:var(--mut)}.gpb::after{content:"";position:absolute;right:15px;top:50%;width:7px;height:7px;margin-top:-7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}
-.pk small{display:block;margin-top:3px;font-size:13px;color:var(--mut)}.pk[aria-selected=true] small{color:#3a3210}.sub-item .gpb{background:var(--ld10);border-color:transparent}.gps{display:grid;gap:10px;margin-top:8px}
+.pk small{display:block;margin-top:3px;font-size:13px;color:var(--mut)}.pk[aria-selected=true] small{color:#3a3210}.sub-item .gpb{background:var(--ld10);border-color:transparent}.mh{margin:14px 0 6px;font-size:14px}.mh:first-child{margin-top:0}label.mf{display:flex;flex-direction:column}label.mf>input{margin-top:auto}label.mf>span{padding-bottom:4px}.gps{display:grid;gap:10px;margin-top:8px}
 #dlg::backdrop,#sheet::backdrop{background:#0006;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#101418e0;background:color-mix(in srgb,#101418 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;display:none;z-index:9;box-shadow:0 8px 24px #0004;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
 /* iOS-like feel: soft press, no grey flash, smooth state changes */
@@ -355,7 +355,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.10';
+const VERSION='4.11';
 
 /* ---------- storage ---------- */
 let S;
@@ -2513,6 +2513,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.11",["<b>Presenter: less to type for a unit with paper sheets.</b> The form asks only for what is on each slide. Sunday duty is no longer asked twice."]],
  ["4.10",["<b>Sundays are now in soft red</b> in the OPD list and the presenter’s calendar.","<b>Morbidities ask only for the classifications they need:</b> Clavien-Dindo and Southampton for wound infection and dehiscence, Clavien-Dindo for seroma, just a number for superficial thrombophlebitis. Tap the grade field to choose from a list with every meaning, or (i) for the full table."]],
  ["4.9",["<b>For the presenter:</b> the numbers in brackets now come from the same month last year. Load last year’s presentation along with last month’s."]],
  ["4.8",["<b>Your unit’s Sunday OPD is now listed too,</b> by the roster order. Just type the number of patients.","<b>Not your OPD that Sunday?</b> Tap the line below the dates, choose which unit had it and which Sunday was yours. The presenter will see it.","<b>For the presenter:</b> a calendar of all OPD days. If the Sunday roster has changed, change it once and all later Sundays follow.","<b>OPD &amp; admissions now counts only patients admitted on your OPD days.</b> The others stay in all the other lists.","<b>The master key is for the month chosen at the top.</b> You can finish last month first. Enter the key once more when you choose the new month."]],
