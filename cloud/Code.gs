@@ -5,7 +5,8 @@
  *   Unit PIN (6 digits)   open one unit, add and update its entries. Many phones at once.
  *   Unit master key       the same, and delete, restore from Trash, and change the PIN.
  *   Presenter key         read all six units for the presentation. Cannot change anything.
- *   Access key            the app developer's own key: makes and resets the PINs and keys above.
+ *   Access key            the app developer's own key: makes and resets the PINs and keys above. Each time it also
+ *                         needs a 6-digit code, which this script emails to the Google account that owns it.
  *
  * Every patient, OPD day and scopy is one row in the sheet "Audit log data", locked (encrypted) on the
  * phone before it is sent. The sheet shows dates, times and units, never patient details or names.
@@ -27,7 +28,8 @@
  *   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *   4. In the app, open the hidden App developer page and paste the access key.
  *
- * Updating this script: paste the new version over the old one, save, run setup() once, then
+ * Updating this script: paste the new version over the old one, save, run setup() once and allow what Google
+ * asks for (do this first: until it is allowed, the app cannot reach the deployed script), then
  * Deploy > Manage deployments > pencil > Version: New version > Deploy. The address stays the same.
  */
 
@@ -39,6 +41,9 @@ var SESSION_DAYS = 180;       // a phone not used for this long has to enter the
 var TRIES = 5;                // wrong PINs in a row before a pause
 var PAUSES = [15, 60, 360];   // minutes: first pause, second, every later one
 var TRIES_PER_DAY = 30;       // wrong PINs a day for one unit
+var CODE_MINUTES = 10;        // an emailed developer code works this long, once
+var DEV_MINUTES = 15;         // and then opens the developer page for this long, on that phone only
+var CODES_PER_HOUR = 5;
 var ZONE = 'Asia/Kolkata';
 
 function setup() {
@@ -47,6 +52,7 @@ function setup() {
   if (!p.getProperty('SALT')) p.setProperty('SALT', rnd_());
   folder_();
   Logger.log('Audit log data sheet: ' + data_().getUrl());
+  Logger.log('Developer codes are emailed to: ' + owner_());
   Logger.log('Access key (only for the app developer): ' + p.getProperty('KEY'));
 }
 
@@ -60,11 +66,16 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || !P.getProperty('SALT')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
     if (b.action === 'feedback') return out_(feedback_(b));
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 5, salt: P.getProperty('SALT'),
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 6, salt: P.getProperty('SALT'),
       units: UNITS.filter(function (u) { var x = unit_(P, u); return x && x.pin; }) });
     if (b.action === 'join') return out_(join_(P, b));
     if (b.action === 'admin') {
       if (!b.key || hash_(String(b.key)) !== hash_(P.getProperty('KEY'))) return out_({ ok: false, auth: 'key', error: 'Wrong access key.' });
+      if (b.do === 'hello') return out_({ ok: true });
+      if (b.do === 'code') return out_(devCode_(P));
+      if (b.do === 'verify') return out_(devVerify_(P, b));
+      var D = JSON.parse(P.getProperty('DEVS') || '{}');
+      if (!b.dev || D.h !== hash_(String(b.dev)) || !(D.until > Date.now())) return out_({ ok: false, auth: 'code', error: 'This page needs a code from your email. Ask for a new one.' });
       return out_(admin_(P, b));
     }
 
@@ -140,6 +151,43 @@ function join_(P, b) {
     P.setProperty('T_' + hash_(tok), JSON.stringify({ unit: unit, lvl: lvl, at: Date.now(), ep: (U.ep && U.ep[lvl]) || 0 }));
     log_(lvl === 'master' ? 'A phone joined with the master key' : 'A phone joined with the PIN', unit);
     return { ok: true, token: tok, unit: unit, lvl: lvl, w: U[lvl].w };
+  });
+}
+
+/* ---------- the app developer's emailed code ----------
+   The address is always the Google account that owns this script. It cannot be chosen by, and is never told to, the app. */
+function owner_() { return Session.getEffectiveUser().getEmail(); }
+function devCode_(P) {
+  return locked_(function () {
+    var now = Date.now(), sent = JSON.parse(P.getProperty('DEVR') || '[]').filter(function (t) { return now - t < 36e5; });
+    if (sent.length >= CODES_PER_HOUR) return { ok: false, error: 'Too many codes were asked for. Try again in ' + mins_(36e5 - (now - sent[0])) + '.' };
+    var id = rnd_(), code = String(parseInt(rnd_().slice(0, 12), 16) % 1000000);
+    while (code.length < 6) code = '0' + code;
+    MailApp.sendEmail(owner_(), 'Audit log developer code: ' + code,
+      'Your code for the App developer page of the Surgery audit log is ' + code + '.\n\n' +
+      'It works once, for ' + CODE_MINUTES + ' minutes, on the phone that asked for it.\n\n' +
+      'If you did not ask for it, someone has your access key. Do not share this code. Open the page yourself and use "Replace the access key".');
+    sent.push(now);
+    P.setProperty('DEVR', JSON.stringify(sent));
+    P.setProperty('DEVC', JSON.stringify({ id: hash_(id), h: hash_(id + '|' + code), until: now + CODE_MINUTES * 6e4, n: 0 }));
+    return { ok: true, id: id };
+  });
+}
+function devVerify_(P, b) {
+  return locked_(function () {
+    var c = JSON.parse(P.getProperty('DEVC') || '{}'), id = String(b.id || ''), now = Date.now();
+    if (!c.h || c.id !== hash_(id) || !(c.until > now)) return { ok: false, again: 1, error: 'That code is no longer valid. Ask for a new one.' };
+    if (c.h !== hash_(id + '|' + String(b.code || ''))) {
+      c.n++;
+      if (c.n >= TRIES) { P.deleteProperty('DEVC'); log_('Developer code cancelled after wrong tries', ''); return { ok: false, again: 1, error: 'Too many wrong tries. Ask for a new code.' }; }
+      P.setProperty('DEVC', JSON.stringify(c));
+      return { ok: false, error: 'That code is not right. ' + (TRIES - c.n) + (TRIES - c.n === 1 ? ' try' : ' tries') + ' left.' };
+    }
+    var dev = rnd_();
+    P.deleteProperty('DEVC');
+    P.setProperty('DEVS', JSON.stringify({ h: hash_(dev), until: now + DEV_MINUTES * 6e4 }));
+    log_('App developer page opened with an emailed code', '');
+    return { ok: true, dev: dev, mins: DEV_MINUTES };
   });
 }
 

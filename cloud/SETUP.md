@@ -7,19 +7,18 @@ Only the app developer (the person who looks after the app) needs this page. Eve
 | PGs and interns of a unit | Unit PIN (6 digits) | Add and update their unit's entries, many phones at once |
 | One person per unit | Unit master key | The same, and delete, restore from Trash, and change the PIN |
 | The presenter | Presenter key | Read all six units for the presentation. Cannot change anything |
-| App developer | Access key | Make and reset all of the above |
+| App developer | Access key, and a code from the script's Gmail each time | Make and reset all of the above |
 
 Without unit sync the app still works, and the data stays on each phone.
 
-## Updating from the older script (email sign-in)
+## Updating the script
 
-1. Open your script at **script.google.com**, signed in to the same Google account as before.
+PINs, keys and entries stay as they are.
+
+1. Open your script at **script.google.com**, signed in to the Google account that owns it.
 2. Select everything in the editor and delete it. Paste the whole of [`Code.gs`](Code.gs) and click **Save**.
-3. Pick **setup** in the function list and click **Run**. Allow access if Google asks. Your access key stays the same and is shown in the Execution log.
+3. Pick **setup** in the function list and click **Run**. Allow access if Google asks. **Do this before the next step**: until access is allowed, the app cannot reach the new version.
 4. Click **Deploy**, then **Manage deployments**, then the pencil icon. Choose **Version: New version** and click **Deploy**. The web address stays the same.
-5. Continue with "Make the PINs" below.
-
-Email sign-in stops working once this is done. Entries already on the phones stay there, and are sent to the unit when the phone joins with the PIN. The older files in the Drive folder are not touched or used.
 
 ## Setting it up for the first time
 
@@ -33,6 +32,8 @@ Do this on a computer. It takes about 10 minutes.
 6. Click **Deploy** and copy the **Web app URL**. It ends in `/exec`.
 
 ## Make the PINs
+
+The App developer page asks for a 6-digit code each time. The script emails it to the Google account that owns the script; the address cannot be changed from the app. A code works once, within 10 minutes, and opens the page for 15 minutes on that phone.
 
 1. Open the **App developer** page in the app. It is hidden; the current developer shows the next one how to open it when handing over. Paste the access key and tap **Open**. The Web app URL is already built into the app; paste one only if you made a new deployment with a different address (then `SYNC_URL` in `index.html` has to be changed too, so that everyone else gets it).
 2. Tap **Make the PINs and keys**. The app makes a PIN and a master key for each unit, and one presenter key.
@@ -53,7 +54,7 @@ The patient details, and the names of the people entering them, are scrambled in
 
 ## Safety
 
-- **Turn on 2-Step Verification for this Google account.** Whoever controls the account, or has the access key, can reset every PIN and so open the data. The sheet by itself cannot be read.
+- **Turn on 2-Step Verification for this Google account.** Whoever controls the account receives the developer codes and can reset every PIN, and so open the data. The access key alone is not enough. The sheet by itself cannot be read.
 - PINs and keys are never stored in Google, only one-way fingerprints of them.
 - Five wrong PINs pause joining for that unit for 15 minutes, then longer each time. Phones that have already joined are not affected. You can unlock it on the App developer page.
 - The PIN does not have to change when someone leaves. To remove their access, change the PIN and choose to sign out the other phones.

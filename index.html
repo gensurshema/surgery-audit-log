@@ -303,7 +303,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.0.3';
+const VERSION='4.1';
 
 /* ---------- storage ---------- */
 let S;
@@ -1505,10 +1505,13 @@ async function versions(id){
     d.querySelectorAll('[data-vb]').forEach(b=>b.onclick=()=>{const o=structuredClone(L[+b.dataset.vb].r),i=S.patients.findIndex(p=>p.id===id);if(i<0)return;['_mod','_modBy'].forEach(k=>delete o[k]);S.patients[i]=o;d.close();save();draftDrop();editing=null;render();toast('Earlier version is back')})})}
 
 /* ---------- the app developer's page: make and reset PINs and keys ---------- */
+/* Each visit also needs a code that the script emails to its own Google account. The script checks it, not only this page. */
 let MG={st:null,made:[],err:''};
-const mgApi=b=>api({action:'admin',token:'',key:C.mgr,...b});
+const DEVK='sal.devs',devTok=v=>{try{if(v===undefined)return sessionStorage.getItem(DEVK)||'';v?sessionStorage.setItem(DEVK,v):sessionStorage.removeItem(DEVK)}catch(e){}return v};
+const mgApi=async b=>{try{return await api({action:'admin',token:'',key:C.mgr,dev:devTok(),...b})}
+  catch(e){if(e.data&&e.data.auth==='code'){devTok('');MG.code=MG.code||{};MG.st=null;if(view==='mgr')render()}throw e}};
 const mgSalt=async()=>(await ping(syncURL())).salt;
-async function mgLoad(){try{MG.st=await mgApi({do:'status'});MG.err=''}catch(e){MG.err=e.message}if(view==='mgr')render()}
+async function mgLoad(){if(MG.busy)return;MG.busy=1;try{MG.old=(await ping(syncURL())).v<6;if(!MG.old&&!devTok()){MG.code=MG.code||{};MG.busy=0;if(view==='mgr')render();return}MG.st=await mgApi({do:'status'});MG.err=''}catch(e){MG.err=MG.code?'':e.message}MG.busy=0;if(view==='mgr')render()}
 const ownKey=async salt=>(await secret(C.mgr,salt,'owner')).wk;
 /* a unit's data key is made once, on this phone, and only ever stored locked */
 async function mgUnit(u,{pin,mk,out}){
@@ -1534,18 +1537,22 @@ function vMgr(){
   const s=MG.st,none=s&&UNITS.every(u=>!s.units[u].ready),miss=s?UNITS.filter(u=>!s.units[u].ready):[];
   return `<div class="row"><button id="mBack">← Backup</button><h2 class="grow" style="margin:0">App developer</h2></div>
   ${MG.err?`<div class="warn">${esc(MG.err)}</div>`:''}
+  ${MG.old?'<div class="warn"><b>The email code is not on yet.</b> Paste the new script, run setup, and deploy a new version.</div>':''}
   ${MG.made.length?`<h3>New PINs and keys</h3><div class="warn"><b>Shown only until you leave this page.</b> Send each one to the right person now, or copy them all somewhere safe.</div>
     ${MG.made.map((x,i)=>`<div class="sub-item row" style="justify-content:space-between"><span>${x.pres?'Presenter key':x.pin?`Unit ${x.u} PIN`:`Unit ${x.u} master key`}<br><b style="font-size:20px;letter-spacing:.06em" data-made="${x.pres?'pres':x.pin?'pin'+x.u:'mk'+x.u}">${x.pres||x.pin||x.mk}</b></span><button class="sm" data-sh="${i}">Send</button></div>`).join('')}
     <button id="mAll">Copy all</button>`:''}
-  ${!s?(MG.err?'<button id="mRe">Try again</button>':'<p>Loading…</p>'):`
+  ${MG.code?(MG.code.id?`<h3>Enter the code</h3><p class="note keep">A 6-digit code was sent to the Gmail account that owns the script. It works for 10 minutes. Check spam too.</p>
+    <label class="f">Code<input id="dcI" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" style="letter-spacing:.2em"></label>
+    <div class="row" style="margin-top:12px"><button class="pri" id="dcG">Continue</button><button id="dcS">Send a new code</button></div>`:
+    `<h3>Confirm it is you</h3><p class="note keep">A 6-digit code will be sent to the Gmail account that owns the script. It opens this page for 15 minutes, on this phone only.</p><button class="pri" id="dcS">Email me a code</button>`)+'<p><button class="txt" id="mOff">Remove developer access from this phone</button></p>':!s?(MG.err?'<button id="mRe">Try again</button>':'<p>Loading…</p>'):`
   ${miss.length?`<h3>${none?'Start here':'Units without a PIN'}</h3><p class="note keep">Makes a PIN and a master key for ${none?'all six units':'Unit '+miss.join(', ')}, and a ${none?'':'new '}presenter key.</p><button class="pri" id="mMake">Make the PINs and keys</button>`:''}
   <h3>Units</h3>
   ${UNITS.map(u=>{const x=s.units[u];return `<div class="sub-item"><b>Unit ${u}</b> ${x.ready?'<span class="tag ok">Ready</span>':'<span class="tag w">No PIN yet</span>'}${x.locked?' <span class="tag w">PIN paused after wrong tries</span>':''}
     ${x.ready?`<div class="note keep">PIN set ${esc(dt(x.pinAt))} · master key set ${esc(dt(x.masterAt))}</div><div class="row" style="margin-top:6px"><button class="sm" data-mp="${u}">New PIN</button><button class="sm" data-mm="${u}">New master key</button>${x.locked?`<button class="sm" data-mu="${u}">Unlock</button>`:''}<button class="sm dan" data-mo="${u}">Sign out all phones</button></div>`:''}</div>`}).join('')}
   <h3>Presenter key</h3><p class="note keep">${s.presAt?'Set '+esc(dt(s.presAt))+'. A new key stops the old one.':'Not made yet.'}</p>${none?'':'<button id="mPres">New presenter key</button>'}
-  <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account, and show them how to open this page (hold the Backup button and the version number together for 2 seconds, until the page opens; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
+  <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account (the codes go to its Gmail), and show them how to open this page (hold the Backup button and the version number together for 2 seconds, until the page opens; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
   <h3>More</h3><p><a href="${esc(s.sheet)}" target="_blank" rel="noopener">Open the data sheet in Google</a> <span class="note">(entries, Trash and History, all locked)</span></p>
-  <p class="note keep">Anyone with your access key or your Google account can reset every PIN. Turn on 2-Step Verification for that account.</p>
+  <p class="note keep">Whoever controls the Google account that owns the script can reset every PIN. Keep 2-Step Verification on for it.</p>
   <div class="row"><button id="mKey">Replace the access key</button><button class="dan" id="mOff">Remove developer access from this phone</button></div>`}`}
 function bindMgr(){
   const g=id=>document.getElementById(id);
@@ -1557,11 +1564,16 @@ function bindMgr(){
     const url=s?s.url:((all.match(/https?:\/\/\S+/)||[syncURL()])[0]||'').replace(/[?#].*$/,'').replace(/[.,;)]+$/,''),key=(s&&s.key)||(all.replace(/https?:\/\/\S+/g,' ').match(/[0-9a-f]{32,}/i)||[''])[0];
     if(!okURL(url))throw new Error('Paste the Web app URL from the script. It starts with https://script.google.com/ and ends in /exec.');
     if(!key)throw new Error('Paste the Access key from the script\'s Execution log (a long code of letters and numbers).');
-    await ping(url);await api({action:'admin',do:'status',token:'',key},{url});
+    const pv=(await ping(url)).v;await api({action:'admin',do:pv<6?'status':'hello',token:'',key},{url});
     if(url!==syncURL()&&joined())throw new Error('This phone has joined a unit at another address. Leave the unit first.');
-    C.url=url;C.mgr=key;saveC();view='mgr';render();scrollTo(0,0)});
+    C.url=url;C.mgr=key;saveC();devTok('');MG={st:null,made:[],err:''};view='mgr';render();scrollTo(0,0)});
   if(!C.mgr||!syncURL())return;
-  if(!MG.st&&!MG.err)mgLoad();
+  if(!MG.st&&!MG.err&&!MG.code)mgLoad();
+  if(g('dcS'))g('dcS').onclick=()=>busyB(g('dcS'),'Sending…',async()=>{MG.code={id:(await mgApi({do:'code'})).id};render();const e=g('dcI');e&&e.focus()});
+  if(g('dcG')){const go=()=>busyB(g('dcG'),'Checking…',async()=>{const code=g('dcI').value.trim();if(!/^\d{6}$/.test(code))throw new Error('The code has 6 digits.');
+      try{devTok((await mgApi({do:'verify',id:MG.code.id,code})).dev)}catch(e){if(e.data&&e.data.again){MG.code={};render()}throw e}
+      MG.code=null;render()});
+    g('dcG').onclick=go;g('dcI').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};g('dcI').oninput=()=>{g('dcI').value=g('dcI').value.replace(/\D/g,'').slice(0,6)}}
   if(g('mRe'))g('mRe').onclick=()=>{MG.err='';render()};
   const act=(b,fn)=>busyB(b,'Working…',async()=>{await fn();MG.st=await mgApi({do:'status'});render()});
   if(g('mMake'))g('mMake').onclick=()=>act(g('mMake'),async()=>{MG.st=await mgApi({do:'status'});for(const u of UNITS)if(!MG.st.units[u].ready){g('mMake')&&(g('mMake').textContent='Making Unit '+u+'…');mgAdd(await mgUnit(u,{pin:1,mk:1}))}mgAdd(await mgPres());scrollTo(0,0)});
@@ -1576,7 +1588,7 @@ function bindMgr(){
     const nk=[...rand(32)].map(x=>x.toString(16).padStart(2,'0')).join(''),salt=await mgSalt(),a=await ownKey(salt),b=(await secret(nk,salt,'owner')).wk,own={};MG.st=await mgApi({do:'status'});
     for(const u of UNITS)if(MG.st.units[u].own)own[u]=await lock1(await open1(MG.st.units[u].own,a),b);
     await mgApi({do:'newkey',newKey:nk,own});C.mgr=nk;saveC();toast('Access key replaced. Run setup() in the script to see it.')}));
-  if(g('mOff'))g('mOff').onclick=()=>confirmBox('Remove developer access from this phone? You can come back with the access key (run setup() in the script to see it).',()=>{delete C.mgr;MG={st:null,made:[],err:''};saveC();view='more';render()});
+  if(g('mOff'))g('mOff').onclick=()=>confirmBox('Remove developer access from this phone? You can come back with the access key (run setup() in the script to see it).',()=>{delete C.mgr;devTok('');MG={st:null,made:[],err:''};saveC();view='more';render()});
 }
 /* the manager's page has no button. One finger on Backup and another on the version number, held for 2 seconds;
    on a computer, Shift and a long press on the version number. This only keeps it out of sight: the access key guards it. */
@@ -2049,6 +2061,7 @@ $('#ver').textContent='v'+VERSION;
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears. */
 const NEWS=[
+ ['4.1',[]],
  ['4.0.3',[]],
  ['4.0.2',[]],
  ['4.0.1',['<b>Log together as a unit.</b> Go to Backup → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.','<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.','Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back.']],
