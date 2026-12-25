@@ -106,6 +106,9 @@ button.ar::after{content:"";flex:none;width:7px;height:7px;border:solid currentC
 .arw{cursor:pointer}.arw:active td{background:var(--ld8)}
 @media print{button.ar::after{display:none}}
 .popf{position:sticky;bottom:-20px;background:var(--bg);padding:10px 0 2px;margin-top:8px}
+.yn{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#dlg .yn label:not(:has(input:checked)){background:var(--bg)}
+#pOth label input{background:var(--bg);border:1px solid rgba(128,128,128,.45)}
 .nmh{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 #tourCard img{display:block;width:200px;max-width:100%;height:auto;margin:4px auto 10px;border-radius:12px;border:1px solid var(--line,#ddd)}
 .nmi{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;width:100%;margin:0 0 8px;font-weight:400;height:auto;white-space:normal}
@@ -311,14 +314,17 @@ const UNITS=['I','II','III','IV','V','VI'];
 const OT_CLASSES=['Head and neck','Thoracic','Breast','Upper GI','Colorectal','Small bowel','Perineal','HPB','Diabetic foot','Emergency','Arterial','Venous','Hernia','Minor surgeries','Amputations','Others'];
 const PACKAGES=['Not applicable','Robotic cholecystectomy','Laparoscopic cholecystectomy','Open hernioplasty – unilateral','Open hernioplasty – bilateral','Laparoscopic hernioplasty – unilateral','Laparoscopic hernioplasty – bilateral','Open ventral hernioplasty','Laparoscopic ventral hernioplasty','Appendicectomy','Fistulectomy','Modified radical mastectomy','Hemorrhoidectomy','Amputations','SSG','Other GI surgery','Revised surgery package list'];
 const ROOMS=['General Ward','Semi Special Ward','Special Ward','ICU','Other'];
-const RESOURCES=['RFA','EVLA','Hemarrhoidopexy','Fistula surgery','Video proctoscopy','Podiascan','Esophageal manometry','Anal manometry'];
+const RESOURCES=['RFA','EVLA','Hemarrhoidopexy','Fistula surgery','Video proctoscopy','Podiascan','Esophageal manometry','Anal manometry','Intra op USG'];
 const SCOPIES=['UGI scopy','Colonoscopy','Sigmoidoscopy'];
-const MORB=['Superficial thrombophlebitis','Surgical site infection','Pulmonary embolism','Intra-op change of plan','Re-exploration','Readmission','Death','Other'];
+const morbNorm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+/* a typed name that is already in the list: use the list's own */
+const morbKnown=t=>{const n=morbNorm(t),o={ssi:'Surgical site infection',pe:'Pulmonary embolism'}[n];return o||MORB.find(x=>x!=='Other'&&morbNorm(x)===n)||''};
+const MORB=['Superficial thrombophlebitis','Surgical site infection','Wound dehiscence','Seroma','Pulmonary embolism','Intra-op change of plan','Re-exploration','Readmission','Death','Other'];
 const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.5';
+const VERSION='4.6';
 
 /* ---------- storage ---------- */
 let S;
@@ -510,7 +516,7 @@ function gaps(p){
   }
   if(p.discharged&&late(p)&&!p.drem)g.push('reason for T2−T1 > 20 min');
   problems(p).forEach(x=>g.push(x));
-  (p.morb||[]).forEach(m=>{if(m.type==='Surgical site infection'&&(!m.cd||!m.sh))g.push('SSI grades')});
+  (p.morb||[]).forEach(m=>{if(m.type==='Surgical site infection'&&(!m.cd||!m.sh))g.push('SSI grades');if(m.type==='Other'&&!String(m.note||'').trim())g.push('morbidity name')});
   return [...new Set(g)];
 }
 const relevant=(p,m=M)=>{const im=d=>ym(d)===m;return !p.discharged||im(p.dod)||im(p.doa)||(p.procs||[]).some(x=>im(x.date))};
@@ -583,13 +589,15 @@ function needField(p,g){
   if(g==='T1/T2')return p.t1?'#t2':'#t1';
   if(g==='Bill amount')return '#bill';if(/^reason/.test(g))return '#drem';if(/^T2/.test(g))return '#t2';if(/^Discharge date/.test(g))return '#dod';
   if(g==='SSI grades'){const k=Math.max(0,(p.morb||[]).findIndex(m=>m.type==='Surgical site infection'&&(!m.cd||!m.sh)));return ((p.morb[k]||{}).cd?'#ms':'#mc')+k}
+  if(g==='morbidity name')return '#mn'+Math.max(0,(p.morb||[]).findIndex(m=>m.type==='Other'&&!String(m.note||'').trim()));
   return '#ip'}
 /* go to a field of the open form, once the screen has finished sliding in */
 function jump(q){setTimeout(()=>{const e=editing&&$(q);if(!e)return;const d=e.closest('details');if(d)d.open=true;
   e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1500)},REDUCE.matches?0:380)}
 
 /* ---------- PATIENT FORM ---------- */
-const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${opts.map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(lbl(o))}</option>`).join('')}</select>`;
+/* a value this version does not know (chosen on a newer one) is kept, never swapped for the first choice */
+const sel=(id,opts,v,lbl=x=>x||'—')=>`<select id="${id}">${(v&&!opts.includes(v)?opts.concat(v):opts).map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(lbl(o))}</option>`).join('')}</select>`;
 /* an ⓘ beside a field label; always there, with explanations shown or hidden */
 const infoB=(name,html)=>`<button type="button" class="info lab" aria-label="${name}" aria-expanded="false" data-info="${esc(html)}">i</button>`;
 const fld=(l,inner)=>`<label class="f">${l}${inner}</label>`;
@@ -657,7 +665,7 @@ function vForm(){
         ${fld('Clavien-Dindo',sel('mc'+i,CD,m.cd))}
         ${fld('Southampton (wounds)',sel('ms'+i,SOUTH,m.sh))}
       </div>
-      <div style="margin-top:8px">${fld('Details',inp('mn'+i,m.note,'text','optional'))}</div>
+      <div style="margin-top:8px">${m.type==='Other'?fld('Which morbidity? Type its name',inp('mn'+i,m.note,'text','e.g. Chyle leak')):fld('Details',inp('mn'+i,m.note,'text','optional'))}</div>
       <button class="sm dan" data-delmorb="${i}" style="margin-top:8px">Remove</button>
     </div>`).join('')}
     <button id="addMorb">+ Add morbidity</button>
@@ -708,8 +716,8 @@ function readForm(){
   Object.assign(p,{ip:v('ip'),name:v('name'),type:v('type'),doa:v('doa'),room:v('room'),mlc:v('mlc'),dx:v('dx'),scopyDate:v('scd')});
   p.procs=(p.procs||[]).map((x,i)=>({name:v('pn'+i),date:v('pd'+i),minor:c('pm'+i),robotic:c('pr'+i),srpE:c('pse'+i),srpD:c('psd'+i),otClass:v('pc'+i),pkg:v('pk'+i),who:v('pw'+i),inc:v('pi'+i),whoRem:v('pwr'+i)}));
   p.scopies=SCOPIES.filter((s,i)=>c('sc'+i));
-  p.res=RESOURCES.filter((s,i)=>c('rs'+i));
-  p.morb=(p.morb||[]).map((m,i)=>({type:v('mt'+i),date:v('md'+i),cd:v('mc'+i),sh:v('ms'+i),note:v('mn'+i)}));
+  p.res=RESOURCES.filter((s,i)=>c('rs'+i)).concat((p.res||[]).filter(x=>!RESOURCES.includes(x)));   // one chosen on a newer version is kept
+  p.morb=(p.morb||[]).map((m,i)=>({type:v('mt'+i)==='Other'&&morbKnown(v('mn'+i))||v('mt'+i),date:v('md'+i),cd:v('mc'+i),sh:v('ms'+i),note:v('mn'+i)}));
   p.pan=c('pan');if(p.pan&&v('panT')!==undefined)Object.assign(p,{panT:v('panT'),panA:v('panA'),panAb:v('panAb')});
   p.ca=c('ca');if(p.ca&&v('caP')!==undefined)Object.assign(p,{caP:v('caP'),caY:v('caY'),caS:v('caS')});
   p.discharged=c('dis');if(p.discharged&&v('dod')!==undefined)Object.assign(p,{dod:v('dod'),t1:v('t1'),t2:v('t2'),drem:v('drem'),bill:v('bill'),billN:v('billN')});
@@ -773,6 +781,7 @@ function bindForm(){
   $('#addProc').onclick=()=>{readForm();editing.procs.push({date:today()});render()};
   $('#addMorb').onclick=()=>{readForm();editing.morb.push({type:MORB[0],date:today()});render()};
   document.querySelectorAll('[data-delproc]').forEach(b=>b.onclick=()=>{readForm();editing.procs.splice(+b.dataset.delproc,1);render()});
+  (editing.morb||[]).forEach((m,i)=>{const e=$('#mt'+i);if(e)e.onchange=()=>{if((e.value==='Other')===(m.type==='Other'))return;readForm();render();if(e.value==='Other')setTimeout(()=>{const n=$('#mn'+i);n&&n.focus()},50)}});
   document.querySelectorAll('[data-delmorb]').forEach(b=>b.onclick=()=>{readForm();editing.morb.splice(+b.dataset.delmorb,1);render()});
   ['pan','ca','dis'].forEach(id=>$('#'+id).onchange=rerender);
   ['dod','t1','t2','doa'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=()=>{readForm();const h=$('#dhint');if(h)h.innerHTML=dHint(editing);const dd=$('#dod');if(dd)dd.min=editing.doa||''}});
@@ -910,7 +919,7 @@ function compute(m,D=S){
   const mp=(p,x)=>(p.procs||[]).map(z=>z.date).filter(d=>d&&(!x.date||d<=x.date)).sort().pop();   // the operation before it
   const od1=x=>({sid:x.id,name:x.name,ip:x.ip,st:'OP',date:x.date,what:x.t,dx:x.n});
   R.lists={
-    morb:{t:'Morbidity',g:Object.entries(R.morb).map(([t])=>G(t,P.flatMap(p=>(p.morb||[]).filter(x=>x.type===t&&inm(x.date||p.doa)).map(x=>it(p,mp(p,x)||x.date||p.doa,[(p.procs||[]).map(z=>z.name).filter(Boolean).join(', '),x.date&&mp(p,x)!==x.date&&'noted '+fmtD(x.date),x.cd&&'Clavien Dindo '+x.cd,x.sh&&'Southampton '+x.sh].filter(Boolean).join(' · '))))))},
+    morb:{t:'Morbidity',g:Object.entries(R.morb).map(([t])=>G(t,P.flatMap(p=>(p.morb||[]).filter(x=>x.type===t&&inm(x.date||p.doa)).map(x=>it(p,mp(p,x)||x.date||p.doa,[(p.procs||[]).map(z=>z.name).filter(Boolean).join(', '),x.type==='Other'&&x.note,x.date&&mp(p,x)!==x.date&&'noted '+fmtD(x.date),x.cd&&'Clavien Dindo '+x.cd,x.sh&&'Southampton '+x.sh].filter(Boolean).join(' · '))))))},
     scopy:{t:'Endoscopies',g:SCOPIES.map(s=>G(s,[...P.filter(p=>(p.scopies||[]).includes(s)&&inm(scDate(p))).map(p=>it(p,scDate(p),s)),...D.scopies.filter(x=>x.t===s&&inm(x.date)).map(od1)]))},
     ot:{t:'OT cases by classification',g:[...OT_CLASSES.map(c=>G(c,ot.filter(x=>x.otClass===c).map(nm))),G('No classification yet (not counted)',ot.filter(x=>!x.otClass).map(nm))]},
     minor:{t:'Minor cases',g:[G('IP patients',minor.filter(x=>x.p.type!=='OP').map(nm)),G('OPD patients',[...minor.filter(x=>x.p.type==='OP').map(nm),...D.scopies.filter(x=>x.t==='Minor procedure'&&inm(x.date)).map(od1)])]},
@@ -1049,7 +1058,8 @@ function vReport(){
   const morbTotal=Object.values(R.morb).reduce((a,x)=>a+x.length,0);
   const morbLines=Object.entries(R.morb).map(([t,l])=>{
     const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);
-    return `${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}`}).join('\n\n');
+    const o=t==='Other'?[...new Set(l.map(x=>String(x.note||'').trim()).filter(Boolean))]:[];
+    return `${t.toUpperCase()}: ${l.length}${o.length?' ('+o.join(', ')+')':''}${g.length?' '+g.join(' '):''}`}).join('\n\n');
   const morbText=`UNIT - ${u}\n\n${morbLines||'NIL'}\n\nTOTAL NUMBER OF MORBIDITIES: ${morbTotal}`;
   const scT={ip:0,op:0,total:0};SCOPIES.forEach(s=>['ip','op','total'].forEach(k=>scT[k]+=R.scopy[s][k]));
   const resTotal=Object.values(R.res).reduce((a,b)=>a+b,0);
@@ -1203,7 +1213,7 @@ function mergeTwo(a,b){
   Object.keys(other).forEach(k=>{if(k[0]==='_'||k==='id')return;if(!filled(out[k])&&filled(other[k]))out[k]=structuredClone(other[k])});
   const uni=(x,y,key)=>{const seen=new Set((x||[]).map(key));return [...(x||[]),...(y||[]).filter(i=>!seen.has(key(i)))]};
   out.procs=uni(keep.procs,other.procs,x=>(x.name||'').toLowerCase().trim()+'|'+x.date);
-  out.morb=uni(keep.morb,other.morb,x=>x.type+'|'+x.date);
+  out.morb=uni(keep.morb,other.morb,x=>x.type+'|'+x.date+(x.type==='Other'?'|'+morbNorm(x.note):''));
   out.scopies=[...new Set([...(keep.scopies||[]),...(other.scopies||[])])];
   out.res=[...new Set([...(keep.res||[]),...(other.res||[])])];
   if(other._at&&(!out._at||other._at<out._at)){out._at=other._at;out._by=other._by}
@@ -2178,7 +2188,7 @@ const TOURS={
   {v:'ward',el:'[data-ot]||.stat',t:'OT day',b:'Tap + OT on the patient. Type the operation and the app suggests the OT class and cost slide: check them, add the WHO and incision times, then Save. The button appears once you have added a patient.'},
   {v:'ward',el:'[data-dis]||.stat',t:'Discharge',b:'Tap Discharge on the patient. Enter T1 (staff confirmed discharge) and T2 (copies and filled orange sheet given to the sisters), then Save.'},
   {v:'ward',el:'#gapT||.stat',t:'What is still missing',b:'Yellow “Needs …” tags show what a patient still needs: tap one to go straight to it. Tap “with missing details” to see only those patients.'},
-  {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it.'},
+  {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it. Morbidity not in the list? Choose <b>Other</b> and type its name.'},
   {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'After each OPD day, log how many patients were seen. OPD scopies and minor procedures go here too.'},
   {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (or, if your unit has joined with its PIN, the presenter can load it directly).'},
   {v:'report',el:'button[data-nm]||nav button[data-v=report]',t:'Check the data',b:'Tap a row with an arrowhead, such as UGI scopy, to see its patients. Tap <b>Check data</b> to go through the whole category: compare with your registers, tap a name to correct it, then tick the list.',x:'<img src="names.gif" width="200" height="300" alt="Example: the arrowhead beside UGI scopy opens its patients in a popup. Then Check data opens the whole category, which is ticked as checked" onerror="this.remove()">'},
@@ -2324,13 +2334,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.6",["<b>More morbidities.</b> Wound dehiscence and Seroma are in the list. For anything else, choose <b>Other</b> and type its name.","<b>Intra op USG</b> is now under New resources."]],
  ["4.5",["<b>Tap any row with an arrowhead in Month report</b> to see its patients. For example, Head and neck under OT cases."]],
  ["4.4",["<b>See the names behind each number.</b> In Month report, tap <b>Check data</b> beside a category.","The app points out patients who may have been entered twice, even with different IP numbers.","Every change now shows which phone it came from. The ID is random and says nothing about you."]],
  ["4.3",["<b>Presenter mode is now view only.</b> Changing anything there needs the presenter key. It is different from your unit's master key: contact the app developer for it."]],
