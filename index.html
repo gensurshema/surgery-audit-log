@@ -1856,7 +1856,7 @@ function bindMore(){
   const ua=$('#upAuto');if(ua)ua.onchange=()=>{setUpd({auto:ua.checked});toast(ua.checked?'Will check for updates automatically':'Automatic update checks are off')};
   const un=$('#upNow');if(un)un.onclick=async()=>{setUpd({skip:0});un.disabled=true;un.textContent='Checking…';
     try{await checkAll()}finally{if(un.isConnected){un.disabled=false;un.textContent=apkLatest>apkVer()&&IN_APK?'Update now':'Check for updates'}}};
-  $('#newsGo').onclick=()=>newsBox(NEWS.slice(0,6));$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
+  $('#newsGo').onclick=()=>newsBox(NEWS.filter(x=>x[1].length).slice(0,6));$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{if(S.patients.length||S.opd.length||S.scopies.length||joined()){okBox('Sample patients can only be loaded into an empty app, so they never mix with real ones. To practise, open the app in another browser or phone.');return}loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
   const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{const u=S.unit;S=blank();S.unit=UNITS.includes(u)?u:'III';cloudReset();save(false);fillHeader();render();if(cloudOn())syncNow()});
 }
@@ -2039,17 +2039,19 @@ if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.
 window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
+/* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
+   anything technical. A version with nothing for them gets an empty list, and then no popup appears. */
 const NEWS=[
- ['4.0.1',['<b>Unit sync is switched on.</b> Go to Backup → Unit sync and join with your unit’s PIN. No link is needed.','Feedback you wrote earlier is now sent by itself.']],
- ['4.0',['<b>Log together:</b> join your unit with its PIN, your name and role (Backup → Unit sync). No email or account.','Several people can log at the same time. If two people change different details of one patient, both are kept.','Only the unit’s <b>master key</b> can delete. Deleted entries go to Trash and can be brought back.','“Advanced view” is now called <b>Show explanations</b>.']],
- ['3.9.1',['The <b>incision time</b> can no longer be before the <b>WHO checklist</b> time. Correct it to save.']],
- ['3.9',['<b>+ OT</b> and <b>Discharge</b> buttons on each patient take you straight there.','Tap <b>with missing details</b> to see only those patients. Tap a yellow <b>Needs…</b> tag to fill it in.','The patient form is shorter: scopies, morbidity and pancreatitis stay folded until needed.','OT class and cost slide are suggested from the operation’s name. Please check them.','<b>Check for updates</b> now really checks, and this list appears after each update.','The walkthrough covers all of this: Backup → How to use.']],
- ['3.8',['Leaving a form asks before losing what you typed.','The app opens even when the Wi-Fi is not working.','Likely slips, such as a future admission date, are questioned before saving.','Beta: lock the app with a PIN.']]];
+ ['4.0.1',['<b>Log together as a unit.</b> Go to Backup → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.','<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.','Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back.']],
+ ['4.0',[]],
+ ['3.9.1',['<b>Incision time</b> can’t be before the <b>WHO checklist</b> time.']],
+ ['3.9',['Tap <b>+ OT</b> or <b>Discharge</b> on a patient to go straight there.','Tap a yellow <b>Needs…</b> tag to fill in what is missing.','OT class and cost slide are suggested when you type the operation. Please check them.']],
+ ['3.8',['The app warns you before you lose something you typed.','It opens even without internet.']]];
 const NK='sal.news',newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0"><b>Version ${v}</b></p>`:''}<ul class="news">${x.map(t=>`<li>${t}</li>`).join('')}</ul>`).join('');
 function newsBox(L){dialog(`<h3 style="margin-top:0">What’s new${L.length>1?'':' in version '+L[0][0]}</h3>${newsLi(L)}<div class="row"><button class="pri" id="nwOk">Got it</button></div>`,d=>{$('#nwOk').onclick=()=>d.close()})}
 function newsDue(){try{const o=localStorage.getItem(NK);
   if(!o&&!tourSeen('unit')){localStorage.setItem(NK,VERSION);return []}   // a new user: nothing is "new" to them
-  return o?NEWS.filter(x=>newer(x[0],o)).slice(0,6):NEWS.slice(0,1)}catch(e){return []}}
+  return o?NEWS.filter(x=>newer(x[0],o)&&x[1].length).slice(0,6):NEWS.slice(0,1).filter(x=>x[1].length)}catch(e){return []}}
 function newsOffer(n=0){
   if(!newsDue().length)return;
   if(locked||TS||editing||document.querySelector('dialog[open]')){if(n<400)setTimeout(()=>newsOffer(n+1),1500);return}
