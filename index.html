@@ -94,6 +94,7 @@ button:active:not(:disabled),.pt:active,.chk label:active{transform:scale(.97)}
 nav button:active{transform:scale(.92)}
 .pt:active{background:var(--card)}
 button:disabled{opacity:.5}
+#unitSel:disabled{opacity:1;color:inherit;-webkit-text-fill-color:currentColor;background-image:none;padding-right:14px}
 .ghost{position:fixed;top:0;bottom:0;overflow:hidden;pointer-events:none;z-index:4}
 .ghost>main{margin:0;max-width:none}
 .edge-shadow{box-shadow:-12px 0 32px #0003}
@@ -303,7 +304,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.1';
+const VERSION='4.2';
 
 /* ---------- storage ---------- */
 let S;
@@ -408,7 +409,7 @@ let M=today().slice(0,7), view='ward', editing=null, filter='', wardTab='in';
 
 /* ---------- header selects ---------- */
 function fillHeader(){
-  $('#unitSel').innerHTML=UNITS.map(u=>`<option value="${u}" ${u===S.unit?'selected':''}>Unit ${u}</option>`).join('');
+  $('#unitSel').innerHTML=UNITS.map(u=>`<option value="${u}" ${u===S.unit?'selected':''}>Unit ${u}</option>`).join('');$('#unitSel').disabled=joined();   // the PIN decides the unit
   const ms=new Set([today().slice(0,7)]);
   S.patients.forEach(p=>{[p.doa,p.dod,...(p.procs||[]).map(x=>x.date)].forEach(d=>d&&ms.add(ym(d)))});
   S.opd.forEach(o=>ms.add(ym(o.date)));S.scopies.forEach(o=>ms.add(ym(o.date)));
@@ -416,7 +417,16 @@ function fillHeader(){
   $('#monthSel').innerHTML=[...ms].sort().reverse().map(m=>`<option value="${m}" ${m===M?'selected':''}>${mLabel(m).slice(0,3)} ${m.slice(0,4)}</option>`).join('');
   $('#demoTag').innerHTML=S.demo?'<span class="tag w">Sample data</span>':'';
 }
-$('#unitSel').onchange=e=>{if(joined()){e.target.value=S.unit;dialog(`<p>This phone has joined Unit ${esc(C.unit)}. To log for another unit, leave this one first: Backup → Unit sync.</p><button class="pri" id="dgX">OK</button>`,d=>$('#dgX').onclick=()=>d.close());return}S.unit=e.target.value;save();render()};
+$('#unitSel').onchange=e=>{if(joined()){e.target.value=S.unit;dialog(`<p>This phone has joined Unit ${esc(C.unit)}. To log for another unit, leave this one first: Backup → Unit sync.</p><button class="pri" id="dgX">OK</button>`,d=>$('#dgX').onclick=()=>d.close());return}S.unit=e.target.value;save();render();unitAsk()};
+/* choosing a unit: offer to join it with the PIN, now or later */
+function unitAsk(n=0){
+  if(joined()||!syncURL())return;
+  if(TS||editing||document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on')){if(n<600)setTimeout(()=>unitAsk(n+1),500);return}
+  dialog(`<h3 style="margin-top:0">Join Unit ${esc(S.unit)} with its PIN?</h3><p>You then share entries with your unit, and a safe copy is kept.</p>
+    ${S.joined&&S.joined!==S.unit&&S.patients.length?'':'<p><b>No PIN yet?</b> Start logging now and join later. When you enter the PIN, everything you have entered goes with you into the unit.</p>'}
+    <div class="row"><button class="pri" id="uaGo">Enter the PIN</button><button id="uaX">Later</button></div>`,d=>{
+    $('#uaX').onclick=()=>{d.close();toast('Join any time: Backup → Unit sync')};
+    $('#uaGo').onclick=()=>{d.close();view='more';render();const h=$('#cloudH');h&&h.scrollIntoView({block:'start'})}})}
 $('#monthSel').onchange=e=>{M=e.target.value;render()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.held){delete b.dataset.held;return}leave(()=>{view=b.dataset.v;editing=null;render();scrollTo(0,0)})});
 /* hold "Month report" to reveal presenter mode */
@@ -1226,15 +1236,30 @@ const appLink=()=>{const b=/github\.io$/.test(location.hostname)||!/^https?:/.te
   return SYNC_URL&&(!C.url||C.url===SYNC_URL)?b:b+'#join='+encodeURIComponent(btoa(JSON.stringify({u:syncURL()})))};
 
 /* ---------- joining ---------- */
-async function joinUnit({unit,lvl,text,name,role}){
+/* the PIN alone says which unit it is: the phone makes one fingerprint for each unit and the script finds the match */
+const secrets=async(text,salt,lvl)=>{const o={};await Promise.all(UNITS.map(async u=>{o[u]=await secret(text,salt,u+'|'+lvl)}));return o};
+const auths=S6=>Object.fromEntries(UNITS.map(u=>[u,S6[u].auth]));
+const whichUnit=()=>new Promise(ok=>dialog(`<h3 style="margin-top:0">Which unit is this for?</h3><div class="row">${UNITS.map(u=>`<button data-ju="${u}">Unit ${u}</button>`).join('')}</div><p><button class="txt" id="juX">Cancel</button></p>`,d=>{
+  $('#juX').onclick=()=>{d.close();ok('')};d.querySelectorAll('[data-ju]').forEach(b=>b.onclick=()=>{d.close();ok(b.dataset.ju)})}));
+const rightUnit=u=>new Promise(ok=>dialog(`<div style="text-align:center"><p style="margin:0">This PIN is for</p><p id="ruU" style="font-size:44px;font-weight:800;line-height:1.15;margin:4px 0 10px">Unit ${esc(u)}</p></div>
+  <p><b>Is this your unit?</b> Each PIN opens one unit only. If it is not yours, enter your own unit’s PIN. Nothing has been shared yet.</p>
+  <div class="row"><button class="pri" id="ruY">Yes, I am in Unit ${esc(u)}</button><button id="ruN">No, enter the correct PIN</button></div>`,d=>{
+  let done=false;const end=v=>{if(done)return;done=true;d.close();ok(v)};$('#ruY').onclick=()=>end(true);$('#ruN').onclick=()=>end(false);d.addEventListener('cancel',()=>{if($('#ruY')&&!done){done=true;ok(false)}},{once:true})}));
+/* ask to be let in: changes nothing on this phone yet */
+async function joinAsk({unit,lvl,text}){
+  const {salt,v}=await ping(syncURL());
+  if(!unit&&v<7){unit=await whichUnit();if(!unit)return null}   // the script in Google is an older one
+  if(unit){const s=await secret(text,salt,unit+'|'+lvl),j=await api({action:'join',token:'',unit,lvl,auth:s.auth});return {unit,lvl:j.lvl,token:j.token,dk:await open1(j.w,s.wk)}}
+  const all=await secrets(text,salt,lvl),j=await api({action:'join',token:'',lvl,auths:auths(all)});
+  return {unit:j.unit,lvl:j.lvl,token:j.token,dk:await open1(j.w,all[j.unit].wk)}}
+function joinDone({unit,lvl,token,dk},name,role){
   const same=C.unit===unit;
-  const s=await secret(text,(await ping(syncURL())).salt,unit+'|'+lvl);
-  const j=await api({action:'join',token:'',unit,lvl,auth:s.auth}),dk=await open1(j.w,s.wk);
   if(S.demo){S=blank();}
   if(!same||C.dk!==dk){xReset();S.tomb={}}
-  S.unit=unit;if(!S.resident)S.resident=name;save(false);
-  Object.assign(C,{unit,lvl:j.lvl,token:j.token,dk,who:{name,role},err:'',last:same?C.last:null});if(!same)C.team=[];saveC();
+  S.unit=S.joined=unit;if(!S.resident)S.resident=name;save(false);
+  Object.assign(C,{unit,lvl,token,dk,who:{name,role},err:'',last:same?C.last:null});if(!same)C.team=[];saveC();
 }
+async function joinUnit({unit,lvl,text,name,role}){joinDone(await joinAsk({unit,lvl,text}),name,role)}
 function cloudReset(){if(joined())xReset()}
 const signedOff=m=>{const s=(S.signoffs||{})[m];return !!(s&&!s.reopened)};
 const lockedFor=p=>isIntern()&&p&&p.discharged&&signedOff(ym(p.dod));
@@ -1423,11 +1448,11 @@ function cloudHTML(){
   return `<h2 id="cloudH">Unit sync</h2>
   ${C.unit?`<div class="warn"><b>This phone has to join Unit ${esc(C.unit)} again.</b> ${esc(C.err||'')} Your entries are safe on this phone.</div>`:'<p class="note keep">Log together with your unit, each on your own phone. No account or email: ask your unit for its PIN.</p>'}
   <div class="grid">
-    <label class="f">Unit<select id="jU" ${C.unit?'disabled':''}>${UNITS.map(u=>`<option ${u===(C.unit||jn.u||S.unit)?'selected':''}>${u}</option>`).join('')}</select></label>
+    <label class="f">Your name<input id="jN" autocomplete="name" maxlength="40" value="${esc(w.name||'')}"></label>
     <label class="f">Your role<select id="jR"><option value="">Choose</option>${['PG','Intern'].map(r=>`<option ${w.role===r?'selected':''}>${r}</option>`).join('')}</select></label>
   </div>
-  <label class="f" style="margin-top:8px">Your name<input id="jN" autocomplete="name" maxlength="40" value="${esc(w.name||'')}"></label>
   <label class="f" style="margin-top:8px">${jn.mk?'Unit master key':'Unit PIN'}${jn.mk?'<input id="jP" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX">':'<input id="jP" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6 digits" style="letter-spacing:.2em">'}</label>
+  ${C.unit?'':'<div class="warn"><b>Each PIN opens one unit only.</b> After entering it, check that the unit shown is yours.</div>'}
   <p class="note keep">Your name and role are shown to your unit beside what you enter. They are locked together with the patient data: Google sees only scrambled text.</p>
   <div class="row"><button class="pri" id="jG">Join the unit</button><button class="txt" id="jM" style="width:auto">${jn.mk?'Use the unit PIN':'I have the master key'}</button></div>
   ${C.unit?'<p><button class="sm" id="cOff">Leave the unit</button></p>':''}`;
@@ -1442,20 +1467,26 @@ function bindCloud(){
   const g=id=>document.getElementById(id);
   if(g('cLk'))g('cLk').onclick=()=>busyB(g('cLk'),'Checking…',async()=>{const s=parseSetup(g('cLink').value);if(!s)throw new Error('That is not the unit sync link. Copy the whole link and paste it again.');
     await ping(s.url);C.url=s.url;if(s.key)C.mgr=s.key;saveC();render()});
-  if(g('jM'))g('jM').onclick=()=>{C.who={name:g('jN').value.trim(),role:g('jR').value};jn.u=g('jU').value;jn.mk=!jn.mk;render();const e=g('jP');e&&e.focus()};
+  if(g('jM'))g('jM').onclick=()=>{C.who={name:g('jN').value.trim(),role:g('jR').value};jn.mk=!jn.mk;render();const e=g('jP');e&&e.focus()};
   if(g('jG')){const go=()=>busyB(g('jG'),'Joining…',async()=>{
-      const unit=C.unit||g('jU').value,name=g('jN').value.trim().replace(/\s+/g,' '),role=g('jR').value,text=jn.mk?keyClean(g('jP').value):g('jP').value.trim();
+      const name=g('jN').value.trim().replace(/\s+/g,' '),role=g('jR').value,text=jn.mk?keyClean(g('jP').value):g('jP').value.trim();
       if(!role)throw new Error('Choose your role: PG or intern.');
       if(name.length<2)throw new Error('Enter your name.');
       if(jn.mk?text.length!==12:!/^\d{6}$/.test(text))throw new Error(jn.mk?'The master key has 12 letters and numbers.':'The unit PIN has 6 digits.');
-      const finish=async clear=>{try{if(clear){const keep=S.resident;const old=S;S=blank();S.resident=keep;S.unit=unit;try{await joinUnit({unit,lvl:jn.mk?'master':'pin',text,name,role})}catch(e){S=old;save(false);throw e}}
-          else await joinUnit({unit,lvl:jn.mk?'master':'pin',text,name,role});
-        jn.mk=false;fillHeader();render();toast('Joined Unit '+unit);await syncNow();toast(C.err?'Not synced: '+C.err:'In step with Unit '+unit);if(!editing)render()}catch(e){okBox(e.message)}};
+      const J=await joinAsk({unit:C.unit,lvl:jn.mk?'master':'pin',text});if(!J)return;const unit=J.unit;
+      /* the person checks the unit before anything is shared or shown */
+      if(!C.unit&&!await rightUnit(unit)){const e=g('jP');if(e){e.value='';e.scrollIntoView({block:'center'});e.focus({preventScroll:true})}return}
+      const finish=async clear=>{if(clear===true){const keep=S.resident;S=blank();S.resident=keep}joinDone(J,name,role);
+        jn.mk=false;fillHeader();render();toast('You are in Unit '+unit);await syncNow();toast(C.err?'Not synced: '+C.err:'You are in Unit '+unit+', in step');if(!editing)render()};
       const has=!S.demo&&(S.patients.length+S.opd.length+S.scopies.length);
-      if(has&&S.unit!==unit){const n=S.patients.length;
-        dialog(`<h3 style="margin-top:0">This phone holds Unit ${esc(S.unit)}'s entries</h3><p>${n} patient${n===1?'':'s'} of Unit ${esc(S.unit)} ${n===1?'is':'are'} stored here. To join Unit ${esc(unit)}, save them to a backup file first; then this phone starts clean.</p><div class="row"><button class="pri" id="muB">Save a backup and continue</button><button id="muX">Cancel</button></div>`,d=>{
-          $('#muX').onclick=()=>d.close();$('#muB').onclick=async()=>{d.close();const was=S.lastBackup;await doBackup();if(!S.lastBackup||S.lastBackup===was){toast('Not saved: nothing was changed');return}
-            confirmBox('Check that the backup file was saved. Clear this phone and join Unit '+unit+'?',()=>finish(true))}});return}
+      const mix=!!S.joined&&S.joined!==unit;
+      if(has&&(S.unit!==unit||mix)){const n=S.patients.length,U=esc(unit),   // S.joined: these entries came from, or went to, that unit
+          back=()=>{const was=S.lastBackup;doBackup().then(()=>{if(!S.lastBackup||S.lastBackup===was){toast('Not saved: nothing was changed');return}
+            confirmBox('Check that the backup file was saved. Clear this phone and join Unit '+unit+'?',()=>finish(true))})};
+        dialog(`<h3 style="margin-top:0">This is Unit ${U}'s ${jn.mk?'master key':'PIN'}</h3><p>This phone holds ${n?n+' patient'+(n===1?'':'s'):'entries'} ${mix?`of Unit ${esc(S.joined)}`:`logged as Unit ${esc(S.unit)}`}.</p>
+          ${mix?`<p>To join Unit ${U}, save them to a backup file first. Then this phone starts clean, so that the two units never mix.</p>`:`<p><b>Are they Unit ${U}'s patients?</b> Then bring them along.</p>`}
+          <div class="row">${mix?'':`<button class="pri" id="muC">Yes, bring them into Unit ${U}</button>`}<button ${mix?'class="pri"':''} id="muB">${mix?'Save a backup and continue':`No, they are Unit ${esc(S.unit)}'s: back up and start clean`}</button><button id="muX">Cancel</button></div>`,d=>{
+          $('#muX').onclick=()=>d.close();$('#muB').onclick=()=>{d.close();back()};if(!mix)$('#muC').onclick=()=>{d.close();finish()}});return}
       await finish(false)});
     g('jG').onclick=go;g('jP').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};if(!jn.mk)g('jP').oninput=()=>{g('jP').value=g('jP').value.replace(/\D/g,'').slice(0,6)}}
   if(g('cSync'))g('cSync').onclick=()=>{if(S.demo){toast('Remove the sample patients first');return}syncNow().then(()=>toast(C.err?'Not synced':'Synced'))};
@@ -1470,9 +1501,9 @@ function bindCloud(){
     <div class="chk" style="margin:10px 0"><label><input type="checkbox" id="npO">Also sign out every phone that joined with the old PIN</label></div><p id="npE" class="note" style="color:var(--bad);font-weight:700" aria-live="polite"></p>
     <div class="row"><button class="pri" id="npG">Change the PIN</button><button id="npX">Cancel</button></div>`,d=>{$('#npX').onclick=()=>d.close();
     $('#npG').onclick=async()=>{const p=$('#npI').value.trim(),b=$('#npG');if(!/^\d{6}$/.test(p)){$('#npE').textContent='The PIN needs 6 digits.';return}if(pinWeak(p)){$('#npE').textContent='That PIN is too easy to guess. Choose another.';return}
-      b.disabled=true;try{const s=await secret(p,(await ping(syncURL())).salt,C.unit+'|pin');await api({action:'setpin',pin:{auth:s.auth,w:await lock1(C.dk,s.wk),out:$('#npO').checked}});
+      b.disabled=true;try{const all=await secrets(p,(await ping(syncURL())).salt,'pin'),s=all[C.unit];await api({action:'setpin',all:auths(all),pin:{auth:s.auth,w:await lock1(C.dk,s.wk),out:$('#npO').checked}});
         d.close();dialog(`<h3 style="margin-top:0">The new PIN is ${p}</h3><p>Tell your unit in person if you can.</p><div class="row"><button class="pri" id="dgX">OK</button></div>`,q=>$('#dgX').onclick=()=>q.close())}catch(e){if($('#npE'))$('#npE').textContent=e.message;b.disabled=false}}});
-  if(g('cOff'))g('cOff').onclick=()=>{const n=C.token?pendingCount():0;confirmBox(`Leave Unit ${C.unit} on this phone? ${n?n+' change'+(n>1?'s':'')+' here '+(n>1?'have':'has')+' not been sent yet: sync first if you can. ':''}The unit's copy is not touched, and the entries on this phone stay on it.`,()=>{const o=C;C={dev:o.dev,url:o.url,mgr:o.mgr,pres:o.pres,who:o.who};saveC();xReset();S.tomb={};save(false);render()})};
+  if(g('cOff'))g('cOff').onclick=()=>{const n=C.token?pendingCount():0;confirmBox(`Leave Unit ${C.unit} on this phone? ${n?n+' change'+(n>1?'s':'')+' here '+(n>1?'have':'has')+' not been sent yet: sync first if you can. ':''}The unit's copy is not touched, and the entries on this phone stay on it.`,()=>{const o=C;C={dev:o.dev,url:o.url,mgr:o.mgr,pres:o.pres,who:o.who};saveC();xReset();S.tomb={};save(false);fillHeader();render()})};
 }
 
 /* ---------- Trash, and earlier versions of an entry (master key) ---------- */
@@ -1510,8 +1541,11 @@ let MG={st:null,made:[],err:''};
 const DEVK='sal.devs',devTok=v=>{try{if(v===undefined)return sessionStorage.getItem(DEVK)||'';v?sessionStorage.setItem(DEVK,v):sessionStorage.removeItem(DEVK)}catch(e){}return v};
 const mgApi=async b=>{try{return await api({action:'admin',token:'',key:C.mgr,dev:devTok(),...b})}
   catch(e){if(e.data&&e.data.auth==='code'){devTok('');MG.code=MG.code||{};MG.st=null;if(view==='mgr')render()}throw e}};
-const mgSalt=async()=>(await ping(syncURL())).salt;
-async function mgLoad(){if(MG.busy)return;MG.busy=1;try{MG.old=(await ping(syncURL())).v<6;if(!MG.old&&!devTok()){MG.code=MG.code||{};MG.busy=0;if(view==='mgr')render();return}MG.st=await mgApi({do:'status'});MG.err=''}catch(e){MG.err=MG.code?'':e.message}MG.busy=0;if(view==='mgr')render()}
+const mgSalt=async()=>MG.salt||(MG.salt=(await ping(syncURL())).salt);   // never changes: asked for once
+async function mgLoad(){if(MG.busy)return;MG.busy=1;try{
+  /* once this phone knows the script asks for codes, there is no need to ask Google again before showing the page */
+  if(!C.codes){const j=await ping(syncURL());MG.salt=j.salt;MG.old=j.v<6;if(!MG.old){C.codes=1;saveC()}}
+  if(!MG.old&&!devTok()){MG.code=MG.code||{};MG.busy=0;if(view==='mgr')render();return}MG.st=await mgApi({do:'status'});MG.err=''}catch(e){MG.err=MG.code?'':e.message}MG.busy=0;if(view==='mgr')render()}
 const ownKey=async salt=>(await secret(C.mgr,salt,'owner')).wk;
 /* a unit's data key is made once, on this phone, and only ever stored locked */
 async function mgUnit(u,{pin,mk,out}){
@@ -1525,7 +1559,7 @@ async function mgPres(){
   for(const u of UNITS)if(MG.st.units[u].own)w[u]=await lock1(await open1(MG.st.units[u].own,ok),s.wk);
   await mgApi({do:'presenter',auth:s.auth,w});return {pres:k}}
 const mgAdd=r=>{MG.made=MG.made.filter(x=>!((x.u||'')===(r.u||'')&&((x.pin&&r.pin)||(x.mk&&r.mk)||(x.pres&&r.pres))));MG.made.push(...[r.pin&&{u:r.u,pin:r.pin},r.mk&&{u:r.u,mk:r.mk},r.pres&&{pres:r.pres}].filter(Boolean))};
-const mgText=x=>x.pin?`Surgery audit log, Unit ${x.u}\n1. Open the app: ${appLink()}\n2. Backup → Unit sync: choose Unit ${x.u}, enter your name and role, and this PIN: ${x.pin}\nOnly for Unit ${x.u}'s PGs and interns.`:
+const mgText=x=>x.pin?`Surgery audit log, Unit ${x.u}\n1. Open the app: ${appLink()}\n2. Backup → Unit sync: enter your name, your role and this PIN: ${x.pin}\nOnly for Unit ${x.u}'s PGs and interns.`:
   x.mk?`Surgery audit log: master key of Unit ${x.u}\n${x.mk}\nFor one person only. It can delete entries, bring them back and change the unit PIN. Enter it in Backup → Unit sync → I have the master key.`:
   `Surgery audit log: presenter key\n${x.pres}\nIt loads all six units for the presentation and cannot change anything. Hold Month report → Open presenter mode → Load all units.`;
 function vMgr(){
@@ -1566,12 +1600,12 @@ function bindMgr(){
     if(!key)throw new Error('Paste the Access key from the script\'s Execution log (a long code of letters and numbers).');
     const pv=(await ping(url)).v;await api({action:'admin',do:pv<6?'status':'hello',token:'',key},{url});
     if(url!==syncURL()&&joined())throw new Error('This phone has joined a unit at another address. Leave the unit first.');
-    C.url=url;C.mgr=key;saveC();devTok('');MG={st:null,made:[],err:''};view='mgr';render();scrollTo(0,0)});
+    C.url=url;C.mgr=key;pv<6?delete C.codes:C.codes=1;saveC();devTok('');MG={st:null,made:[],err:''};view='mgr';render();scrollTo(0,0)});
   if(!C.mgr||!syncURL())return;
   if(!MG.st&&!MG.err&&!MG.code)mgLoad();
   if(g('dcS'))g('dcS').onclick=()=>busyB(g('dcS'),'Sending…',async()=>{MG.code={id:(await mgApi({do:'code'})).id};render();const e=g('dcI');e&&e.focus()});
   if(g('dcG')){const go=()=>busyB(g('dcG'),'Checking…',async()=>{const code=g('dcI').value.trim();if(!/^\d{6}$/.test(code))throw new Error('The code has 6 digits.');
-      try{devTok((await mgApi({do:'verify',id:MG.code.id,code})).dev)}catch(e){if(e.data&&e.data.again){MG.code={};render()}throw e}
+      try{const j=await mgApi({do:'verify',id:MG.code.id,code});devTok(j.dev);g('dcG').textContent='Opening…';try{MG.st=j.status||await mgApi({do:'status'})}catch(e){}}catch(e){if(e.data&&e.data.again){MG.code={};render()}throw e}
       MG.code=null;render()});
     g('dcG').onclick=go;g('dcI').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};g('dcI').oninput=()=>{g('dcI').value=g('dcI').value.replace(/\D/g,'').slice(0,6)}}
   if(g('mRe'))g('mRe').onclick=()=>{MG.err='';render()};
@@ -1875,7 +1909,9 @@ function bindMore(){
   const ua=$('#upAuto');if(ua)ua.onchange=()=>{setUpd({auto:ua.checked});toast(ua.checked?'Will check for updates automatically':'Automatic update checks are off')};
   const un=$('#upNow');if(un)un.onclick=async()=>{setUpd({skip:0});un.disabled=true;un.textContent='Checking…';
     try{await checkAll()}finally{if(un.isConnected){un.disabled=false;un.textContent=apkLatest>apkVer()&&IN_APK?'Update now':'Check for updates'}}};
-  $('#newsGo').onclick=()=>newsBox(NEWS.filter(x=>x[1].length).slice(0,6));$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
+  $('#newsGo').onclick=()=>{newsBox(NEWS.filter(x=>x[1].length).slice(0,6),updatable()?'Checking for updates…':'');if(!updatable())return;
+    siteInfo().then(I=>{const e=$('#nwU');if(!e||!e.closest('dialog'))return;if(newer(I.v,VERSION)){$('#nwOk').click();setTimeout(()=>updateBox(I),350)}else e.textContent='You have the newest version ('+VERSION+').'})
+      .catch(()=>{const e=$('#nwU');if(e)e.textContent='Could not check for updates: no internet.'})};$('#tourGo').onclick=()=>tour('unit');$('#tourP').onclick=()=>tour('pres');
   const dm=$('#demo');if(dm)dm.onclick=()=>{if(S.patients.length||S.opd.length||S.scopies.length||joined()){okBox('Sample patients can only be loaded into an empty app, so they never mix with real ones. To practise, open the app in another browser or phone.');return}loadDemo();save();fillHeader();render();toast('Sample patients loaded')};
   const cl=$('#clr');if(cl)cl.onclick=()=>confirmBox('Remove all sample data?',()=>{const u=S.unit;S=blank();S.unit=UNITS.includes(u)?u:'III';cloudReset();save(false);fillHeader();render();if(cloudOn())syncNow()});
 }
@@ -1905,7 +1941,7 @@ const VIDEO='https://www.youtube.com/shorts/I4J8a0e5IV8';
 const TOURS={
  unit:[
   {t:'Welcome',b:'Log each patient on the day things happen, and this app builds your unit\'s month-end audit for you. This walkthrough takes a minute.',x:`<a class="vid" href="${VIDEO}" target="_blank" rel="noopener"><span aria-hidden="true">▶</span> Watch the 76-second video</a>`},
-  {v:'ward',el:'#unitSel',t:'Pick your unit',b:'Choose your unit here once. The month next to it decides which month the report shows.'},
+  {v:'ward',el:'#unitSel',t:'Your unit and month',b:'Joining with your unit’s PIN sets the unit by itself. Without a PIN, choose it here once. The month next to it decides which month the report shows.'},
   {v:'ward',el:'#add',t:'On admission',b:'Tap Add patient. Enter the 8-digit IP number, name, ward type and diagnosis, then Save.'},
   {v:'ward',el:'[data-ot]||.stat',t:'OT day',b:'Tap + OT on the patient. Type the operation and the app suggests the OT class and cost slide: check them, add the WHO and incision times, then Save. The button appears once you have added a patient.'},
   {v:'ward',el:'[data-dis]||.stat',t:'Discharge',b:'Tap Discharge on the patient. Enter T1 (staff confirmed discharge) and T2 (copies and filled orange sheet given to the sisters), then Save.'},
@@ -2059,18 +2095,21 @@ window.AUDIT={compute,gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SC
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
-   anything technical. A version with nothing for them gets an empty list, and then no popup appears. */
+   anything technical. A version with nothing for them gets an empty list, and then no popup appears
+   after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
- ['4.1',[]],
- ['4.0.3',[]],
- ['4.0.2',[]],
- ['4.0.1',['<b>Log together as a unit.</b> Go to Backup → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.','<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.','Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back.']],
- ['4.0',[]],
- ['3.9.1',['<b>Incision time</b> can’t be before the <b>WHO checklist</b> time.']],
- ['3.9',['Tap <b>+ OT</b> or <b>Discharge</b> on a patient to go straight there.','Tap a yellow <b>Needs…</b> tag to fill in what is missing.','OT class and cost slide are suggested when you type the operation. Please check them.']],
- ['3.8',['The app warns you before you lose something you typed.','It opens even without internet.']]];
+ ["4.2",["<b>No unit PIN yet?</b> Start logging now and enter the PIN later. Your entries go with you into the unit."]],
+ ["4.1.1",[]],
+ ["4.1",[]],
+ ["4.0.3",[]],
+ ["4.0.2",[]],
+ ["4.0.1",["<b>Log together as a unit.</b> Go to Backup → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.","<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.","Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back."]],
+ ["4.0",[]],
+ ["3.9.1",["<b>Incision time</b> can’t be before the <b>WHO checklist</b> time."]],
+ ["3.9",["Tap <b>+ OT</b> or <b>Discharge</b> on a patient to go straight there.","Tap a yellow <b>Needs…</b> tag to fill in what is missing.","OT class and cost slide are suggested when you type the operation. Please check them."]],
+ ["3.8",["The app warns you before you lose something you typed.","It opens even without internet."]]];
 const NK='sal.news',newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0"><b>Version ${v}</b></p>`:''}<ul class="news">${x.map(t=>`<li>${t}</li>`).join('')}</ul>`).join('');
-function newsBox(L){dialog(`<h3 style="margin-top:0">What’s new${L.length>1?'':' in version '+L[0][0]}</h3>${newsLi(L)}<div class="row"><button class="pri" id="nwOk">Got it</button></div>`,d=>{$('#nwOk').onclick=()=>d.close()})}
+function newsBox(L,u){dialog(`<h3 style="margin-top:0">What’s new${L.length>1?'':' in version '+L[0][0]}</h3>${u?`<p id="nwU" class="note keep" aria-live="polite">${u}</p>`:''}${newsLi(L)}<div class="row"><button class="pri" id="nwOk">Got it</button></div>`,d=>{$('#nwOk').onclick=()=>d.close();setTimeout(()=>{d.scrollTop=0},60)})}   // a long list opens at its top, not at the button
 function newsDue(){try{const o=localStorage.getItem(NK);
   if(!o&&!tourSeen('unit')){localStorage.setItem(NK,VERSION);return []}   // a new user: nothing is "new" to them
   return o?NEWS.filter(x=>newer(x[0],o)&&x[1].length).slice(0,6):NEWS.filter(x=>x[1].length).slice(0,1)}catch(e){return []}}
@@ -2092,17 +2131,32 @@ const apkVer=()=>{try{return window.AndroidBridge.version?+window.AndroidBridge.
 let apkLatest=null;
 /* ---------- screens and features (this web app): is the site ahead of what is running? ---------- */
 const UPT='sal.upto';
-async function siteVersion(){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);
+async function siteInfo(){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);
   try{const r=await fetch('index.html?fresh='+Date.now(),{cache:'no-store',signal:ac.signal});if(!r.ok)throw 0;
-    const m=(await r.text()).match(/const VERSION='([\d.]+)'/);if(!m)throw 0;return m[1]}finally{clearTimeout(t)}}
+    const h=await r.text(),m=h.match(/const VERSION='([\d.]+)'/);if(!m)throw 0;
+    let news=[];try{news=JSON.parse(h.match(/const NEWS=(\[[\s\S]*?\]\]\]);/)[1]).filter(x=>newer(x[0],VERSION)&&x[1].length).slice(0,6)}catch(e){}
+    return {v:m[1],news}}finally{clearTimeout(t)}}
+/* a new version is on the site: say what is new and let the person choose. "Later" means the next time the app is opened */
+let updAsk='';
+function updateBox({v,news}){updAsk=v;
+  dialog(`<h3 style="margin-top:0">New version ${esc(v)} is ready</h3>${news.length?newsLi(news):'<p>Small fixes and improvements. Nothing changes in how you use the app.</p>'}
+    <p class="note keep">Your patients and settings stay as they are.</p>
+    <div class="row"><button class="pri" id="uvGo">Update now</button><button id="uvX">Later</button></div>`,d=>{
+    $('#uvX').onclick=()=>{d.close();toast('It will update the next time you open the app')};
+    $('#uvGo').onclick=()=>{try{localStorage.setItem(NK,v)}catch(e){}d.close();siteUpdate(v)}})}   // the list was just read: not again after updating
+function updateOffer(I,n=0){if(I.v===updAsk)return;
+  if(locked||TS||editing||document.visibilityState!=='visible'||document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on')){if(n<2400)setTimeout(()=>updateOffer(I,n+1),1500);return}
+  updateBox(I)}
+const updatable=()=>'serviceWorker' in navigator&&window.top===window;
 /* fetch the new version completely first, then reopen the app on it */
-async function siteUpdate(v){toast('Updating to version '+v+'…');try{sessionStorage.setItem(UPT,v)}catch(e){}
+let updating=false;
+async function siteUpdate(v){updating=true;toast('Updating to version '+v+'…');try{sessionStorage.setItem(UPT,v)}catch(e){}
   try{const r=await navigator.serviceWorker.getRegistration();if(r){await r.update();const w=r.installing||r.waiting;
     if(w)await new Promise(ok=>{setTimeout(ok,20000);const f=()=>{if(w.state==='activated'||w.state==='redundant')ok()};w.addEventListener('statechange',f);f()})}}catch(e){}
   location.reload()}
 async function checkAll(){
-  let v;try{v=await siteVersion()}catch(e){toast('Could not check for updates. Check the internet.');return}
-  if(newer(v,VERSION))return siteUpdate(v);
+  let I;try{I=await siteInfo()}catch(e){toast('Could not check for updates. Check the internet.');return}
+  if(newer(I.v,VERSION))return updateBox(I);
   if(IN_APK)await checkApk(true);else toast('You have the newest version ('+VERSION+')')}
 /* after an update: say whether it really arrived */
 {let v=null;try{v=sessionStorage.getItem(UPT);sessionStorage.removeItem(UPT)}catch(e){}
@@ -2143,9 +2197,11 @@ function apkHint(){
     $('#apkX').onclick=()=>d.close();$('#apkGo').onclick=()=>setTimeout(()=>d.close(),300)});
 }
 setTimeout(()=>{if(!TS)apkHint()},900);
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});/* a newer version took over: reload once. Not on the first visit (this page is already the newest), nor while something is being typed */
-  let rl=!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||editing||document.querySelector('dialog[open]')){rl=false;return}rl=true;location.reload()})}
-}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});/* a newer version arrived: offer it, never reload by itself. Not on the first visit (this page is already the newest) */
+  let first=!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(first||updating){first=false;return}
+    siteInfo().then(I=>{if(newer(I.v,VERSION))updateOffer(I)}).catch(()=>{})});
+  /* left open for hours: look about once an hour */
+  setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false)navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})},36e5)}}
 </script>
 <script src="jszip.min.js"></script>
 <script src="presenter.js"></script>

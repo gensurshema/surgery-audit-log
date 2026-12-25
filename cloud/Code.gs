@@ -66,7 +66,7 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || !P.getProperty('SALT')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
     if (b.action === 'feedback') return out_(feedback_(b));
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 6, salt: P.getProperty('SALT'),
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 7, salt: P.getProperty('SALT'),
       units: UNITS.filter(function (u) { var x = unit_(P, u); return x && x.pin; }) });
     if (b.action === 'join') return out_(join_(P, b));
     if (b.action === 'admin') {
@@ -100,7 +100,7 @@ function doPost(e) {
     if (b.action === 'restore') return out_(restore_(P, unit, String(b.id)));
     if (b.action === 'history') return out_(history_(unit, String(b.id)));
     if (b.action === 'setpin') return out_(setPin_(P, unit, b, 'master key holder'));
-    if (b.action === 'unlock') { P.deleteProperty('X_' + unit); log_('PIN unlocked by the master key holder', unit); return out_({ ok: true }); }
+    if (b.action === 'unlock') { P.deleteProperty('X_' + unit); P.deleteProperty('X_ANY'); log_('PIN unlocked by the master key holder', unit); return out_({ ok: true }); }
     return out_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     return out_({ ok: false, error: String((err && err.message) || err) });
@@ -112,7 +112,7 @@ function doPost(e) {
 function join_(P, b) {
   return locked_(function () {
     var lvl = String(b.lvl), a = String(b.auth || ''), tok = rnd_(), i;
-    if (!/^[A-Za-z0-9+\/=]{40,100}$/.test(a)) return { ok: false, error: 'Enter the PIN.' };
+    if (!b.auths && !/^[A-Za-z0-9+\/=]{40,100}$/.test(a)) return { ok: false, error: 'Enter the PIN.' };
     if (lvl === 'presenter') {
       var R = JSON.parse(P.getProperty('PRES') || '{}');
       if (!R.h) return { ok: false, error: 'The presenter key has not been made yet. Ask the app developer.' };
@@ -124,34 +124,46 @@ function join_(P, b) {
       log_('Presenter key used on a phone', '');
       return { ok: true, token: tok, lvl: lvl, w: w };
     }
-    var unit = String(b.unit), U = unit_(P, unit);
-    if (!U || !U[lvl === 'master' ? 'master' : 'pin']) return { ok: false, error: 'Unit ' + unit + ' has no PIN yet. Ask the app developer.' };
-    if (lvl === 'master') {
-      if (U.master.h !== hash_(a)) return { ok: false, error: 'That master key is not right for Unit ' + unit + '.' };
-    } else {
-      lvl = 'pin';
-      var X = JSON.parse(P.getProperty('X_' + unit) || '{}'), now = Date.now(), day = day_();
-      if (X.day !== day) { X.day = day; X.dn = 0; }
-      if (X.until > now) return { ok: false, wait: Math.ceil((X.until - now) / 6e4), error: 'Too many wrong PINs for Unit ' + unit + '. Try again in ' + mins_(X.until - now) + ', or ask the master key holder to unlock it. Phones that have already joined keep working.' };
-      if (U.pin.h !== hash_(a)) {
-        X.n = (X.n || 0) + 1; X.dn = (X.dn || 0) + 1;
-        var msg = 'That PIN is not right for Unit ' + unit + '.';
-        if (X.n >= TRIES || X.dn >= TRIES_PER_DAY) {
-          var m = X.dn >= TRIES_PER_DAY ? 1440 : PAUSES[Math.min(X.p || 0, PAUSES.length - 1)];
-          X.until = now + m * 6e4; X.n = 0; X.p = (X.p || 0) + 1;
-          msg += ' Too many tries: wait ' + mins_(m * 6e4) + '.';
-          log_('PIN locked for ' + mins_(m * 6e4) + ' after wrong tries', unit);
-        } else msg += ' ' + (TRIES - X.n) + (TRIES - X.n === 1 ? ' try' : ' tries') + ' left.';
-        P.setProperty('X_' + unit, JSON.stringify(X));
-        return { ok: false, error: msg };
-      }
-      if (X.n || X.p) P.setProperty('X_' + unit, JSON.stringify({ day: X.day, dn: X.dn }));
+    if (lvl !== 'master') lvl = 'pin';
+    var unit = String(b.unit || ''), hits;
+    if (b.auths) {
+      /* no unit given: the PIN itself says which unit it is. The phone sends one fingerprint for each unit */
+      var A = b.auths;
+      hits = UNITS.filter(function (u) { var x = unit_(P, u); return x && x[lvl] && A[u] && x[lvl].h === hash_(String(A[u])); });
+      if (hits.length > 1) return { ok: false, error: 'Two units have the same ' + (lvl === 'pin' ? 'PIN' : 'master key') + '. Ask the app developer for a new one.' };
+      unit = hits[0] || '';
+      if (lvl === 'master' && !unit) return { ok: false, error: 'That master key is not right.' };
+      if (lvl === 'pin') { var no = guess_(P, 'ANY', !!unit); if (no) return no; }
+    }
+    var U = unit_(P, unit);
+    if (!U || !U[lvl]) return { ok: false, error: 'Unit ' + unit + ' has no PIN yet. Ask the app developer.' };
+    if (!b.auths) {
+      if (lvl === 'master') { if (U.master.h !== hash_(a)) return { ok: false, error: 'That master key is not right for Unit ' + unit + '.' }; }
+      else { var bad = guess_(P, unit, U.pin.h === hash_(a)); if (bad) return bad; }
     }
     clean_(P);
     P.setProperty('T_' + hash_(tok), JSON.stringify({ unit: unit, lvl: lvl, at: Date.now(), ep: (U.ep && U.ep[lvl]) || 0 }));
     log_(lvl === 'master' ? 'A phone joined with the master key' : 'A phone joined with the PIN', unit);
     return { ok: true, token: tok, unit: unit, lvl: lvl, w: U[lvl].w };
   });
+}
+
+/* counts wrong PINs, for one unit or ('ANY') for joining without naming the unit. Returns the refusal, or nothing if all is well */
+function guess_(P, who, right) {
+  var k = 'X_' + who, X = JSON.parse(P.getProperty(k) || '{}'), now = Date.now(), day = day_(), any = who === 'ANY', of = any ? '' : ' for Unit ' + who;
+  if (X.day !== day) { X.day = day; X.dn = 0; }
+  if (X.until > now) return { ok: false, wait: Math.ceil((X.until - now) / 6e4), error: 'Too many wrong PINs' + of + '. Try again in ' + mins_(X.until - now) + (any ? '.' : ', or ask the master key holder to unlock it.') + ' Phones that have already joined keep working.' };
+  if (right) { if (X.n || X.p) P.setProperty(k, JSON.stringify({ day: X.day, dn: X.dn })); return null; }
+  X.n = (X.n || 0) + 1; X.dn = (X.dn || 0) + 1;
+  var msg = 'That PIN is not right' + of + '.';
+  if (X.n >= TRIES || X.dn >= TRIES_PER_DAY) {
+    var m = X.dn >= TRIES_PER_DAY ? 1440 : PAUSES[Math.min(X.p || 0, PAUSES.length - 1)];
+    X.until = now + m * 6e4; X.n = 0; X.p = (X.p || 0) + 1;
+    msg += ' Too many tries: wait ' + mins_(m * 6e4) + '.';
+    log_('PIN locked for ' + mins_(m * 6e4) + ' after wrong tries', any ? '' : who);
+  } else msg += ' ' + (TRIES - X.n) + (TRIES - X.n === 1 ? ' try' : ' tries') + ' left.';
+  P.setProperty(k, JSON.stringify(X));
+  return { ok: false, error: msg };
 }
 
 /* ---------- the app developer's emailed code ----------
@@ -187,20 +199,21 @@ function devVerify_(P, b) {
     P.deleteProperty('DEVC');
     P.setProperty('DEVS', JSON.stringify({ h: hash_(dev), until: now + DEV_MINUTES * 6e4 }));
     log_('App developer page opened with an emailed code', '');
-    return { ok: true, dev: dev, mins: DEV_MINUTES };
+    return { ok: true, dev: dev, mins: DEV_MINUTES, status: status_(P) };
   });
 }
 
 /* ---------- the app developer: make and reset PINs and keys ---------- */
+function status_(P) {
+  var st = {}, any = JSON.parse(P.getProperty('X_ANY') || '{}').until > Date.now();
+  UNITS.forEach(function (u) {
+    var x = unit_(P, u), X = JSON.parse(P.getProperty('X_' + u) || '{}');
+    st[u] = { ready: !!(x && x.pin && x.master), pinAt: x && x.pin && x.pin.at, masterAt: x && x.master && x.master.at, own: (x && x.own) || null, locked: any || X.until > Date.now() };
+  });
+  return { ok: true, units: st, presAt: JSON.parse(P.getProperty('PRES') || '{}').at || null, sheet: 'https://docs.google.com/spreadsheets/d/' + P.getProperty('DATA') };
+}
 function admin_(P, b) {
-  if (b.do === 'status') {
-    var st = {};
-    UNITS.forEach(function (u) {
-      var x = unit_(P, u), X = JSON.parse(P.getProperty('X_' + u) || '{}');
-      st[u] = { ready: !!(x && x.pin && x.master), pinAt: x && x.pin && x.pin.at, masterAt: x && x.master && x.master.at, own: (x && x.own) || null, locked: X.until > Date.now() };
-    });
-    return { ok: true, units: st, presAt: JSON.parse(P.getProperty('PRES') || '{}').at || null, sheet: data_().getUrl() };
-  }
+  if (b.do === 'status') return status_(P);
   return locked_(function () {
     var now = new Date().toISOString();
     if (b.do === 'unit') {
@@ -229,7 +242,7 @@ function admin_(P, b) {
       log_('Presenter key set by the app developer', '');
       return { ok: true };
     }
-    if (b.do === 'unlock') { P.deleteProperty('X_' + b.unit); return { ok: true }; }
+    if (b.do === 'unlock') { P.deleteProperty('X_' + b.unit); P.deleteProperty('X_ANY'); return { ok: true }; }
     if (b.do === 'signout') {
       var S = unit_(P, b.unit); if (!S) return { ok: false, error: 'Unknown unit.' };
       S.ep = { pin: ((S.ep || {}).pin || 0) + 1, master: ((S.ep || {}).master || 0) + 1 };
@@ -253,6 +266,8 @@ function setPin_(P, unit, b, who) {
   return locked_(function () {
     var U = unit_(P, unit), n = b.pin;
     if (!n || !n.auth || !wrap_(n.w)) return { ok: false, error: 'Incomplete PIN.' };
+    /* a PIN has to belong to one unit only, because the PIN alone says which unit a phone joins */
+    if (UNITS.some(function (u) { var x = unit_(P, u); return u !== unit && x && x.pin && (b.all || {})[u] && x.pin.h === hash_(String(b.all[u])); })) return { ok: false, error: 'That PIN cannot be used. Choose another one.' };
     U.pin = { h: hash_(n.auth), w: n.w, at: new Date().toISOString() };
     if (n.out) U.ep.pin = (U.ep.pin || 0) + 1;
     P.setProperty('U_' + unit, JSON.stringify(U));
