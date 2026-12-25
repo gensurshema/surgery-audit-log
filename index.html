@@ -272,7 +272,7 @@ details.more[open]>summary::after{transform:rotate(90deg)}
   <div class="sub">
     <span>Unit</span><select id="unitSel" aria-label="Unit"></select>
     <span>Month</span><select id="monthSel" aria-label="Month"></select>
-    <span id="demoTag"></span><span style="margin-left:auto;opacity:.7;padding:10px 0 10px 16px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none" id="ver"></span>
+    <span id="demoTag"></span><span style="margin-left:auto;opacity:.7;padding:10px 8px 10px 16px;margin-right:-8px;border-radius:10px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none" id="ver"></span>
   </div>
 </header>
 <main id="app"><p>Loading…</p></main>
@@ -303,7 +303,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.0.1';
+const VERSION='4.0.2';
 
 /* ---------- storage ---------- */
 let S;
@@ -1543,7 +1543,7 @@ function vMgr(){
   ${UNITS.map(u=>{const x=s.units[u];return `<div class="sub-item"><b>Unit ${u}</b> ${x.ready?'<span class="tag ok">Ready</span>':'<span class="tag w">No PIN yet</span>'}${x.locked?' <span class="tag w">PIN paused after wrong tries</span>':''}
     ${x.ready?`<div class="note keep">PIN set ${esc(dt(x.pinAt))} · master key set ${esc(dt(x.masterAt))}</div><div class="row" style="margin-top:6px"><button class="sm" data-mp="${u}">New PIN</button><button class="sm" data-mm="${u}">New master key</button>${x.locked?`<button class="sm" data-mu="${u}">Unlock</button>`:''}<button class="sm dan" data-mo="${u}">Sign out all phones</button></div>`:''}</div>`}).join('')}
   <h3>Presenter key</h3><p class="note keep">${s.presAt?'Set '+esc(dt(s.presAt))+'. A new key stops the old one.':'Not made yet.'}</p>${none?'':'<button id="mPres">New presenter key</button>'}
-  <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account, and show them how to open this page (hold the Backup button and the version number together for 3 seconds; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
+  <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account, and show them how to open this page (hold the Backup button and the version number together for 2 seconds, until the page opens; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
   <h3>More</h3><p><a href="${esc(s.sheet)}" target="_blank" rel="noopener">Open the data sheet in Google</a> <span class="note">(entries, Trash and History, all locked)</span></p>
   <p class="note keep">Anyone with your access key or your Google account can reset every PIN. Turn on 2-Step Verification for that account.</p>
   <div class="row"><button id="mKey">Replace the access key</button><button class="dan" id="mOff">Remove developer access from this phone</button></div>`}`}
@@ -1578,19 +1578,27 @@ function bindMgr(){
     await mgApi({do:'newkey',newKey:nk,own});C.mgr=nk;saveC();toast('Access key replaced. Run setup() in the script to see it.')}));
   if(g('mOff'))g('mOff').onclick=()=>confirmBox('Remove developer access from this phone? You can come back with the access key (run setup() in the script to see it).',()=>{delete C.mgr;MG={st:null,made:[],err:''};saveC();view='more';render()});
 }
-/* the manager's page has no button. One finger on Backup and another on the version number, held for 3 seconds;
+/* the manager's page has no button. One finger on Backup and another on the version number, held for 2 seconds;
    on a computer, Shift and a long press on the version number. This only keeps it out of sight: the access key guards it. */
-(()=>{let t=0;const V=$('#ver'),off=()=>{clearTimeout(t);t=0},
-    go=()=>{t=0;if(editing||document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on'))return;
+(()=>{let t=0;const V=$('#ver'),B=document.querySelector('nav button[data-v=more]'),HOLD=2000,
+    mark=on=>{V.style.color=on?'#1c1c1e':'';V.style.background=on?'#ffd84d':'';V.style.opacity=on?'1':'.7'},
+    off=()=>{clearTimeout(t);t=0;mark(false)},start=()=>{if(!t){t=setTimeout(go,HOLD);mark(true)}},
+    go=()=>{off();if(editing||document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on'))return;
+      try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
       const eat=e=>{e.preventDefault();e.stopPropagation()};addEventListener('click',eat,true);   // letting go must not press Backup
-      const end=()=>{removeEventListener('touchend',up);removeEventListener('mouseup',up);setTimeout(()=>removeEventListener('click',eat,true),400)},up=e=>{if(!e.touches||!e.touches.length)end()};
-      addEventListener('touchend',up);addEventListener('mouseup',up);
+      const end=()=>{removeEventListener('touchend',up);removeEventListener('touchcancel',up);removeEventListener('mouseup',up);setTimeout(()=>removeEventListener('click',eat,true),400)},up=e=>{if(!e.touches||!e.touches.length)end()};
+      addEventListener('touchend',up);addEventListener('touchcancel',up);addEventListener('mouseup',up);
       view='mgr';render();scrollTo(0,0)},
-    chk=e=>{const L=[...e.touches],on=q=>L.some(x=>x.target.closest&&x.target.closest(q));
-      if(L.length===2&&on('#ver')&&on('nav button[data-v=more]')){if(!t)t=setTimeout(go,3000)}else off()};
+    /* a fingertip is wider than the number: near it is enough. More fingers, or a palm, do not matter */
+    near=(x,el,l,d)=>{const r=el.getBoundingClientRect();return x.clientX>=r.left-l&&x.clientX<=r.right+30&&x.clientY>=r.top-d&&x.clientY<=r.bottom+d},
+    both=e=>{const L=[...e.touches];return L.length>1&&L.some(x=>near(x,V,45,45))&&L.some(x=>near(x,B,15,25))},
+    chk=e=>{both(e)?start():off()},
+    /* the phone's own pinch, scroll and long-press menu would cancel the hold */
+    keep=e=>{if((t||both(e))&&e.cancelable)e.preventDefault()};
   ['touchstart','touchend','touchcancel'].forEach(n=>addEventListener(n,chk,{passive:true}));
-  V.addEventListener('contextmenu',e=>e.preventDefault());
-  V.addEventListener('mousedown',e=>{if(e.shiftKey&&!t)t=setTimeout(go,3000)});addEventListener('mouseup',off);V.addEventListener('mouseleave',off)})();
+  [document.querySelector('header'),document.querySelector('nav')].forEach(x=>x&&['touchstart','touchmove'].forEach(n=>x.addEventListener(n,keep,{passive:false})));
+  [V,B].forEach(x=>x.addEventListener('contextmenu',e=>e.preventDefault()));addEventListener('contextmenu',e=>{if(t)e.preventDefault()});
+  V.addEventListener('mousedown',e=>{if(e.shiftKey)start()});addEventListener('mouseup',off);V.addEventListener('mouseleave',off)})();
 /* a link opened on this phone */
 (()=>{const s=parseSetup(location.hash);if(!s)return;history.replaceState(null,'',location.pathname+location.search);
   if(joined()&&s.url!==syncURL())return;
@@ -2042,6 +2050,7 @@ $('#ver').textContent='v'+VERSION;
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears. */
 const NEWS=[
+ ['4.0.2',[]],
  ['4.0.1',['<b>Log together as a unit.</b> Go to Backup → Unit sync and enter your unit’s PIN. Everyone’s entries then show on everyone’s phone.','<b>Lost or changed your phone?</b> Join again with the PIN and your patients come back.','Only the person with your unit’s <b>master key</b> can delete entries, and they can bring them back.']],
  ['4.0',[]],
  ['3.9.1',['<b>Incision time</b> can’t be before the <b>WHO checklist</b> time.']],
@@ -2051,7 +2060,7 @@ const NK='sal.news',newsLi=L=>L.map(([v,x])=>`${L.length>1?`<p style="margin:0">
 function newsBox(L){dialog(`<h3 style="margin-top:0">What’s new${L.length>1?'':' in version '+L[0][0]}</h3>${newsLi(L)}<div class="row"><button class="pri" id="nwOk">Got it</button></div>`,d=>{$('#nwOk').onclick=()=>d.close()})}
 function newsDue(){try{const o=localStorage.getItem(NK);
   if(!o&&!tourSeen('unit')){localStorage.setItem(NK,VERSION);return []}   // a new user: nothing is "new" to them
-  return o?NEWS.filter(x=>newer(x[0],o)&&x[1].length).slice(0,6):NEWS.slice(0,1).filter(x=>x[1].length)}catch(e){return []}}
+  return o?NEWS.filter(x=>newer(x[0],o)&&x[1].length).slice(0,6):NEWS.filter(x=>x[1].length).slice(0,1)}catch(e){return []}}
 function newsOffer(n=0){
   if(!newsDue().length)return;
   if(locked||TS||editing||document.querySelector('dialog[open]')){if(n<400)setTimeout(()=>newsOffer(n+1),1500);return}
