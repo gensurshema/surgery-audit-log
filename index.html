@@ -338,7 +338,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','II','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.8';
+const VERSION='4.9';
 
 /* ---------- storage ---------- */
 let S;
@@ -2315,7 +2315,7 @@ const TOURS={
   {v:'pres',el:'[data-man]',t:'Units without the app',b:'For a unit that gave paper sheets, tap Enter manually and type its counts.'},
   {v:'pres',el:'#pOpd',t:'OPD days',b:'A calendar of the month, with one column for each unit\'s OPD day. Missing days and overlaps stand out. Tap a day for details. If the Sunday roster has changed, tap <b>Change the Sunday roster</b>.'},
   {v:'pres',el:'#pSl',t:'Slides at a glance',b:'Every table as it will be on the slides. Tap one to open it, so you can check it here without opening the presentation.'},
-  {v:'pres',el:'#pT',t:'Last month\'s presentation',b:'Load last month\'s final .pptx. Its numbers become the ones in brackets.'},
+  {v:'pres',el:'#pT',t:'Two earlier presentations',b:'Load last month\'s final .pptx for the layout, and the one from the same month last year for the numbers in brackets.'},
   {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos of the signed Discharge and WHO sheets.'},
   {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation, read the warnings, save it, and look through every slide before presenting.'}]};
 const newer=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
@@ -2457,6 +2457,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.9",["<b>For the presenter:</b> the numbers in brackets now come from the same month last year. Load last year’s presentation along with last month’s."]],
  ["4.8",["<b>Your unit’s Sunday OPD is now listed too,</b> by the roster order. Just type the number of patients.","<b>Not your OPD that Sunday?</b> Tap the line below the dates, choose which unit had it and which Sunday was yours. The presenter will see it.","<b>For the presenter:</b> a calendar of all OPD days. If the Sunday roster has changed, change it once and all later Sundays follow.","<b>OPD &amp; admissions now counts only patients admitted on your OPD days.</b> The others stay in all the other lists.","<b>The master key is for the month chosen at the top.</b> You can finish last month first. Enter the key once more when you choose the new month."]],
  ["4.7",["<b>OPD days are now listed for you.</b> Just type the number of patients beside each date.","<b>Only PGs can enter OPD numbers,</b> with the unit’s master key. Enter it once a month on your own phone. Two phones in a unit can use it each month.","Don’t have your unit’s master key? Contact the app developer."]],
  ["4.6",["<b>More morbidities.</b> Wound dehiscence and Seroma are in the list. For anything else, choose <b>Other</b> and type its name.","<b>Intra op USG</b> is now under New resources."]],

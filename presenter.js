@@ -7,12 +7,12 @@ const PK='sal.pres';
 let P=null;try{P=JSON.parse(localStorage.getItem(PK))}catch(e){}
 if(!P)P={month:A.today().slice(0,7),units:{}};
 const saveP=()=>{try{localStorage.setItem(PK,JSON.stringify(P))}catch(e){toast('Phone storage is full: unit files are kept only until you close the app')}};
-let tpl=null,tplFile=null,tplInfo=null,photos={},result=null,busy='';
+let tpl=null,tplFile=null,tplInfo=null,lyInfo=null,photos={},result=null,busy='';
 UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
 /* ---------- view only until the presenter key is entered (each time the app is opened) ---------- */
 let edit=false;
-const EDIT='#pF,#pT,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
+const EDIT='#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
 const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
 const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();toast('Editing is on');then&&then()},WHY);
 ['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
@@ -321,13 +321,14 @@ let chkSeen=false;
 const chkOpen=(k,bad)=>{const a=A.acOpen.chk;if(a?a===k:bad&&!chkSeen){chkSeen=true;return 'open'}return ''};
 
 /* ---------- the slides' tables, as they will be filled: same numbers and words as in the presentation ---------- */
-let tplPrev={};
+/* the numbers in brackets: the same month last year, read from that month's own presentation */
+let lyPrev={};const lastYear=m=>(+m.slice(0,4)-1)+m.slice(4),lyOf=k=>k in lyPrev?lyPrev[k]:'?';
 function readPrev(deck){const o={};deck.slides.forEach(sl=>{const T=norm([titleOf(sl),shapeText(sl)].join(' '));An(sl.doc,'tbl').forEach(tbl=>{const rows=rowsOf(tbl);if(!rows.length)return;const H=rows[0].map(textOf),c=norm(H.join(' | ')).includes('CLASSIFICATION');if(!c&&!T.includes('ENDOSCOP'))return;
   rows.slice(1).forEach(r=>{const l=norm(textOf(r[0])),k=(c?'c|':'e|')+(isTotal(l)?'T':c?l:scKey(l)||l);r.forEach((x,i)=>{const u=i&&(isTotal(H[i])?'T':unitOf(H[i]));if(u)o[k+'|'+u]=firstNum(textOf(x))})})})});return o}
 const scKey=l=>l.includes('UGI')||l.includes('ENDO')?'UGI scopy':l.includes('COLON')?'Colonoscopy':l.includes('SIGMOID')?'Sigmoidoscopy':null;
 function morbLines(u,r){const mo=slideMorb(u,r.morb),L=[];Object.entries(mo).forEach(([t,l])=>{const g=l.filter(x=>x.cd||x.sh).map(x=>`(Clavien Dindo Grade ${x.cd||'-'}${x.sh?', Southampton Grade '+x.sh:''})`);const note=r.morbNote&&r.morbNote[t];L.push(`${t.toUpperCase()}: ${l.length}${g.length?' '+g.join(' '):''}${note?' '+note:''}`)});return L}
 function slideTables(){const R={};UNITS.forEach(u=>R[u]=RU(u));const has1=UNITS.filter(u=>R[u]),tot=f=>has1.reduce((a,u)=>a+f(R[u]),0),val=(u,f)=>R[u]?f(R[u]):'?',morbN=r=>Object.values(r.morb).reduce((a,x)=>a+x.length,0);
-  const pv=(n,k)=>k in tplPrev?`${n} (${tplPrev[k]})`:n,cols=(L,p,f)=>L.map(([k,lab])=>[lab,...UNITS.map(u=>R[u]?pv(f(R[u],k),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|${u}`):'?'),pv(tot(r=>f(r,k)),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|T`)]);
+  const pv=(n,k)=>tpl||lyInfo?`${n} (${lyOf(k)})`:n,cols=(L,p,f)=>L.map(([k,lab])=>[lab,...UNITS.map(u=>R[u]?pv(f(R[u],k),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|${u}`):'?'),pv(tot(r=>f(r,k)),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|T`)]);
   const rows=fs=>[...UNITS.map(u=>[u,...fs.map(f=>val(u,f))]),['Total',...fs.map(tot)]],num=n=>n===1?'1':String(n),uh=['Unit'];
   const inc=usgIn()&&(usgN().length||tplUsg),RS=RESOURCES.filter(k=>k!==USG||inc),pn=(r,ks)=>ks.reduce((a,k)=>a+(r.pkg[k]||[]).length,0);
   const T=[{k:'mo',t:'Morbidity',n:tot(morbN),head:['Unit','Morbidities','Total'],rows:UNITS.map(u=>[u,R[u]?morbLines(u,R[u]).join('\n')||'NIL':'?',val(u,morbN)])},
@@ -342,7 +343,7 @@ function slideTables(){const R={};UNITS.forEach(u=>R[u]=RU(u));const has1=UNITS.
   const cost=PKMAP.map(([,ks])=>({t:ks[0].replace(/ –.*/,''),n:tot(r=>pn(r,ks)),head:['Unit','Patients',...(ks.length===2?['Unilateral','Bilateral']:['Cost'])],rows:UNITS.map(u=>{if(!R[u])return [u,'?',...ks.map(()=>'?')];const l=ks.map(k=>R[u].pkg[k]||[]);return [u,pn(R[u],ks)||'Nil',...l.map(costLines)]})}));
   T.splice(8,0,{k:'co',t:'Cost slides',n:cost.reduce((a,x)=>a+x.n,0),sub:cost});return T}
 let tplUsg=false;
-function slidesBox(){const tb=x=>`<div class="scroll"><table class="slt ${x.head.length===8&&!x.head[0]?'wd':''}"><thead><tr>${x.head.map((h,i)=>`<th class="${x.rows.every(r=>/^\d+( \(\d+\))?$|^\?$/.test(String(r[i])))?'n':''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${r.map(c=>`<td class="${/^\d+( \(\d+\))?$|^\?$/.test(String(c))?'n':''}">${esc(x.head.length>7?String(c).replace(' (','\n('):String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function slidesBox(){const tb=x=>`<div class="scroll"><table class="slt ${x.head.length===8&&!x.head[0]?'wd':''}"><thead><tr>${x.head.map((h,i)=>`<th class="${x.rows.every(r=>/^\d+( \((\d+|\?)\))?$|^\?$/.test(String(r[i])))?'n':''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${r.map(c=>`<td class="${/^\d+( \((\d+|\?)\))?$|^\?$/.test(String(c))?'n':''}">${esc(x.head.length>7?String(c).replace(' (','\n('):String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const issue={op:opdTally().L.length};
   return `<div id="pSl">${slideTables().map(x=>`<details class="sub-item" data-acc="sl" data-k="${x.k}" ${A.acOpen.sl===x.k?'open':''}><summary><b>${x.t}</b> · ${x.n}${issue[x.k]?' <span class="tag w">OPD days to check</span>':''}</summary>
     ${x.sub?(x.sub.filter(c=>c.n).map(c=>`<h4>${esc(c.t)} · ${c.n}</h4>${tb({...c,rows:c.rows.filter(r=>r[1]!=='Nil')})}`).join('')||'<p>Nil</p>')+(x.sub.some(c=>!c.n)?`<p class="note keep"><b>None in any unit so far:</b> ${x.sub.filter(c=>!c.n).map(c=>esc(c.t)).join(', ')}</p>`:''):tb(x)}
@@ -398,14 +399,14 @@ function usgColumn(tbl,inc){const rows=rowsOf(tbl),H=rows[0],at=H.findIndex(c=>i
   else{rows.forEach(r=>r[at].parentNode.removeChild(r[at]));grid.removeChild(G[at])}
   const N=kids(grid,'gridCol'),S=N.reduce((a,g)=>a+ +g.getAttribute('w'),0);let sum=0;
   N.forEach((g,i)=>{const w=i===N.length-1?W-sum:Math.round(+g.getAttribute('w')*W/S);sum+=w;g.setAttribute('w',w)});return true}
-/* last month's own figures become this month's bracketed ones: do its rows and columns add up? */
+/* last year's own figures become the bracketed ones: do its rows and columns add up? */
 function addUp(deck){const out=[],num=c=>{const t=norm(textOf(c));return /^\d/.test(t)?firstNum(t):/^(NIL|-|)$/.test(t)?0:null},say=(sl,what,a,b)=>out.push(`Slide ${deck.slides.indexOf(sl)+1}, ${what}: the units add up to ${a}, but the total says ${b}.`);
   let col=null;
-  const down=(sl,H,r)=>{if(!col)return;H.forEach((h,i)=>{if(i&&col[i]!==null&&num(r[i])!==null&&num(r[i])!==col[i])out.push(`Slide ${deck.slides.indexOf(sl)+1}, ${isTotal(h)?'grand total':unitOf(h)?'Unit '+unitOf(h):h}: the rows add up to ${col[i]}, but the total says ${num(r[i])}.`)});col=null};
+  const down=(sl,H,r)=>{if(!col)return;H.forEach((h,i)=>{if(i&&col[i]!==null&&num(r[i])!==null&&num(r[i])!==col[i])out.push(`Slide ${deck.slides.indexOf(sl)+1}, ${isTotal(h)?'grand total':unitOf(h)?'Unit '+unitOf(h):h.trim()}: the rows add up to ${col[i]}, but the total says ${num(r[i])}.`)});col=null};
   deck.slides.forEach(sl=>{const T=norm([titleOf(sl),shapeText(sl)].join(' '));An(sl.doc,'tbl').forEach(tbl=>{const rows=rowsOf(tbl);if(!rows.length)return;
     const H=rows[0].map(textOf),cls=norm(H.join(' | ')).includes('CLASSIFICATION');if(!cls&&!T.includes('ENDOSCOP'))return;
     const ti=H.findIndex((h,i)=>i&&isTotal(h));if(!cls||!col)col=H.map(()=>0);
-    rows.slice(1).forEach(r=>{const lab=textOf(r[0]).replace(/\s+/g,' ').trim();if(!lab||r.length!==H.length)return;const v=r.map(num),us=H.map((h,i)=>i&&i!==ti&&unitOf(h)?i:0).filter(Boolean);
+    rows.slice(1).forEach(r=>{const lab=textOf(r[0]).replace(/\s+/g,' ').trim();if(!lab||r.length!==H.length)return;const v=r.map(num),us=H.map((h,i)=>i&&i!==ti&&h.trim()?i:0).filter(Boolean);
       if(ti>0&&v[ti]!==null&&us.every(i=>v[i]!==null)){const a=us.reduce((x,i)=>x+v[i],0);if(a!==v[ti])say(sl,isTotal(lab)?'total row':lab,a,v[ti])}
       if(isTotal(lab))down(sl,H,r);else if(col)v.forEach((x,i)=>{if(col[i]!==null&&col[i]!==undefined)col[i]=x===null?null:col[i]+x})})})});
   return out}
@@ -449,13 +450,14 @@ function view(){
   <div class="scroll"><table><thead><tr><th></th>${loaded.map(u=>`<th class="n">${u}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
   ${[['Morbidities',morbN],['OT cases',r=>r.otTotal],['Scopies',scN],['Minor cases',r=>r.minor.ip+r.minor.op],['Admissions on OPD days',r=>r.adm],['Discharges',r=>r.dis.length]].map(([l,f])=>`<tr><td>${l}</td>${loaded.map(u=>`<td class="n">${f(C[u].r)}</td>`).join('')}<td class="n"><b>${sum(f)}</b></td></tr>`).join('')}
   </tbody></table></div>
-  <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it.${tpl?' Last month’s numbers are in brackets.':' Load last month’s presentation below to see its numbers in brackets.'}</p>
+  <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it.${lyInfo?` ${esc(mLabel(lastYear(P.month)))} is in brackets.`:` Load the ${esc(mLabel(lastYear(P.month)))} presentation below to see its numbers in brackets.`}</p>
   ${slidesBox()}`:''}
 
-  <h3>4 · Last month's presentation</h3>
-  <p class="note">Load the final presentation from last month (${esc(mLabel(prevMonth(P.month)))}). Its layout is kept exactly; only the numbers and text change, and last month's numbers become the ones in brackets.</p>
-  <label class="f">Presentation file (.pptx)<input type="file" id="pT" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label>
-  ${tplInfo?`<p>${esc(tplInfo.name)} · ${tplInfo.slides} slides · title says <b>${esc(tplInfo.title)}</b></p>${tplInfo.warn||tplInfo.sums.length?`<div class="warn" id="pSum">${tplInfo.warn?`<p>${esc(tplInfo.warn)}</p>`:''}${tplInfo.sums.length?`<b>${tplInfo.sums.length} total${tplInfo.sums.length>1?'s':''} in last month’s presentation ${tplInfo.sums.length>1?'do':'does'} not add up.</b> These become the bracketed numbers. Correct them in that file and load it again, or correct the brackets afterwards.<ul>${tplInfo.sums.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>`:''}`:''}
+  <h3>4 · Two earlier presentations</h3>
+  <label class="f"><b>Last month: ${esc(mLabel(prevMonth(P.month)))}</b><span class="note keep" style="display:block;margin:2px 0 6px">For the layout, which is kept exactly.</span><input type="file" id="pT" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label>
+  ${tplInfo?`<p style="overflow-wrap:anywhere">✓ ${esc(tplInfo.name)} · ${tplInfo.slides} slides · title says <b>${esc(tplInfo.title)}</b></p>${tplInfo.warn?`<div class="warn"><p>${esc(tplInfo.warn)}</p></div>`:''}`:''}
+  <label class="f" style="margin-top:14px"><b>Same month last year: ${esc(mLabel(lastYear(P.month)))}</b><span class="note keep" style="display:block;margin:2px 0 6px">For the numbers in brackets (endoscopies and OT cases).</span><input type="file" id="pY" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label>
+  ${lyInfo?`<p style="overflow-wrap:anywhere">✓ ${esc(lyInfo.name)} · title says <b>${esc(lyInfo.title)}</b></p>${lyInfo.warn||lyInfo.sums.length?`<div class="warn" id="pSum">${lyInfo.warn?`<p>${esc(lyInfo.warn)}</p>`:''}${lyInfo.sums.length?`<b>${lyInfo.sums.length} total${lyInfo.sums.length>1?'s':''} in last year’s presentation ${lyInfo.sums.length>1?'do':'does'} not add up.</b> These become the bracketed numbers. Correct them in that file and load it again, or correct the brackets afterwards.<details><summary>Show them</summary><ul>${lyInfo.sums.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}</div>`:''}`:tpl?`<p class="note keep">Not loaded: the brackets will show (?).</p>`:''}
 
   <h3>5 · Photos of signed sheets</h3>
   <p class="note">Optional. Add each unit's photos of the signed Discharge time and WHO checklist sheets, and they replace last month's photos. A unit without new photos keeps last month's, and you are warned.</p>
@@ -479,7 +481,7 @@ function bind(){
   document.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{calD=b.dataset.cd;document.querySelectorAll('[data-cd]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#calT').textContent=b.getAttribute('aria-label')});
   if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;re();toast('View only')};
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
-  $('#pM').onchange=e=>{if(e.target.value){P.month=e.target.value;saveP();result=null;re()}};
+  $('#pM').onchange=e=>{if(e.target.value){if(e.target.value!==P.month&&(tpl||lyInfo)){tpl=tplFile=tplInfo=lyInfo=null;lyPrev={};tplUsg=false;toast('Load the two earlier presentations for this month')}P.month=e.target.value;saveP();result=null;re()}};
   $('#pF').onchange=async e=>{
     let n=0;const bad=[];
     for(const f of e.target.files){try{const d=JSON.parse(await f.text());if(d.kind!=='surgery-audit-month'){bad.push(f.name);continue}
@@ -506,8 +508,14 @@ function bind(){
     try{tpl=await JSZip.loadAsync(f);tplFile=f;const deck=await openDeck(tpl);
       const title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'';
       const pm=prevMonth(P.month),want=MN[+pm.slice(5)-1].toUpperCase();
-      tplPrev=readPrev(deck);tplUsg=deck.slides.some(sl=>An(sl.doc,'tbl').some(t=>rowsOf(t)[0].some(c=>isUsg(textOf(c)))));tplInfo={name:f.name,sums:addUp(deck),slides:deck.slides.length,title,warn:title.includes(want)?'':`The title slide doesn't mention ${want}. Bracketed numbers are copied from this file, so it should be last month's final presentation.`};
-    }catch(err){tpl=null;tplInfo=null;tplPrev={};tplUsg=false;toast('Could not open that presentation')}
+      tplUsg=deck.slides.some(sl=>An(sl.doc,'tbl').some(t=>rowsOf(t)[0].some(c=>isUsg(textOf(c)))));tplInfo={name:f.name,slides:deck.slides.length,title,warn:title.includes(want)?'':`The title slide doesn't mention ${want}. This should be last month's final presentation.`};
+    }catch(err){tpl=null;tplInfo=null;tplUsg=false;toast('Could not open that presentation')}
+    busy='';result=null;re()};
+  $('#pY').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy='Reading presentation…';re();
+    try{const deck=await openDeck(await JSZip.loadAsync(f)),title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'',ly=lastYear(P.month),want=MN[+ly.slice(5)-1].toUpperCase()+' '+ly.slice(0,4),o=readPrev(deck);
+      if(!Object.keys(o).length)throw new Error('no tables');
+      lyPrev=o;lyInfo={month:P.month,name:f.name,sums:addUp(deck),title,warn:title.includes(want.split(' ')[0])&&title.includes(ly.slice(0,4))?'':`The title slide doesn't say ${want}. The numbers in brackets are copied from this file, so check that it is the right one.`};
+    }catch(err){lyPrev={};lyInfo=null;toast('Could not read the endoscopy and OT tables in that presentation')}
     busy='';result=null;re()};
   document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');photos[u][k]=[...i.files];result=null;re()});
   const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';re();
@@ -572,7 +580,7 @@ const RM={I:0,II:1,III:2,IV:3,V:4,VI:5};
 function unitOf(s){s=norm(s).replace(/^UNITS?\s*[-:]?\s*/,'').replace(/[).]/g,'').trim();if(s in RM)return UNITS[RM[s]];if(/^[1-6]$/.test(s))return UNITS[+s-1];return null}
 const isTotal=s=>/^TOTAL/.test(norm(s));
 const firstNum=s=>{const m=String(s).match(/\d+/);return m?+m[0]:0};
-const withPrev=(n,old)=>`${n} (${firstNum(old)})`;
+const withPrev=(n,k)=>`${n} (${lyOf(k)})`;
 
 /* ---------- what each slide needs ---------- */
 const PKMAP=[[/ROBOTIC CHOLECYSTECTOMY/,['Robotic cholecystectomy']],[/LAPAROSCOPIC CHOLECYSTECTOMY/,['Laparoscopic cholecystectomy']],
@@ -591,7 +599,9 @@ async function build(){
   const missing=UNITS.filter(u=>!R[u]);if(missing.length)warn.push(`No data for Unit ${missing.join(', ')}: shown as “?”.`);
   othList().filter(x=>othSet(x.k)===undefined).forEach(x=>warn.push(`Unit ${x.u}: “${x.t}” is on the slide as Other. To show it by name, choose it under Checks.`));
   opdTally().L.forEach(x=>warn.push(`OPD days: ${x}.`));
-  tplInfo.sums.forEach(x=>warn.push(`Brackets, last month's file: ${x}`));
+  if(!lyInfo)warn.push(`The ${mLabel(lastYear(P.month))} presentation was not loaded, so the brackets show (?). Load it above, or type them by hand.`);
+  else{if(lyInfo.warn)warn.push(lyInfo.warn);lyInfo.sums.forEach(x=>warn.push(`Brackets, last year's file: ${x}`))}
+  const noLy=new Set(),pr=(n,k)=>{if(lyInfo&&!(k in lyPrev))noLy.add(k.split('|')[1]==='T'?'Total':k.split('|')[1]);return withPrev(n,k)};
   const val=(u,f)=>R[u]?f(R[u]):'?';
   const tot=f=>UNITS.reduce((a,u)=>a+(R[u]?f(R[u]):0),0);
   const mark=sl=>sl.changed=true;
@@ -630,12 +640,12 @@ async function build(){
         rows.slice(1).forEach(r=>{const lab=norm(textOf(r[0]));
           const key=isTotal(lab)?'T':OT_CLASSES.find(c=>norm(c)===lab);if(!key){if(lab)left(sl,`“${lab}”`);return}
           const f=key==='T'?(x=>x.otTotal-x.otUnclassified):(x=>x.ot[key]);
-          r.forEach((c,i)=>{if(!i)return;const u=cols[i];if(u==='T')setCell(c,withPrev(tot(f),textOf(c)));else if(u)setCell(c,R[u]?withPrev(f(R[u]),textOf(c)):'?')})});mark(sl);
+          r.forEach((c,i)=>{if(!i)return;const u=cols[i];const k=`c|${key==='T'?'T':lab}|${u}`;if(u==='T')setCell(c,pr(tot(f),k));else if(u)setCell(c,R[u]?pr(f(R[u]),k):'?')})});mark(sl);
       }else if(T.includes('ENDOSCOP')){
         rows.slice(1).forEach(r=>{const lab=norm(textOf(r[0]));
           const key=isTotal(lab)?'T':lab.includes('UGI')||lab.includes('ENDO')?'UGI scopy':lab.includes('COLON')?'Colonoscopy':lab.includes('SIGMOID')?'Sigmoidoscopy':null;if(!key){if(lab)left(sl,`“${lab}”`);return}
           const f=key==='T'?(x=>SCOPIES.reduce((a,s)=>a+x.scopy[s].total,0)):(x=>x.scopy[key].total);
-          r.forEach((c,i)=>{if(!i)return;const u=cols[i];if(u==='T')setCell(c,withPrev(tot(f),textOf(c)));else if(u)setCell(c,R[u]?withPrev(f(R[u]),textOf(c)):'?')})});mark(sl);
+          r.forEach((c,i)=>{if(!i)return;const u=cols[i];const k=`e|${key}|${u}`;if(u==='T')setCell(c,pr(tot(f),k));else if(u)setCell(c,R[u]?pr(f(R[u]),k):'?')})});mark(sl);
       }else if(H.includes('IP PATIENTS')){
         const fs=[x=>x.minor.ip,x=>x.minor.op,x=>x.minor.ip+x.minor.op];
         byUnitRows((r,u)=>fs.forEach((f,i)=>r[i+1]&&setCell(r[i+1],u==='T'?tot(f):val(u,f))));
@@ -675,6 +685,7 @@ async function build(){
     });
   });
 
+  if(noLy.size)warn.push(`Last year's presentation has no number for some boxes in: ${[...noLy].join(', ')}. Those brackets show (?).`);
   A.PACKAGES.slice(1).filter(k=>!pkSeen.has(k)).forEach(k=>{const n=tot(x=>(x.pkg[k]||[]).length);if(n)warn.push(`${k}: ${n} patient${n>1?'s':''}, but last month's presentation has no slide for it. Add one by hand.`)});
 
   /* photo sections */
