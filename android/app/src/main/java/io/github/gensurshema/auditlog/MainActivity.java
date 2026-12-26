@@ -5,18 +5,22 @@ import android.app.DownloadManager;
 import android.database.Cursor;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.provider.Settings;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
-import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -147,6 +151,34 @@ public class MainActivity extends Activity {
         return u;
     }
 
+    /** The crispest effect this phone can make: composed clicks, else its built-in clicks, else timed pulses. */
+    static VibrationEffect effect(Vibrator v, String kind, boolean strong) {
+        boolean ok = "ok".equals(kind), bad = "bad".equals(kind), tap = "tap".equals(kind);
+        if (Build.VERSION.SDK_INT >= 30) {
+            final int click = VibrationEffect.Composition.PRIMITIVE_CLICK;
+            if (v.areAllPrimitivesSupported(click)) {
+                float k = strong ? 1f : 0.55f;
+                VibrationEffect.Composition c = VibrationEffect.startComposition();
+                if (ok) c.addPrimitive(click, 0.6f * k).addPrimitive(click, k, 90);
+                else if (bad) c.addPrimitive(click, k).addPrimitive(click, k, 70).addPrimitive(click, k, 70);
+                else c.addPrimitive(click, (tap ? 1f : 0.6f) * k);
+                return c.compose();
+            }
+            if (!ok && !bad && v.areAllEffectsSupported(VibrationEffect.EFFECT_TICK, VibrationEffect.EFFECT_CLICK,
+                    VibrationEffect.EFFECT_HEAVY_CLICK) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES) {
+                return VibrationEffect.createPredefined(tap
+                        ? (strong ? VibrationEffect.EFFECT_HEAVY_CLICK : VibrationEffect.EFFECT_CLICK)
+                        : (strong ? VibrationEffect.EFFECT_CLICK : VibrationEffect.EFFECT_TICK));
+            }
+        }
+        /* a simple motor needs about 20 ms before it can be felt at all */
+        long n = strong ? 28 : 18;
+        int amp = v.hasAmplitudeControl() ? (strong ? 255 : 150) : VibrationEffect.DEFAULT_AMPLITUDE;
+        if (ok) return VibrationEffect.createWaveform(new long[]{0, n, 80, n + 12}, new int[]{0, amp, 0, amp}, -1);
+        if (bad) return VibrationEffect.createWaveform(new long[]{0, n + 6, 65, n + 6, 65, n + 6}, new int[]{0, amp, 0, amp, 0, amp}, -1);
+        return VibrationEffect.createOneShot(tap ? n + 8 : n, amp);
+    }
+
     /** Download the new APK with the system downloader, then open Android's installer. */
     void downloadAndInstall(String url) {
         if (!getPackageManager().canRequestPackageInstalls()) {
@@ -192,16 +224,30 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
-        /** One of the phone's own touch effects. Follows the phone's touch vibration setting; needs no permission. */
+        /** Kept for a saved copy of the web app from version 4.16. */
         @JavascriptInterface
-        public void haptic(String kind) {
-            final boolean r = Build.VERSION.SDK_INT >= 30;
-            final int k;
-            if ("ok".equals(kind)) k = r ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
-            else if ("bad".equals(kind)) k = r ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS;
-            else if ("tap".equals(kind)) k = HapticFeedbackConstants.VIRTUAL_KEY;
-            else k = HapticFeedbackConstants.CONTEXT_CLICK;
-            runOnUiThread(() -> web.performHapticFeedback(k));
+        public void haptic(String kind) { buzz(kind, true); }
+
+        /**
+         * A short touch effect: tick, back, tap, ok or bad. Drives the motor directly instead of performHapticFeedback,
+         * which many phones mute or weaken; the app has its own Off / Light / Strong setting. Runs on the bridge's
+         * own thread, so a busy screen does not delay it.
+         */
+        @JavascriptInterface
+        public void buzz(String kind, boolean strong) {
+            try {
+                Vibrator v = Build.VERSION.SDK_INT >= 31
+                        ? ((VibratorManager) getSystemService(VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
+                        : (Vibrator) getSystemService(VIBRATOR_SERVICE);
+                if (v == null || !v.hasVibrator()) return;
+                VibrationEffect e = effect(v, String.valueOf(kind), strong);
+                if (Build.VERSION.SDK_INT >= 33) {
+                    v.vibrate(e, new VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_MEDIA).build());
+                } else {
+                    v.vibrate(e, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                }
+            } catch (Exception ex) { /* a phone that refuses: no vibration, and the tap still works */ }
         }
 
         /** This app's version number (the GitHub release number it was built from). */

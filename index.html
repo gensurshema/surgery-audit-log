@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.16';
+const VERSION='4.17';
 
 /* ---------- storage ---------- */
 let S;
@@ -429,24 +429,29 @@ function toast(t,act){if(T_BAD.test(t))hap('bad');else if(T_OK.test(t))hap('ok')
   if(!was)anim(e,[{transform:'translate(-50%,24px) scale(.9)',opacity:0},{transform:'translate(-50%,0) scale(1)',opacity:1}],{duration:280});
   function hide(now){clearTimeout(toast.t);if(now){e.style.display='none';return}const a=anim(e,[{transform:'translate(-50%,0)',opacity:1},{transform:'translate(-50%,16px) scale(.96)',opacity:0}],{duration:200,easing:'ease-in'});if(a)a.onfinish=()=>e.style.display='none';else e.style.display='none'}
   toast.t=setTimeout(()=>hide(),act?5000:2600)}
-/* haptics: a light tick for tabs, chips and small buttons, a click for main buttons, a double for done, a heavier one for
-   "fix this". The Android app uses the phone's own system effects, a browser on Android the vibration motor, and an iPhone the
-   click of its own on/off switch (Safari has nothing else). One action gives one effect: the strongest asked for wins. */
-const HAP=(()=>{const RK={tick:1,back:1,tap:2,ok:3,bad:4},PT={tick:8,back:8,tap:13,ok:[10,70,18],bad:[22,60,22]},touch=navigator.maxTouchPoints>0;
-  const br=()=>window.AndroidBridge&&typeof AndroidBridge.haptic==='function',ios=touch&&!navigator.vibrate&&'switch' in HTMLInputElement.prototype;
-  const can=()=>!!(br()||!window.AndroidBridge&&touch&&navigator.vibrate||ios);
-  let on=true,q='',last=0;try{on=localStorage.getItem('sal.hap')!=='0'}catch(e){}
+/* haptics: a light tick for tabs, chips and small buttons, a click for main buttons, a double for done, a triple for
+   "fix this". The Android app drives the phone's motor itself (buzz; its version 1.3 had haptic, which many phones mute), a browser on
+   Android has the plain motor, and an iPhone the click of its own on/off switch. One action gives one effect: the strongest wins. */
+const HAP=(()=>{const RK={tick:1,back:1,tap:2,ok:3,bad:4},touch=navigator.maxTouchPoints>0,A=window.AndroidBridge,fn=n=>!!A&&typeof A[n]==='function',
+    PT={l:{tick:8,back:8,tap:13,ok:[10,70,18],bad:[18,60,18,60,18]},s:{tick:14,back:14,tap:22,ok:[14,70,28],bad:[28,55,28,55,28]}};
+  const ios=touch&&!navigator.vibrate&&'switch' in HTMLInputElement.prototype,can=()=>!!(fn('buzz')||fn('haptic')||!A&&touch&&navigator.vibrate||ios);
+  let lv='s',q='',cur='',last=0;try{const v=localStorage.getItem('sal.hap');lv=v==='0'||v==='l'?v:'s'}catch(e){}
   const sw=()=>{const l=document.createElement('label'),i=document.createElement('input');l.hidden=true;l.setAttribute('aria-hidden','true');i.type='checkbox';i.setAttribute('switch','');l.append(i);
     l.addEventListener('click',e=>e.stopPropagation());i.addEventListener('change',e=>e.stopPropagation());document.head.append(l);l.click();l.remove()};
-  const play=k=>{try{if(br())AndroidBridge.haptic(k);else if(ios){sw();if(k==='ok'||k==='bad')setTimeout(sw,110)}else navigator.vibrate(PT[k])}catch(e){}};
-  const hap=k=>{if(!on||!can()||Date.now()-last>15000)return;   // only as the answer to a touch, never by itself
-    if(!q)setTimeout(()=>{const x=q;q='';if(on)play(x)},0);if(!q||RK[k]>RK[q])q=k};
+  const play=k=>{if(lv==='0')return;try{if(fn('buzz'))A.buzz(k,lv==='s');else if(fn('haptic'))A.haptic(k);else if(ios){sw();if(k==='ok'||k==='bad')setTimeout(sw,110)}else navigator.vibrate(PT[lv][k])}catch(e){}};
+  /* now: at once, before the next screen is drawn. Otherwise after it, for buttons whose result (saved, or fix this) is felt instead */
+  const hap=(k,now)=>{if(lv==='0'||!can()||Date.now()-last>15000)return;   // only as the answer to a touch, never by itself
+    if(now){play(k);cur=k;setTimeout(()=>{cur=''},0);return}
+    if(!q){const c=cur;setTimeout(()=>{const x=q;q='';if(!c||RK[x]>RK[c])play(x)},0)}if(!q||RK[k]>RK[q])q=k};
   ['touchstart','pointerdown','keydown'].forEach(n=>document.addEventListener(n,()=>{last=Date.now()},{capture:true,passive:true}));
   document.addEventListener('click',e=>{if(!e.isTrusted||!e.target.closest)return;const b=e.target.closest('button,summary,.pt,a[href]');
     if(!b||b.disabled||b.closest('nav')&&b.getAttribute('aria-current')==='true')return;
-    hap(b.matches('.pri,.dan')?'tap':/^←|^(Close|Cancel|Back)$/.test(b.textContent.trim())?'back':'tick')},true);
-  document.addEventListener('change',e=>{if(e.isTrusted&&e.target.matches('input[type=checkbox]:not([switch]),input[type=radio],select'))hap('tick')},true);
-  return {hap,can,on:()=>on,set:v=>{on=v;try{localStorage.setItem('sal.hap',v?'1':'0')}catch(e){}if(v)hap('ok')}}})();
+    if(b.matches('.pri,.dan'))hap('tap',b.matches('#add,#hpN,[data-hl]'));else hap(/^←|^(Close|Cancel|Back)$/.test(b.textContent.trim())?'back':'tick',true)},true);
+  document.addEventListener('change',e=>{if(e.isTrusted&&e.target.matches('input[type=checkbox]:not([switch]),input[type=radio]:not([name=hapL]),select'))hap('tick',true)},true);
+  const opt=()=>{const old=A&&!fn('buzz')?'<p class="note keep">For a better feel, update the Android app: <b>Check for updates</b>, above.</p>':'';if(!can()&&!old)return '';
+    return `<h2>Vibration</h2>${can()?`<div class="chk yn" style="margin:8px 0" role="radiogroup" aria-label="Vibration">${(ios||old?[['0','Off'],['s','On']]:[['0','Off'],['l','Light'],['s','Strong']]).map(([v,t])=>`<label><input type="radio" name="hapL" value="${v}" ${lv===v||v==='s'&&lv==='l'&&(ios||old)?'checked':''}>${t}</label>`).join('')}</div>`:''}${old}`};
+  const bind=()=>document.querySelectorAll('[name=hapL]').forEach(r=>r.onchange=()=>{lv=r.value;try{localStorage.setItem('sal.hap',lv)}catch(e){}hap('ok')});
+  return {hap,opt,bind}})();
 const hap=HAP.hap;
 /* undo for deletes: put the record back and forget its deletion marker */
 function undoable(kind,rec,label){if(!rec){toast(label);return}const at=S[kind].length;
@@ -2433,7 +2438,7 @@ function vMore(){
   <button type="button" id="fbGo">Give feedback</button>
   <p class="note keep" id="fbW">${fbWait()}</p>
   ${betaHTML()}
-  ${HAP.can()?`<h2>Vibration</h2><div class="chk" style="margin:8px 0"><label><input type="checkbox" id="hapT" ${HAP.on()?'checked':''}>Vibrate when I tap</label></div>`:''}
+  ${HAP.opt()}
   <h2>Sample data</h2>
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
@@ -2443,7 +2448,7 @@ function vMore(){
 }
 function bindMore(){
   $('#advT').onclick=()=>{SIMPLE=!SIMPLE;try{localStorage.setItem('sal.simple',SIMPLE?'1':'0')}catch(e){}render();const a=$('#advT');a.scrollIntoView({block:'center'});a.focus({preventScroll:true});toast(SIMPLE?'Explanations hidden':'Explanations shown on every page')};
-  $('#bk').onclick=doBackup;$('#fbGo').onclick=fbOpen;bindBeta();{const h=$('#hapT');if(h)h.onchange=()=>HAP.set(h.checked)}
+  $('#bk').onclick=doBackup;$('#fbGo').onclick=fbOpen;bindBeta();HAP.bind();
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   bindCloud();
   const i2=$('#instGo2');if(i2)i2.onclick=doInstall;
@@ -2645,6 +2650,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.17",["<b>Better vibration.</b> Quicker and clearer, with a choice of Light or Strong in More → Vibration. In the Android app, install the app update to feel it."]],
  ["4.16",["<b>Feel each tap.</b> A light click for buttons and going back, a double for saved, a stronger one when something needs fixing. Turn it off in More → Vibration."]],
  ["4.15",["<b>See how it works.</b> Tap <b>?</b> beside any section for a short example. All the guides are in More.","<b>Fill the morbidity sheet step by step.</b> Month report shows one section at a time, in slide order. Verify it, enter it in the sheet and tap Entered.","<b>Fewer popups.</b> What’s new and the walkthrough open only when you ask. They are in <b>More</b>, the new name of the Backup tab."]],
  ["4.14",["<b>Standard lymph node yield:</b> every number now has a link to its paper. Read it before you use the number, so you can justify it when staff ask. Numbers from studies only are listed separately as not agreed."]],
