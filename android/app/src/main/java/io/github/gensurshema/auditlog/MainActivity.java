@@ -5,6 +5,7 @@ import android.app.DownloadManager;
 import android.database.Cursor;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -55,6 +56,7 @@ public class MainActivity extends Activity {
 
     WebView web;
     ValueCallback<Uri[]> fileCb;
+    long backAsked;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -136,8 +138,20 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        /* a press while the page is still answering the last one is ignored, unless the page has stopped answering */
+        long now = SystemClock.uptimeMillis();
+        if (backAsked != 0) {
+            if (now - backAsked > 1500) { backAsked = 0; super.onBackPressed(); }
+            return;
+        }
+        backAsked = now;
+        web.evaluateJavascript("(function(){try{return window.AUDIT&&AUDIT.back?!!AUDIT.back():'none'}catch(e){return false}})()", r -> {
+            if (backAsked == 0) return;
+            backAsked = 0;
+            if ("true".equals(r)) return;                             // the page went back one step
+            if (!"false".equals(r) && web.canGoBack()) web.goBack();  // not the app's page, or an older copy of it
+            else MainActivity.super.onBackPressed();
+        });
     }
 
     Uri write(Uri collection, String folder, String name, String mime, byte[] data) throws Exception {

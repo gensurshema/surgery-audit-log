@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.17';
+const VERSION='4.18';
 
 /* ---------- storage ---------- */
 let S;
@@ -451,7 +451,7 @@ const HAP=(()=>{const RK={tick:1,back:1,tap:2,ok:3,bad:4},touch=navigator.maxTou
   const opt=()=>{const old=A&&!fn('buzz')?'<p class="note keep">For a better feel, update the Android app: <b>Check for updates</b>, above.</p>':'';if(!can()&&!old)return '';
     return `<h2>Vibration</h2>${can()?`<div class="chk yn" style="margin:8px 0" role="radiogroup" aria-label="Vibration">${(ios||old?[['0','Off'],['s','On']]:[['0','Off'],['l','Light'],['s','Strong']]).map(([v,t])=>`<label><input type="radio" name="hapL" value="${v}" ${lv===v||v==='s'&&lv==='l'&&(ios||old)?'checked':''}>${t}</label>`).join('')}</div>`:''}${old}`};
   const bind=()=>document.querySelectorAll('[name=hapL]').forEach(r=>r.onchange=()=>{lv=r.value;try{localStorage.setItem('sal.hap',lv)}catch(e){}hap('ok')});
-  return {hap,opt,bind}})();
+  return {hap,opt,bind,back:()=>{last=Date.now();hap('back',true)}}})();
 const hap=HAP.hap;
 /* undo for deletes: put the record back and forget its deletion marker */
 function undoable(kind,rec,label){if(!rec){toast(label);return}const at=S[kind].length;
@@ -2584,6 +2584,18 @@ function goBack(){
   const b=view==='bills'?$('#bBack'):view==='dups'?$('#dBack'):view==='trace'?$('#tcB'):null;
   if(b)b.click();else if(PARENT[view]){view=PARENT[view];render()}
 }
+/* the phone's own Back, asked by the Android app: undoes one thing and says true. False: nothing left to go back to, the app may close */
+function phoneBack(){
+  if(locked)return false;
+  const D=$('#dlg').open?$('#dlg'):document.querySelector('dialog[open]');
+  if(D&&$('#dtOk')&&D.contains($('#dtOk')))return false;   // the monthly notice is not dismissed by Back: it comes again
+  if(document.getElementById('pop'))window.hidePop();
+  else if(D){if(D.dispatchEvent(new Event('cancel',{cancelable:true})))D.close()}
+  else if(TS)tourEnd();
+  else if(depth(screenKey())>0)goBack();
+  else if(view!=='ward'){view='ward';render();scrollTo(0,0)}
+  else return false;
+  HAP.back();return true}
 /* swipe right from the left edge to go back */
 (()=>{let st=null;
   addEventListener('touchstart',e=>{const t=e.touches[0];
@@ -2643,13 +2655,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,back:phoneBack,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.18",["<b>The phone’s Back button goes back one screen</b> in the Android app, and closes the app only from Patients. Install the app update to get it."]],
  ["4.17",["<b>Better vibration.</b> Quicker and clearer, with a choice of Light or Strong in More → Vibration. In the Android app, install the app update to feel it."]],
  ["4.16",["<b>Feel each tap.</b> A light click for buttons and going back, a double for saved, a stronger one when something needs fixing. Turn it off in More → Vibration."]],
  ["4.15",["<b>See how it works.</b> Tap <b>?</b> beside any section for a short example. All the guides are in More.","<b>Fill the morbidity sheet step by step.</b> Month report shows one section at a time, in slide order. Verify it, enter it in the sheet and tap Entered.","<b>Fewer popups.</b> What’s new and the walkthrough open only when you ask. They are in <b>More</b>, the new name of the Backup tab."]],
