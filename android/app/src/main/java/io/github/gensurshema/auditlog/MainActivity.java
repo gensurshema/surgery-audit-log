@@ -11,10 +11,12 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -190,6 +192,18 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        /** One of the phone's own touch effects. Follows the phone's touch vibration setting; needs no permission. */
+        @JavascriptInterface
+        public void haptic(String kind) {
+            final boolean r = Build.VERSION.SDK_INT >= 30;
+            final int k;
+            if ("ok".equals(kind)) k = r ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
+            else if ("bad".equals(kind)) k = r ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS;
+            else if ("tap".equals(kind)) k = HapticFeedbackConstants.VIRTUAL_KEY;
+            else k = HapticFeedbackConstants.CONTEXT_CLICK;
+            runOnUiThread(() -> web.performHapticFeedback(k));
+        }
+
         /** This app's version number (the GitHub release number it was built from). */
         @JavascriptInterface
         public long version() {
