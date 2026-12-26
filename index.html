@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.18';
+const VERSION='4.19';
 
 /* ---------- storage ---------- */
 let S;
@@ -1080,8 +1080,8 @@ function vOpd(){
   return `
   <h2>OPD days ${hpB('adm')}</h2>
   <p class="note keep">Unit ${esc(S.unit)}: every ${pl.wd}${du.days.length?', and '+du.days.map(fmtW).join(', ')+(du.days.join()===du.plan?' by the Sunday roster':''):''}.${can?' Type the number of patients seen.':''}</p>
-  ${can?'':`<div class="sub-item" id="opG"><b>Only a PG can enter these</b><p class="note keep">${isIntern()?'OPD numbers need the unit’s master key, which is only for its PGs.':mkLapsed()?'For '+mLabel(M)+', enter your unit’s master key once more on this phone.':`They need your unit’s master key${joined()?'':', and this phone has to join the unit first'}. Enter it once on this phone for ${mLabel(M)}, and it works everywhere in the app for that month.`}</p>
-    ${isIntern()?'':`<div class="row"><button class="pri" id="opK">Enter the master key</button>${C.mkUsed?'':'<button class="txt" id="opN" style="width:auto">I don’t have it</button>'}</div>`}${held?`<p class="note keep"><b>${held} OPD day${held>1?'s':''} typed on this phone ${held>1?'are':'is'} not shared with the unit yet.</b> The master key is needed for that.</p>`:''}</div>`}
+  ${can?'':`<div class="sub-item" id="opG"><b>A PG enters these</b><p class="note keep">This phone is set to intern. If you are a PG, change it in More → Unit sync.</p></div>`}
+  ${held?`<div class="sub-item" id="opH"><b>${held} OPD day${held>1?'s':''} typed on this phone ${held>1?'are':'is'} not shared with your unit yet.</b><p class="note keep">${can?'Nothing is lost. '+(held>1?'They go':'It goes')+' by itself once the app developer has updated the unit sync. To send now, enter your unit’s master key.':'Ask a PG to enter '+(held>1?'them':'it')+' on their phone.'}</p>${can?'<button class="sm" id="opK">Enter the master key</button>':''}</div>`:''}
   <div class="opc">${days.map(d=>line(d,at(d),wdOf(d)===0?' <span class="tag">Sunday duty</span>':'')).join('')}
     ${du.plan||can||du.act.length?`<div class="opd7">${du.sw?`<p class="note keep"><b>${esc(sunSay(S.unit,du.sw,du.act[0]))}</b></p>`:''}${du.days.filter(d=>sunOthers(d).length).map(d=>`<p class="note keep"><b>Unit ${sunOthers(d).join(' and Unit ')} has also entered ${fmtW(d)}.</b> Check with their PG whose OPD it was.</p>`).join('')}
       ${can&&M<=ym(today())?`<button class="txt" id="osT">${du.sw||(du.act.length&&du.act.join()!==du.plan)?'Change the Sunday':du.plan?fmtW(du.plan)+': not your OPD?':'Did your unit have a Sunday OPD?'}</button>`:''}</div>`:''}
@@ -1115,7 +1115,7 @@ function bindOpd(){
     if(old&&v===''&&opdHas(old)&&old._by&&me()&&short(old._by)!==short(me())){back();confirmBox(`${fmtW(d)}: remove the ${old.n} patients entered by ${short(old._by)}?`,()=>{e.value='';put()});return}
     if(v!==''&&wdOf(d)===0&&sunOthers(d).length&&!sunSeen(d)){back();sunAsk(d,()=>{e.value=v;put();render();syncNow()},()=>sunSwap(M));return}
     put();if(wdOf(d)===0&&!old){render();syncNow()}});
-  if($('#opK'))$('#opK').onclick=mkAsk;if($('#opN'))$('#opN').onclick=mkNone;
+  if($('#opK'))$('#opK').onclick=mkAsk;
   if($('#osT'))$('#osT').onclick=()=>{if(!opdOK()){render();return}sunSwap(M)};
   const stF=()=>{const m=$('#st').value==='Minor procedure';$('#snL').textContent=m?'Procedure done':'Indication (optional)';$('#sn').placeholder=m?'e.g. excision of lipoma':'e.g. dyspepsia'};$('#st').onchange=stF;stF();
   $('#sadd').onclick=()=>{const d=$('#sd').value;if(!d){toast('Enter a date');return}const ipv=$('#sip').value.trim();if(!/^\d{8}$/.test(ipv)){toast('IP number must be exactly 8 digits');return}if(shut(d))return;
@@ -1331,7 +1331,7 @@ function vReport(){
   </div>
   ${attn([bnRow(),
     R.gaps.length&&{k:'gaps',t:`${R.gaps.length} patient${R.gaps.length>1?'s':''} with missing details`,h:R.gaps.map(p=>`<div class="fx"><a href="#" data-open="${p.id}">${esc(p.name||p.ip)}</a>: ${gaps(p).map(esc).join(', ')}</div>`).join('')},
-    om.length&&{k:'opd',t:`${om.length} OPD day${om.length>1?'s':''} without a number`,h:`${om.map(fmtW).join(', ')}${isIntern()?'<br>A PG fills these in, with the master key.':'<div class="row atr"><button class="sm" data-go="opd">Fill in</button></div>'}`},
+    om.length&&{k:'opd',t:`${om.length} OPD day${om.length>1?'s':''} without a number`,h:`${om.map(fmtW).join(', ')}${isIntern()?'<br>A PG fills these in.':'<div class="row atr"><button class="sm" data-go="opd">Fill in</button></div>'}`},
     R.otUnclassified&&{k:'oc',t:`${R.otUnclassified} OT case${R.otUnclassified>1?'s':''} not counted`,h:'No OT classification was chosen, so the table below leaves '+(R.otUnclassified>1?'them':'it')+' out. Open the patient and choose one.'},
     tw.length&&{k:'tw',t:`${tw.length} possible double ${tw.length>1?'entries':'entry'}`,h:`${tw.slice(0,3).map(x=>`<div class="fx">${esc(x.a.r.name||x.a.r.ip||'')}${x.b&&x.b.r.name!==x.a.r.name?' and '+esc(x.b.r.name||x.b.r.ip||''):''}: ${esc(sameTitle(x).toLowerCase())}</div>`).join('')}<div class="row atr"><button class="sm" id="goDup">Look at ${tw.length>1?'them':'it'}</button></div>`}])}
   <div class="row noprint shr"><button class="pri" id="shB">Fill the morbidity sheet</button>${hpB('sheet')}</div>
@@ -1642,7 +1642,8 @@ const hasKey=()=>joined()&&C.lvl==='master'&&(!C.lim||(C.mks||[]).length>0);   /
 const isMaster=()=>joined()&&mkFor(M);                                           // for the month chosen at the top
 const mkLapsed=()=>joined()&&C.lvl==='master'&&!isMaster();
 const mkSet=j=>{if(j.mon){C.lim=1;C.mks=j.mks||(j.mk?['*']:[])}else{delete C.lim;delete C.mks}delete C.mkM};
-const opdOK=()=>S.demo||(isMaster()&&!isIntern());   // OPD numbers: a PG with the master key
+const opdOK=()=>S.demo||!isIntern();   // OPD numbers: any PG, also before joining
+const opdSend=m=>joined()&&!isIntern()&&(!!C.od||mkFor(m));   // C.od: the script takes them from every PG (version 11). An older one wants the master key
 const canDel=()=>!joined()||isMaster();
 const isIntern=()=>joined()&&!!C.who&&C.who.role==='Intern';
 const isPG=()=>!isIntern();
@@ -1732,8 +1733,8 @@ const modOf=r=>(r&&(r._mod||r.updatedAt||r.createdAt))||'';
 const SKINDS=[...KINDS,'signoffs'],mk=r=>(r&&(r._mod||r.at))||'';
 const recs=k=>k==='signoffs'?Object.entries(S.signoffs||{}).map(([m,x])=>({id:'so-'+m,...x})):S[k]||[];
 const isDirty=r=>{const x=X.rec[r.id];return !x||!!x.d||x.m!==mk(r)};
-const dirtyList=()=>SKINDS.flatMap(k=>recs(k).filter(r=>isDirty(r)&&(k!=='opd'||(joined()&&mkFor(ym(r.date))))).map(r=>[k,r]));
-const opdHeld=()=>cloudOn()?S.opd.filter(r=>isDirty(r)&&!mkFor(ym(r.date))):[];   // typed here without the master key: kept on this phone until it is entered
+const dirtyList=()=>SKINDS.flatMap(k=>recs(k).filter(r=>isDirty(r)&&(k!=='opd'||opdSend(ym(r.date)))).map(r=>[k,r]));
+const opdHeld=()=>cloudOn()?S.opd.filter(r=>isDirty(r)&&!opdSend(ym(r.date))):[];   // typed here but not taken by the script yet: kept on this phone
 const pendingCount=()=>!cloudOn()||S.demo?0:dirtyList().length+(hasKey()?Object.keys(S.tomb||{}).filter(id=>X.rec[id]&&!X.rec[id].d).length:0);
 const needsSync=()=>cloudOn()&&!S.demo&&pendingCount()>0;
 const openConf=()=>(S.conflicts||[]).filter(c=>c.lost&&!c.done);
@@ -1791,9 +1792,10 @@ function syncNow(){
         const got=await Promise.all(g.rows.map(async r=>[r,r.del?null:await open1(r.ct)]));
         const team=g.devs?await Promise.all(g.devs.map(async d=>{try{return {...await open1(d.ct),id:d.id,ph:d.ph||'',pend:d.pend,at:d.at}}catch(e){return null}})):null;
         if(!still())return;
-        if(team)C.team=team.filter(Boolean);if(g.phone)C.phone=g.phone;{const w=JSON.stringify([C.mks,C.sun,C.ros]);mkSet(g);if(g.sun)C.sun=g.sun;if(g.ros)C.ros=g.ros;if(JSON.stringify([C.mks,C.sun,C.ros])!==w&&view==='opd')p1.changed++}
+        if(team)C.team=team.filter(Boolean);if(g.phone)C.phone=g.phone;{const w=JSON.stringify([C.mks,C.sun,C.ros,C.od]);mkSet(g);if(g.opd)C.od=1;else delete C.od;if(g.sun)C.sun=g.sun;if(g.ros)C.ros=g.ros;if(JSON.stringify([C.mks,C.sun,C.ros,C.od])!==w&&view==='opd')p1.changed++}
         let ch=0;got.forEach(([r,R])=>{if(R&&R.id!==r.id)return;ch+=applyRow(r,R)});
         X.since=g.max;if(ch){save(false);p1.changed+=ch}saveX();
+        if(opdOnce()){save(false);p1.changed++}
         const ops=await outgoing();if(!still())return;
         if(!ops.length)break;
         let more=false,own=0;
@@ -1803,7 +1805,7 @@ function syncNow(){
           const by=new Map(part.map(o=>[o.op.id,o]));let c2=0,okN=0;
           for(const r of j.res){const o=by.get(r.id);
             if(r.bad){const z=o&&recs(o.op.k).find(q=>q.id===r.id);refused=`${z&&z.name?z.name+' (IP '+z.ip+')':'One entry'} could not be sent. ${r.bad} Everything else is synced.`}
-            else if(r.held){C.lim=1;C.mks=(C.mks||[]).filter(x=>x!=='*'&&x!==o.op.mon)}
+            else if(r.held){delete C.od;C.lim=1;C.mks=(C.mks||[]).filter(x=>x!=='*'&&x!==o.op.mon)}
             else if(r.denied){delete S.tomb[r.id];X.since=0;more=true;c2++}
             else if(r.conflict){const R=r.cur.del?null:await open1(r.cur.ct);c2+=applyRow(r.cur,R);more=true}
             else if(o.op.del){X.rec[r.id]={v:r.rev,k:o.op.k,d:1};delete S.tomb[r.id];okN++;c2++}
@@ -1811,6 +1813,7 @@ function syncNow(){
               const now=recs(o.op.k).find(z=>z.id===r.id);if(now&&isDirty(now))X.base[r.id]=o.json;else delete X.base[r.id]}}
           if(X.since&&j.max===X.since+okN)X.since=j.max;            // nothing from others in between: no need to fetch our own back
           if(c2){save(false);p1.changed+=c2}saveX()}
+        if(opdOnce()){save(false);p1.changed++;more=true}
         if(!more)break}
       if(await sendSundays()&&!still())return;
       C.err=refused;C.errAt=t0;C.last=t0;
@@ -1822,9 +1825,16 @@ function syncNow(){
   return p;
 }
 let p1={changed:0};
+/* two PGs entered the same OPD day on two phones: it must not count twice. The newer number stays, the other is switched off (never deleted).
+   Only once both are in step with the unit's copy, so that every phone picks the same one */
+function opdOnce(){const by={};let ch=0;S.opd.forEach(x=>{if(x.date&&!x.off)(by[x.date]=by[x.date]||[]).push(x)});
+  for(const [d,L] of Object.entries(by)){if(L.length<2||!opdSend(ym(d))||L.some(isDirty))continue;
+    L.sort((a,b)=>opdHas(b)-opdHas(a)||(modOf(a)<modOf(b)?1:modOf(a)>modOf(b)?-1:a.id<b.id?-1:1));const now=new Date().toISOString();
+    L.slice(1).forEach(x=>{X.base[x.id]=JSON.stringify(x);if(opdHas(x)&&+x.n!==+L[0].n)setTimeout(()=>toast(`${fmtW(d)} was entered twice. Kept the newer number: ${L[0].n}, not ${x.n}`),900);x.off=true;x._mod=now;x._modBy=me();ch++})}
+  return ch}
 /* tell the other units which Sundays this unit has: only the date and the unit, so that no two units enter the same one */
-async function sendSundays(){if(!C.sun||!hasKey())return;let sent=0;const u=C.unit;
-  for(const m of new Set([...S.opd.map(x=>ym(x.date)),...Object.keys(C.sun).filter(d=>C.sun[d].includes(u)).map(ym)])){if(!mkFor(m))continue;
+async function sendSundays(){if(!C.sun||!(C.od||hasKey()))return;let sent=0;const u=C.unit;
+  for(const m of new Set([...S.opd.map(x=>ym(x.date)),...Object.keys(C.sun).filter(d=>C.sun[d].includes(u)).map(ym)])){if(!opdSend(m))continue;
     const mine=[...new Set(mySundays(m))].sort(),there=Object.keys(C.sun).filter(d=>ym(d)===m&&C.sun[d].includes(u)).sort();if(mine.join()===there.join())continue;
     try{const j=await api({action:'sunday',unit:u,mon:m,dates:mine});C.sun=j.sun;sent=1;p1.changed++}catch(e){if(!(e.data&&e.data.auth==='month'))throw e;continue}
     const hit=mine.find(d=>!there.includes(d)&&sunOthers(d).length&&!sunSeen(d));if(hit&&view==='opd')setTimeout(()=>sunClash(hit),400)}
@@ -1930,7 +1940,7 @@ function cloudHTML(){
     ${C.phone?`<p class="note keep">This phone’s ID: <b>${esc(C.phone)}</b>. It is kept with every change made here, so that a wrong entry can be traced.</p>`:''}
     <p id="cloudSt">${cloudStatus()}</p>
     <p class="note">Everyone in the unit can log at the same time, each on their own phone. Changes are locked on this phone and sent within seconds when there is internet. If two people change different details of one patient, both are kept.</p>
-    <p class="note keep">${isMaster()?'You can enter OPD numbers, delete entries, bring them back from Trash and change the PIN. Keep the master key to yourself: it works on two phones of the unit for each month.':'Entries can be added and updated by everyone. OPD numbers and deleting need the unit\'s master key, which is for its PGs.'+(mkLapsed()?' <b>For '+esc(mLabel(M))+', enter the master key once more.</b>':'')}${isIntern()?' Interns cannot sign off a month or change a signed-off one.':''}</p>
+    <p class="note keep">${isMaster()?'You can delete entries, bring them back from Trash and change the PIN. Keep the master key to yourself: it works on two phones of the unit for each month.':'Entries can be added and updated by everyone, and OPD numbers by any PG. Deleting needs the unit\'s master key.'+(mkLapsed()?' <b>For '+esc(mLabel(M))+', enter the master key once more.</b>':'')}${isIntern()?' Interns cannot enter OPD numbers, sign off a month or change a signed-off one.':''}</p>
     <div class="row"><button class="pri" id="cSync">Sync now</button>${isMaster()?'<button id="cTrash">Trash</button><button id="cTrace">Who changed what</button><button id="cPin">Change the PIN</button>':(isIntern()?'':`<button id="cMk">${mkLapsed()?'Enter the master key for '+esc(mLabel(M)):'I have the master key'}</button>`)}<button class="dan" id="cOff">Leave the unit</button></div>
     ${teamHTML()}`;
   if(!syncURL())return `<h2 id="cloudH">Unit sync</h2>
@@ -2102,7 +2112,7 @@ async function mgPres(){
   await mgApi({do:'presenter',auth:s.auth,w});return {pres:k}}
 const mgAdd=r=>{MG.made=MG.made.filter(x=>!((x.u||'')===(r.u||'')&&((x.pin&&r.pin)||(x.mk&&r.mk)||(x.pres&&r.pres))));MG.made.push(...[r.pin&&{u:r.u,pin:r.pin},r.mk&&{u:r.u,mk:r.mk},r.pres&&{pres:r.pres}].filter(Boolean))};
 const mgText=x=>x.pin?`Surgery audit log, Unit ${x.u}\n1. Open the app: ${appLink()}\n2. More → Unit sync: enter your name, your role and this PIN: ${x.pin}\nOnly for Unit ${x.u}'s PGs and interns.`:
-  x.mk?`Surgery audit log: master key of Unit ${x.u}\n${x.mk}\nOnly for the PGs of Unit ${x.u}, never for interns. It works on two phones of the unit each month, so use it on your own phone only. It is needed for OPD numbers, deleting entries and changing the unit PIN. Enter it in More → Unit sync → I have the master key, once for each month.`:
+  x.mk?`Surgery audit log: master key of Unit ${x.u}\n${x.mk}\nOnly for the PGs of Unit ${x.u}, never for interns. It works on two phones of the unit each month, so use it on your own phone only. It is needed only for deleting entries and changing the unit PIN. Enter it in More → Unit sync → I have the master key, once for each month.`:
   `Surgery audit log: presenter key\n${x.pres}\nIt loads all six units and turns on editing in presenter mode. It is different from a unit's master key, and cannot change any unit's entries. Hold Month report → Open presenter mode → Load all units.`;
 const mgSeats=(x,s)=>x.mks||(x.mk?[{mon:s.mon,L:x.mk}]:[]);
 function vMgr(){
@@ -2495,7 +2505,7 @@ const TOURS={
   {v:'ward',el:'#gapT||.stat',t:'What is still missing',b:'Yellow “Needs …” tags show what a patient still needs: tap one to go straight to it. Tap “with missing details” to see only those patients.'},
   {v:'ward',el:'.pt||.stat',t:'Scopies and morbidity',b:'Tap the patient to open the full form. Scopies, new resources, morbidity and pancreatitis are folded: tap a heading to open it. Morbidity not in the list? Choose <b>Other</b> and type its name.'},
   {v:'ward',t:'Choosing a morbidity grade',b:'Tap the grade field: every grade is listed with its meaning, so tap the one that fits. Tap <b>(i)</b> to read the full table and its reference.',x:'<img src="grades.gif" width="200" height="300" alt="Example: tapping the Clavien-Dindo field opens the grades with their meanings. IVb is chosen, and its meaning stays in the field" onerror="this.remove()">'},
-  {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'Your OPD days are listed with their dates. A <b>PG</b> enters the unit’s master key once for each month, then types how many patients were seen. Your <b>Sunday duty</b> is listed by the roster. If there was a swap, tap “not your OPD?” below the dates. OPD scopies and minor procedures go here too.'},
+  {v:'opd',el:'nav button[data-v=opd]',t:'OPD and scopies',b:'Your OPD days are listed with their dates. A <b>PG</b> types how many patients were seen. Your <b>Sunday duty</b> is listed by the roster. If there was a swap, tap “not your OPD?” below the dates. OPD scopies and minor procedures go here too.'},
   {v:'report',el:'nav button[data-v=report]',t:'Month report',b:'Every audit table for your unit, worked out for you. At month end: enter bills quickly, copy the WHO and discharge lists to paper, then sign off and export the file for the presenter (or, if your unit has joined with its PIN, the presenter can load it directly). Then tap <b>Fill the morbidity sheet</b>: it takes you through each section in slide order, so you can verify and enter it. That sheet is final, not the app.'},
   {v:'report',el:'button[data-nm]||nav button[data-v=report]',t:'Check the data',b:'Tap a row with an arrowhead, such as UGI scopy, to see its patients. Tap <b>Check data</b> to go through the whole category: compare with your registers, tap a name to correct it, then tick the list.',x:'<img src="names.gif" width="200" height="300" alt="Example: the arrowhead beside UGI scopy opens its patients in a popup. Then Check data opens the whole category, which is ticked as checked" onerror="this.remove()">'},
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Join your unit here with its PIN, your name and role: everyone then logs together and an encrypted copy is kept safe. No account needed. Until you join, entries are only on this phone, so back up every week. This page also has What’s new, Check for updates and this walkthrough.'},
@@ -2662,6 +2672,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.19",["<b>Any PG can now enter OPD numbers.</b> Join your unit with its PIN and choose PG. The master key is needed only to delete entries or change the PIN."]],
  ["4.18",["<b>The phone’s Back button goes back one screen</b> in the Android app, and closes the app only from Patients. Install the app update to get it."]],
  ["4.17",["<b>Better vibration.</b> Quicker and clearer, with a choice of Light or Strong in More → Vibration. In the Android app, install the app update to feel it."]],
  ["4.16",["<b>Feel each tap.</b> A light click for buttons and going back, a double for saved, a stronger one when something needs fixing. Turn it off in More → Vibration."]],

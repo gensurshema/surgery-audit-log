@@ -5,7 +5,7 @@ Only the app developer (the person who looks after the app) needs this page. Eve
 | Who | What they hold | What it allows |
 |---|---|---|
 | PGs and interns of a unit | Unit PIN (6 digits) | Add and update their unit's entries, many phones at once |
-| The unit's PGs | Unit master key, on two phones of the unit each month | The same, and enter OPD numbers, delete, restore from Trash, and change the PIN |
+| The unit's PGs | Unit master key, on two phones of the unit each month | The same, and delete, restore from Trash, and change the PIN |
 | The presenter | Presenter key | Read all six units for the presentation. Cannot change anything |
 | App developer | Access key, and a code from the script's Gmail each time | Make and reset all of the above |
 
@@ -66,7 +66,7 @@ The patient details, and the names of the people entering them, are scrambled in
 - PINs and keys are never stored in Google, only one-way fingerprints of them.
 - Five wrong PINs pause joining for that unit for 15 minutes, then longer each time. Phones that have already joined are not affected. You can unlock it on the App developer page.
 - The PIN does not have to change when someone leaves. To remove their access, change the PIN and choose to sign out the other phones.
-- Names and roles are typed by each person and are not checked. The limits for interns (no month sign-off) are kept by the app, not by Google. Deleting is different: the script itself refuses it without the master key, and the same goes for OPD numbers.
+- Names and roles are typed by each person and are not checked. The limits for interns (no OPD numbers, no month sign-off) are kept by the app, not by Google. Deleting is different: the script itself refuses it without the master key.
 - **Access key seen by the wrong person**: App developer page, then **Replace the access key**.
 
 ## Several people on one unit

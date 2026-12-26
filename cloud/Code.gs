@@ -2,8 +2,8 @@
  * Surgery audit log – unit PINs and encrypted storage in a Google Sheet
  *
  * Who can do what:
- *   Unit PIN (6 digits)   open one unit, add and update its entries. Many phones at once.
- *   Unit master key       for the unit's PGs: the same, and OPD numbers, delete, restore from Trash, and change the PIN.
+ *   Unit PIN (6 digits)   open one unit, add and update its entries. Many phones at once. OPD numbers are for PGs: the app keeps to that.
+ *   Unit master key       for the unit's PGs: the same, and delete, restore from Trash, and change the PIN.
  *                         It works on two phones of the unit for each month of the audit. A place lasts until the end of
  *                         the next month, so that a month can be finished. For the new month the key is entered once more.
  *                         Only the app developer can free a place.
@@ -21,7 +21,7 @@
  * and changes of the Sunday roster made by the presenter.
  * Each row also has the ID of the phone that saved it, so that a wrong entry can be traced to a phone. The ID is made
  * from a random secret that stays on that phone. It says nothing about the phone or its owner, and cannot be borrowed.
- * This script refuses a delete or an OPD number that does not come from a phone holding the unit's master key.
+ * This script refuses a delete that does not come from a phone holding the unit's master key.
  *
  * PINs and keys are never stored here, only one-way fingerprints of them. The keys that open the data are
  * stored locked, in the script's own settings and not in the sheet. Whoever controls this Google account
@@ -80,7 +80,7 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || !P.getProperty('SALT')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
     if (b.action === 'feedback') return out_(feedback_(b));
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 10, salt: P.getProperty('SALT'),
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 11, salt: P.getProperty('SALT'),
       units: UNITS.filter(function (u) { var x = unit_(P, u); return x && x.pin; }) });
     if (b.action === 'join') return out_(join_(P, b));
     if (b.action === 'admin') {
@@ -108,15 +108,15 @@ function doPost(e) {
 
     var lvl = t.lvl === 'master' && !holds_(P, unit, ph) ? 'pin' : t.lvl;   // the master key has to be entered again each month
 
-    if (b.action === 'pull') { var got = pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev, ph), ph); if (!pres) { got.mon = month_(); got.mks = t.lvl === 'master' ? months_(P, unit, ph) : []; got.mk = got.mks.indexOf(got.mon) >= 0; got.sun = suns_(P); } got.ros = roster_(P); return out_(got); }
+    if (b.action === 'pull') { var got = pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev, ph), ph); if (!pres) { got.mon = month_(); got.mks = t.lvl === 'master' ? months_(P, unit, ph) : []; got.mk = got.mks.indexOf(got.mon) >= 0; got.sun = suns_(P); got.opd = 1; } got.ros = roster_(P); return out_(got); }
     if (pres && b.action === 'roster') return out_(setRoster_(P, b, ph));
     if (pres) return out_({ ok: false, error: 'The presenter key can only read.' });
     if (b.action === 'push') return out_(push_(P, unit, lvl, b, ph));
+    if (b.action === 'sunday') return out_(sunday_(P, unit, b));
 
     /* ----- master key only ----- */
     if (t.lvl === 'master' && lvl !== 'master') return out_({ ok: false, auth: 'month', error: 'The master key has to be entered once for each month. Enter it again on this phone.' });
     if (lvl !== 'master') return out_({ ok: false, auth: 'master', error: 'Only the unit\'s master key can do this.' });
-    if (b.action === 'sunday') return out_(sunday_(P, unit, b, ph));
     if (b.action === 'trash') return out_(trash_(unit));
     if (b.action === 'restore') return out_(restore_(P, unit, String(b.id), ph));
     if (b.action === 'trace') return out_(trace_(unit));
@@ -216,11 +216,10 @@ function setRoster_(P, b, ph) {
 
 /* ---------- Sunday duties: { "2026-12-06": ["IV"], ... }. A date and a unit, nothing else ---------- */
 function suns_(P) { return JSON.parse(P.getProperty('SUN') || '{}'); }
-function sunday_(P, unit, b, ph) {
+function sunday_(P, unit, b) {
   return locked_(function () {
     var mon = String(b.mon || ''), D = (b.dates || []).map(String);
     if (!/^20\d\d-\d\d$/.test(mon) || D.length > 5 || D.some(function (d) { return !/^20\d\d-\d\d-\d\d$/.test(d) || d.slice(0, 7) !== mon || new Date(d + 'T00:00:00Z').getUTCDay() !== 0; })) return { ok: false, error: 'Bad date.' };
-    if (months_(P, unit, ph).indexOf(mon) < 0) return { ok: false, auth: 'month', error: 'Enter the master key for that month first.' };
     var S = suns_(P), was = JSON.stringify(S);
     Object.keys(S).forEach(function (d) { if (d.slice(0, 7) === mon) S[d] = S[d].filter(function (u) { return u !== unit; }); });
     D.forEach(function (d) { S[d] = (S[d] || []).concat(unit); });
@@ -402,7 +401,6 @@ function row_(m, ct) {
 function push_(P, unit, lvl, b, ph) {
   var ops = b.ops || [];
   if (!ops.length || ops.length > 400) return { ok: false, error: 'Nothing to save.' };
-  var mine = lvl === 'master' ? months_(P, unit, ph) : [];
   /* an entry that cannot be taken is refused by itself, so that it never holds back the others */
   var bad = [];
   ops = ops.filter(function (o) {
@@ -421,7 +419,6 @@ function push_(P, unit, lvl, b, ph) {
       if (done[o.id]) return; done[o.id] = 1;
       var i = at[o.id], has = i !== undefined, m = has ? meta[i] : null;
       if (o.del && lvl !== 'master') { res.push({ id: o.id, denied: 1 }); return; }
-      if (o.k === 'opd' && !o.del && (o.mon ? mine.indexOf(String(o.mon)) < 0 : !mine.length)) { res.push({ id: o.id, held: 1 }); return; }   // OPD numbers: only a PG's phone with the master key
       if (!has) {
         if (o.del) { res.push({ id: o.id, rev: 0 }); return; }
         max++; add.push(['#' + o.id, o.k, max, now, '', 'x:' + o.ct, ph]); res.push({ id: o.id, rev: max }); return;
