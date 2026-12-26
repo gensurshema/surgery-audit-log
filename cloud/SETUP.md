@@ -39,6 +39,8 @@ The App developer page asks for a 6-digit code each time. The script emails it t
 2. Tap **Make the PINs and keys**. The app makes a PIN and a master key for each unit, and one presenter key.
 3. They are shown **only until you leave the page**. Tap **Send** beside each one, or **Copy all** and keep the copy somewhere safe.
 
+To let a unit join in one tap, tap **Joining link** beside it and enter its PIN once. Send the link only to that unit's own group: anyone who has it can join the unit. PGs can make the same link in More → Unit sync. The PIN sits after the `#` in the link, so it is not sent to the website.
+
 A lost PIN or key cannot be looked up, but you can make a new one here at any time. The entries stay as they are.
 
 ## The master key: two phones a month
