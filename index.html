@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.22';
+const VERSION='4.23';
 
 /* ---------- storage ---------- */
 let S;
@@ -2625,12 +2625,12 @@ const TOURS={
  pres:[
   {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. It opens as view only. To load or change anything, enter the presenter key. It is not your unit\'s master key.'},
   {v:'pres',el:'#pM',t:'Month',b:'Set the month you are presenting.'},
-  {v:'pres',el:'#pF',t:'Unit files',b:'Tap Load all units and enter the presenter key. Otherwise load the files PGs sent you, all at once. Each unit\'s checks appear below; tap Copy list to send them what to fix.'},
+  {v:'pres',el:'#pF',t:'Unit files',b:'Tap Load all units and enter the presenter key. Otherwise load the files PGs sent you, all at once. Each unit\'s checks appear below; tap <b>Copy list</b> to send them what is missing or needs checking.'},
   {v:'pres',el:'[data-man]',t:'Units without the app',b:'For a unit that gave sheets, tap Enter manually. Claude can read them, or you type the counts. When a corrected sheet comes, add it again: you see only what changed.'},
   {v:'pres',el:'#pOpd',t:'OPD days',b:'A calendar of the month, with one column for each unit\'s OPD day. Missing days and overlaps stand out. Tap a day for details. If the Sunday roster has changed, tap <b>Change the Sunday roster</b>.'},
   {v:'pres',el:'#pSl',t:'Slides at a glance',b:'Every table as it will be on the slides. Tap one to open it, so you can check it here without opening the presentation.'},
   {v:'pres',el:'#pT',t:'Two earlier presentations',b:'Load last month\'s final .pptx for the layout, and the one from the same month last year for the numbers in brackets.'},
-  {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos or PDFs of the signed Discharge and WHO sheets.'},
+  {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos or PDFs of the signed Discharge and WHO sheets. They are turned the right way up; tap one to turn it yourself. A unit without sheets gets a slide saying so.'},
   {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation. If a unit\'s standard lymph node yield is not the usual one, you choose which goes on the slide. Then read the warnings, save it, and look through every slide before presenting.'}]};
 const newer=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
 let TS=null;
@@ -2784,6 +2784,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.23",["<b>For the presenter: last month’s signed sheets no longer stay in.</b> A unit without Discharge or WHO sheets gets a slide saying so.","<b>Photos turn the right way up by themselves.</b> Tap a photo to turn it yourself.","The slides follow last month’s layout more closely, with small spacing and spelling slips corrected.","<b>What to ask each unit, in one tap.</b> Missing pages, pending bills and numbers that don’t match are listed. Copy the list and send it to the PGs.","<b>A missing page shows “?”</b>, no longer 0 or Nil. Mark it nil once the unit confirms.","<b>Check it with Claude</b> (optional): copy a prompt for a second look at the finished presentation."]],
  ["4.22",["<b>For the presenter: add a corrected sheet any time.</b> You see only what changed, and what you typed by hand is kept.","<b>Sheets entered on one phone show on every phone</b> that uses the presenter key.","<b>Make a draft presentation</b> before all units have sent their data.","The app now counts which screens are used, to see what needs improving. No patient details, names, unit or phone. You can turn it off in More → Feedback."]],
  ["4.21",["<b>For the presenter: PDFs work too.</b> Add a unit’s sheets, or its signed sheets, as PDFs, photos or other files."]],
  ["4.20",["<b>Join your unit in one tap.</b> Open the joining link sent to your unit, enter your name, and choose PG or intern. PGs can send the link from More → Unit sync."]],
