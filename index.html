@@ -223,7 +223,7 @@ fieldset .sub-item input,fieldset .sub-item select,fieldset .sub-item textarea,f
 #add{display:flex;align-items:center;justify-content:center}
 #add .fp{font-size:24px;line-height:1;font-weight:600}#add .fl{margin-left:8px}
 #add.mini{max-width:56px;width:56px;padding:0}
-a{color:var(--ld17);text-decoration:none;font-weight:600}a.btn{color:var(--accink)}#add.mini .fl{display:none}
+.sendb{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:8px 18px;border-radius:14px;background:var(--acc);font-weight:700}.shd label{width:100%;border-radius:14px!important;text-align:left;justify-content:flex-start}a{color:var(--ld17);text-decoration:none;font-weight:600}a.btn{color:var(--accink)}#add.mini .fl{display:none}
 /* compact three-across numbers */
 @media(max-width:600px){.stat:has(>div:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}.stat:has(>div:nth-child(4)) b{font-size:22px}.stat{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stat div{padding:10px 12px}.stat b{font-size:24px}.stat span{font-size:12px;line-height:1.25;display:block;margin-top:2px}}
 td,th{vertical-align:middle}
@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.21';
+const VERSION='4.22';
 
 /* ---------- storage ---------- */
 let S;
@@ -423,7 +423,7 @@ const REDUCE=matchMedia('(prefers-reduced-motion: reduce)');
 const IOS_EASE='cubic-bezier(.32,.72,0,1)';
 const anim=(el,kf,o)=>{if(REDUCE.matches||!el||!el.animate)return null;try{return el.animate(kf,{easing:IOS_EASE,...o})}catch(e){return null}};
 const T_BAD=/^(Not (synced|saved|restored)|Could not|Enter |Type a|Tick the|IP number must|That is not|Remove the|Something went wrong|Phone storage|This phone is not|The update did not)/,T_OK=/^(Saved|Restored|Added|Synced|Up to date|Copied|Imported|Reopened|Earlier version is back|You are in Unit|Master key accepted)/;
-function toast(t,act){if(T_BAD.test(t))hap('bad');else if(T_OK.test(t))hap('ok');const e=$('#toast'),ab=$('#toastA');$('#toastT').textContent=t;
+function toast(t,act){usToast(t);if(T_BAD.test(t))hap('bad');else if(T_OK.test(t))hap('ok');const e=$('#toast'),ab=$('#toastA');$('#toastT').textContent=t;
   ab.hidden=!act;ab.textContent='';if(act){ab.textContent=act.label;ab.onclick=()=>{hide(true);act.fn()}}
   const was=e.style.display==='flex';e.style.display='flex';clearTimeout(toast.t);
   if(!was)anim(e,[{transform:'translate(-50%,24px) scale(.9)',opacity:0},{transform:'translate(-50%,0) scale(1)',opacity:1}],{duration:280});
@@ -937,6 +937,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 /* leaving a form: ask first if something was typed */
 function leave(go){
   if(!dirty()){if(editing)draftDrop();return go()}
+  use('form-stop');
   dialog(`<h3 style="margin-top:0">Save your changes?</h3><p>${esc(editing.name||'This patient')} has changes that are not saved yet.</p>
     <div class="row" style="flex-direction:column;align-items:stretch"><button class="pri" id="lvS">Save</button><button id="lvK">Keep editing</button><button class="dan" id="lvX">Discard changes</button></div>`,d=>{
     $('#lvS').onclick=()=>{d.close();afterSave=go;$('#savePt').click()};
@@ -1019,7 +1020,7 @@ function bindForm(){
       if(t.clash.length){S.conflicts=S.conflicts||[];addConf(p.id,cur);note='Saved. Someone changed the same details: see “edits to review”'}else note='Saved, together with someone else’s change';
       t.out.updatedAt=nowIso;p=t.out}
     if(i<0)S.patients.push(p);else S.patients[i]=p;
-    save();if(storageOK)draftDrop();editing=null;render();toast(storageOK?note||'Saved':'Could not save on this device!',storageOK&&fresh&&!note?{label:'Add another',fn:()=>{if(!editing&&view==='ward')addPt()}}:undefined);if(then)then();
+    save();use('form-saved');if(storageOK)draftDrop();editing=null;render();toast(storageOK?note||'Saved':'Could not save on this device!',storageOK&&fresh&&!note?{label:'Add another',fn:()=>{if(!editing&&view==='ward')addPt()}}:undefined);if(then)then();
   };
   const vp=$('#verPt');if(vp)vp.onclick=()=>busyB(vp,'Loading…',()=>versions(editing.id));
   const d=$('#delPt');if(d)d.onclick=()=>confirmBox(joined()?'Delete this patient for the whole unit? You can bring them back from Trash.':'Delete this patient and all their data?',()=>{const rec=S.patients.find(x=>x.id===editing.id);S.patients=S.patients.filter(x=>x.id!==editing.id);save();draftDrop();editing=null;render();hap('tap');if(rec)undoable('patients',rec,'Patient deleted');else toast('Deleted')});
@@ -1961,6 +1962,12 @@ const presAsk=(done,why)=>{dialog(`<h3 style="margin-top:0">Presenter key needed
 /* the presenter changes the Sunday roster for everyone: from this Sunday on, the order goes on from this unit (no unit: take that change back) */
 async function setRoster(from,u){if(!presOn())throw new Error('This needs the internet and the department’s Google copy. Lock, then enter the presenter key again while online.');
   try{const j=await api({action:'roster',token:C.pres.token,unit:'I',from,u});C.ros=j.ros;saveC()}catch(e){if(e.data&&/only read/.test(e.message))throw new Error('The script in Google is an older one. The app developer has to paste the new one first.');throw e}}
+/* the presenter's own numbers for a unit that gave a sheet: locked with that unit's key, and seen only with the presenter key */
+async function presSheets(what,o){const K=C.pres.keys;
+  try{if(what==='load'){const j=await api({action:'psheets',token:C.pres.token,unit:Object.keys(K)[0],mon:o.mon}),out={};for(const x of j.rows)if(K[x.u])out[x.u]={rev:x.rev,data:await open1(x.ct,K[x.u])};return out}
+    if(!K[o.unit])return {rev:0};
+    const j=await api({action:'psheet',token:C.pres.token,unit:o.unit,mon:o.mon,base:o.base,ct:await lock1(o.data,K[o.unit])});return j.row===null?{lost:1}:j.row?{row:{rev:j.row.rev,data:await open1(j.row.ct,K[o.unit])}}:{rev:j.rev}}
+  catch(e){if(e.data&&e.data.auth==='login'){C.pres.token=null;saveC();throw new Error('enter the presenter key again.')}throw e}}
 async function cloudMonth(month){
   const out={},bad=[];
   for(const u of UNITS){const k=C.pres.keys[u];if(!k)continue;
@@ -2205,6 +2212,7 @@ function vMgr(){
     ${x.ready?`<div class="note keep">PIN set ${esc(dt(x.pinAt))} · master key set ${esc(dt(x.masterAt))}</div><div class="row" style="margin-top:6px"><button class="sm" data-ml="${u}">Joining link</button><button class="sm" data-mp="${u}">New PIN</button><button class="sm" data-mm="${u}">New master key</button>${x.locked?`<button class="sm" data-mu="${u}">Unlock</button>`:''}<button class="sm dan" data-mo="${u}">Sign out all phones</button></div>
       ${mgSeats(x,s).map(q=>`<p class="note keep" style="margin:10px 0 0"><b>Master key for ${esc(mLabel(q.mon))}: ${q.L.length} of ${s.max} phones</b></p>${q.L.map(h=>`<div class="row" style="justify-content:space-between;margin-top:6px"><span>Phone <b>${esc(h.ph)}</b><br><span class="note keep">since ${esc(dt(h.at))}${h.seen?' · last synced '+esc(dt(h.seen)):''}</span></span><button class="sm" data-mf="${u}|${esc(h.ph)}|${q.mon}">Free this place</button></div>`).join('')}`).join('')}`:''}</div>`}).join('')}
   <h3>Presenter key</h3><p class="note keep">${s.presAt?'Set '+esc(dt(s.presAt))+'. A new key stops the old one.':'Not made yet.'}</p>${none?'':'<button id="mPres">New presenter key</button>'}
+  <h3>How the app is used</h3><div id="usBox">${usTable()}</div>
   <h3>Handing over the app</h3><p class="note keep">This page is hidden from everyone else. When someone takes over: replace the access key below, give the new developer the Google account (the codes go to its Gmail), and show them how to open this page (hold the More button and the version number together for 2 seconds, until the page opens; on a computer, hold Shift and press on the version number). Then remove developer access from this phone.</p>
   <h3>More</h3><p><a href="${esc(s.sheet)}" target="_blank" rel="noopener">Open the data sheet in Google</a> <span class="note">(entries, Trash and History, all locked)</span></p>
   <p class="note keep">Whoever controls the Google account that owns the script can reset every PIN. Keep 2-Step Verification on for it.</p>
@@ -2229,6 +2237,7 @@ function bindMgr(){
       try{const j=await mgApi({do:'verify',id:MG.code.id,code});devTok(j.dev);g('dcG').textContent='Opening…';try{MG.st=j.status||await mgApi({do:'status'})}catch(e){}}catch(e){if(e.data&&e.data.again){MG.code={};render()}throw e}
       MG.code=null;render()});
     g('dcG').onclick=go;g('dcI').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};g('dcI').oninput=()=>{g('dcI').value=g('dcI').value.replace(/\D/g,'').slice(0,6)}}
+  usBind();
   if(g('mRe'))g('mRe').onclick=()=>{MG.err='';render()};
   const act=(b,fn)=>busyB(b,'Working…',async()=>{await fn();MG.st=await mgApi({do:'status'});render()});
   if(g('mMake'))g('mMake').onclick=()=>act(g('mMake'),async()=>{MG.st=await mgApi({do:'status'});for(const u of UNITS)if(!MG.st.units[u].ready){g('mMake')&&(g('mMake').textContent='Making Unit '+u+'…');mgAdd(await mgUnit(u,{pin:1,mk:1}))}mgAdd(await mgPres());scrollTo(0,0)});
@@ -2377,7 +2386,7 @@ let fbBusy=null;
 function fbFlush(){return fbBusy||(fbBusy=(async()=>{
   const url=syncURL();if(!url)return;
   for(let f;(f=fbQ()[0]);){
-    const j=await api({action:'feedback',...f},{url});
+    const j=await api({action:'feedback',...f,token:''},{url});
     if(!j.feedback)throw new Error('The Drive script needs its update first.');
     fbSet(fbQ().filter(x=>x.id!==f.id))}
 })().finally(()=>{fbBusy=null;const w=$('#fbW');if(w)w.textContent=fbWait()}))}
@@ -2399,6 +2408,39 @@ function fbOpen(){
       try{await fbFlush()}catch(e){}
       d.close();toast(fbQ().length?'Saved. It will be sent later by itself':'Thank you. Feedback sent');if(view==='more')render()}})}
 setTimeout(()=>{if(fbQ().length)fbFlush().catch(()=>{})},5000);
+/* ---------- usage counts, to see what needs improving ----------
+   Only how many times the things listed here happened. Nothing typed, no patient, name, unit, phone ID or time of day.
+   Sent once a day at most; the script adds all phones together into one row for each week, so no phone can be told apart. Off: More → Feedback */
+const USK='sal.use',USN={'app-open':'App opened','see-ward':'Patients list','see-opd':'OPD & scopies','see-report':'Month report','see-more':'More','see-bills':'Bills','see-names':'Names behind a number','see-dups':'Possible duplicates','see-pres':'Presenter mode','see-trash':'Trash','see-trace':'Changes on each phone',
+ 'form-open':'Patient form opened','form-saved':'Patient form saved','form-stop':'Asked “Save your changes?”','form-discard':'Patient form discarded','sync':'Sync tapped','copy-report':'Whole report copied','backup':'Backup made','help':'A ? guide opened','tour':'Walkthrough started','feedback':'Feedback opened',
+ 'claude-open':'Went to Claude from the sheet form','claude-paste':'Pasted from Claude','ppt-made':'Presentation made','ppt-saved':'Presentation saved','app-error':'The app had an error',
+ 'msg-enter':'Told: enter something missing','msg-ip':'Told: IP number must be 8 digits','msg-sync':'Told: not synced','msg-reach':'Told: could not do something','msg-save':'Told: not saved','msg-other':'Told: something else is wrong'};
+const USB={cSync:'sync',copyAll:'copy-report',bk:'backup',tourGo:'tour',tourP:'tour',fbGo:'feedback',aiOpen:'claude-open',pPc:'claude-paste',pGo:'ppt-made',pSave:'ppt-saved',lvX:'form-discard'};
+let US=(()=>{try{const x=JSON.parse(localStorage.getItem(USK))||{};return {off:!!x.off,day:x.day||'',wk:x.wk||'',n:x.n||{},seen:x.seen||[],q:Array.isArray(x.q)?x.q:[]}}catch(e){return {n:{},seen:[],q:[],day:'',wk:''}}})(),usV='';
+const usSave=()=>{try{localStorage.setItem(USK,JSON.stringify(US))}catch(e){}};
+const usMon=d=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()-(x.getDay()+6)%7);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+function usRoll(){const d=today();if(US.day===d)return;
+  if(US.day&&Object.keys(US.n).length){const f=Object.keys(US.n).filter(k=>!US.seen.includes(k));US.q=[...US.q,{id:uid(),wk:US.wk,n:US.n,f}].slice(-14);US.seen=[...US.seen,...f]}
+  const w=usMon(d);if(w!==US.wk)US.seen=[];US.wk=w;US.day=d;US.n={};usSave()}
+function use(k){if(US.off||!USN[k]||inFrame())return;usRoll();US.n[k]=(US.n[k]||0)+1;usSave()}
+const usToast=t=>{if(T_BAD.test(t))use(/^Enter |^Type a|^Tick the/.test(t)?'msg-enter':/^IP number/.test(t)?'msg-ip':/^Not synced/.test(t)?'msg-sync':/^Not saved|not saved/.test(t)?'msg-save':/^Could not/.test(t)?'msg-reach':'msg-other')};
+async function usFlush(){const url=syncURL();if(US.off||!url||inFrame()||navigator.onLine===false)return;usRoll();
+  for(let f;(f=US.q[0]);){const j=await api({action:'usage',...f,token:''},{url});if(!j.usage)return;US.q=US.q.filter(x=>x.id!==f.id);usSave()}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button,a');if(!b||b.disabled)return;if(b.dataset.hp)use('help');else if(USB[b.id])use(USB[b.id])},true);
+addEventListener('error',()=>use('app-error'));addEventListener('unhandledrejection',()=>use('app-error'));
+setTimeout(()=>{use('app-open');usFlush().catch(()=>{})},7000);
+const usHTML=()=>`<div class="chk"><label><input type="checkbox" id="usOn" ${US.off?'':'checked'}>Send usage counts</label></div>
+  <p class="note keep">How often each screen is used and where people get stuck, added up for all phones. No patient details, names, unit or phone.</p>`;
+/* the developer's view of it */
+let USD=null;
+function usTable(){if(!USD)return '<button id="usGo">Show</button>';if(USD.err)return `<p class="note keep">${esc(USD.err)}</p>`;
+  const W=[...new Set(USD.rows.map(x=>x.w))].sort().reverse().slice(0,4),at=(w,k)=>USD.rows.find(x=>x.w===w&&x.k===k)||{n:0,p:0};
+  if(!W.length)return '<p class="note keep">Nothing yet. Each phone sends its counts the day after.</p>';
+  const L=Object.keys(USN).filter(k=>W.some(w=>at(w,k).n));
+  return `<p class="note keep">Times used, and in brackets how many phones. Weeks start on Monday.</p><div class="scroll" style="overflow-x:auto"><table id="usT"><thead><tr><th></th>${W.map(w=>`<th class="n">${esc(w.slice(8)+'/'+w.slice(5,7))}</th>`).join('')}</tr></thead><tbody>${L.map(k=>`<tr><td>${esc(USN[k])}</td>${W.map(w=>{const x=at(w,k);return `<td class="n">${x.n?`${x.n} (${x.p})`:''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+    <button id="usCp">Copy to ask Claude what to improve</button>`}
+const usText=()=>'Usage counts of the Surgery audit log app, all phones together. Tell me what they suggest improving.\nWeek starting | what | times | phones\n'+USD.rows.map(x=>[x.w,USN[x.k]||x.k,x.n,x.p].join(' | ')).join('\n');
+function usBind(){const g=$('#usGo'),c=$('#usCp');if(g)g.onclick=()=>busyB(g,'Loading…',async()=>{try{USD={rows:(await mgApi({do:'usage'})).rows||[]}}catch(e){if(e.data&&e.data.auth)throw e;USD={err:/Unknown/.test(e.message)?'Update the script in Google first.':e.message}}$('#usBox').innerHTML=usTable();usBind()});if(c)c.onclick=()=>copyOrShare(usText(),true)}
 /* ---------- beta: changes made from feedback, tried by choice before everyone gets them ----------
    To try a change: add {id,t,b} to BETA (id: small letters, digits, dashes; never reused) and put the new
    behaviour behind beta('id'). To release it: remove the entry and the condition. To drop it: remove both and the new code.
@@ -2516,6 +2558,7 @@ function vMore(){
   <p>Something wrong, confusing or missing? Tell us. No sign-in needed.</p>
   <button type="button" id="fbGo">Give feedback</button>
   <p class="note keep" id="fbW">${fbWait()}</p>
+  ${usHTML()}
   ${betaHTML()}
   ${HAP.opt()}
   <h2>Sample data</h2>
@@ -2527,7 +2570,7 @@ function vMore(){
 }
 function bindMore(){
   $('#advT').onclick=()=>{SIMPLE=!SIMPLE;try{localStorage.setItem('sal.simple',SIMPLE?'1':'0')}catch(e){}render();const a=$('#advT');a.scrollIntoView({block:'center'});a.focus({preventScroll:true});toast(SIMPLE?'Explanations hidden':'Explanations shown on every page')};
-  $('#bk').onclick=doBackup;$('#fbGo').onclick=fbOpen;bindBeta();HAP.bind();
+  $('#bk').onclick=doBackup;$('#fbGo').onclick=fbOpen;$('#usOn').onchange=e=>{US={off:!e.target.checked,n:{},seen:[],q:[],day:'',wk:''};usSave();toast(US.off?'Usage counts are off':'Usage counts are on')};bindBeta();HAP.bind();
   $('#rs').onchange=e=>restoreFile(e.target.files[0]);
   bindCloud();
   const i2=$('#instGo2');if(i2)i2.onclick=doInstall;
@@ -2583,7 +2626,7 @@ const TOURS={
   {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. It opens as view only. To load or change anything, enter the presenter key. It is not your unit\'s master key.'},
   {v:'pres',el:'#pM',t:'Month',b:'Set the month you are presenting.'},
   {v:'pres',el:'#pF',t:'Unit files',b:'Tap Load all units and enter the presenter key. Otherwise load the files PGs sent you, all at once. Each unit\'s checks appear below; tap Copy list to send them what to fix.'},
-  {v:'pres',el:'[data-man]',t:'Units without the app',b:'For a unit that gave paper sheets, tap Enter manually and type its counts.'},
+  {v:'pres',el:'[data-man]',t:'Units without the app',b:'For a unit that gave sheets, tap Enter manually. Claude can read them, or you type the counts. When a corrected sheet comes, add it again: you see only what changed.'},
   {v:'pres',el:'#pOpd',t:'OPD days',b:'A calendar of the month, with one column for each unit\'s OPD day. Missing days and overlaps stand out. Tap a day for details. If the Sunday roster has changed, tap <b>Change the Sunday roster</b>.'},
   {v:'pres',el:'#pSl',t:'Slides at a glance',b:'Every table as it will be on the slides. Tap one to open it, so you can check it here without opening the presentation.'},
   {v:'pres',el:'#pT',t:'Two earlier presentations',b:'Load last month\'s final .pptx for the layout, and the one from the same month last year for the numbers in brackets.'},
@@ -2714,7 +2757,7 @@ function phoneBack(){
 function renderNow(){
   demoOpd();
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres'||view==='names')&&b.dataset.v==='report')||(view==='dups'&&b.dataset.v==='ward')||((view==='mgr'||view==='trash'||view==='trace')&&b.dataset.v==='more'))&&!editing));
-  const app=$('#app');
+  const app=$('#app'),uv=editing?'form':view;if(uv!==usV){usV=uv;use(editing?'form-open':'see-'+view)}
   if(editing){app.innerHTML=vForm();bindForm();return}
   if(view==='pres'){if(window.PRES){app.innerHTML=window.PRES.view();window.PRES.bind()}else app.innerHTML='<p>Loading presenter…</p>';return}
   const V={ward:[vWard,bindWard],opd:[vOpd,bindOpd],report:[vReport,bindReport],more:[vMore,bindMore],bills:[vBills,bindBills],dups:[vDups,bindDups],names:[vNames,bindNames],trace:[vTrace,bindTrace],mgr:[vMgr,bindMgr],trash:[vTrash,bindTrash]}[view];
@@ -2734,13 +2777,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,back:phoneBack,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,back:phoneBack,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,sheets:presSheets,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.22",["<b>For the presenter: add a corrected sheet any time.</b> You see only what changed, and what you typed by hand is kept.","<b>Sheets entered on one phone show on every phone</b> that uses the presenter key.","<b>Make a draft presentation</b> before all units have sent their data.","The app now counts which screens are used, to see what needs improving. No patient details, names, unit or phone. You can turn it off in More → Feedback."]],
  ["4.21",["<b>For the presenter: PDFs work too.</b> Add a unit’s sheets, or its signed sheets, as PDFs, photos or other files."]],
  ["4.20",["<b>Join your unit in one tap.</b> Open the joining link sent to your unit, enter your name, and choose PG or intern. PGs can send the link from More → Unit sync."]],
  ["4.19",["<b>Any PG can now enter OPD numbers.</b> Join your unit with its PIN and choose PG. The master key is needed only to delete entries or change the PIN."]],

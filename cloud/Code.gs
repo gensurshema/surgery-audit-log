@@ -7,7 +7,7 @@
  *                         It works on two phones of the unit for each month of the audit. A place lasts until the end of
  *                         the next month, so that a month can be finished. For the new month the key is entered once more.
  *                         Only the app developer can free a place.
- *   Presenter key         read all six units for the presentation. Cannot change any entry; can change the Sunday roster.
+ *   Presenter key         read all six units for the presentation. Cannot change any entry; can change the Sunday roster and keep its own numbers from units' sheets.
  *   Access key            the app developer's own key: makes and resets the PINs and keys above. Each time it also
  *                         needs a 6-digit code, which this script emails to the Google account that owns it.
  *
@@ -17,6 +17,7 @@
  *   Trash                 deleted entries, with the date and time. Nothing is ever removed from here.
  *   History               the earlier version each time an entry is changed
  *   Log                   phones joining, PIN changes, locked PINs
+ *   Presenter             numbers the presenter took from a unit's sheet, one locked row for each unit and month
  * Not locked: which unit has which Sunday OPD (only the date and the unit), so that two units do not enter the same one,
  * and changes of the Sunday roster made by the presenter.
  * Each row also has the ID of the phone that saved it, so that a wrong entry can be traced to a phone. The ID is made
@@ -55,7 +56,8 @@ var CODES_PER_HOUR = 5;
 var ZONE = 'Asia/Kolkata';
 var COLS = { unit: ['ID', 'What', 'Number', 'Saved', 'Status', 'Locked data', 'Phone'],
   Trash: ['Deleted', 'Unit', 'What', 'ID', 'Restored', 'Deleted by (locked)', 'Locked data', 'Phone that deleted it', 'Phone before'],
-  History: ['Changed', 'Unit', 'What', 'ID', 'Locked earlier version', 'Phone', 'Saved'], Log: ['Time', 'What', 'Unit', 'Phone'] };
+  History: ['Changed', 'Unit', 'What', 'ID', 'Locked earlier version', 'Phone', 'Saved'], Log: ['Time', 'What', 'Unit', 'Phone'],
+  Presenter: ['Month and unit', 'Number', 'Saved', 'Locked data', 'Phone'] };
 
 function setup() {
   var p = PropertiesService.getScriptProperties();
@@ -80,7 +82,8 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || !P.getProperty('SALT')) return out_({ ok: false, error: 'The script is not set up yet: run setup() first.' });
     if (b.action === 'feedback') return out_(feedback_(b));
-    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 11, salt: P.getProperty('SALT'),
+    if (b.action === 'usage') return out_(usage_(b));
+    if (b.action === 'ping') return out_({ ok: true, app: 'surgery-audit-sync', v: 12, salt: P.getProperty('SALT'),
       units: UNITS.filter(function (u) { var x = unit_(P, u); return x && x.pin; }) });
     if (b.action === 'join') return out_(join_(P, b));
     if (b.action === 'admin') {
@@ -110,6 +113,8 @@ function doPost(e) {
 
     if (b.action === 'pull') { var got = pull_(P, unit, +b.since || 0, pres ? null : seen_(unit, b.dev, ph), ph); if (!pres) { got.mon = month_(); got.mks = t.lvl === 'master' ? months_(P, unit, ph) : []; got.mk = got.mks.indexOf(got.mon) >= 0; got.sun = suns_(P); got.opd = 1; } got.ros = roster_(P); return out_(got); }
     if (pres && b.action === 'roster') return out_(setRoster_(P, b, ph));
+    if (pres && b.action === 'psheets') return out_(sheets_(b));
+    if (pres && b.action === 'psheet') return out_(sheetSave_(b, unit, ph));
     if (pres) return out_({ ok: false, error: 'The presenter key can only read.' });
     if (b.action === 'push') return out_(push_(P, unit, lvl, b, ph));
     if (b.action === 'sunday') return out_(sunday_(P, unit, b));
@@ -197,6 +202,34 @@ function take_(P, unit, me, mon) {
   } else L.push({ ph: me, at: now });
   savePlaces_(P, unit, h);
   return null;
+}
+
+/* ---------- the presenter's own numbers for units that gave a sheet: one locked row for each unit and month ---------- */
+function ptab_() {
+  var s = data_(), t = s.getSheetByName('Presenter');
+  if (!t) { t = s.insertSheet('Presenter'); t.appendRow(COLS.Presenter); t.setFrozenRows(1); t.getRange('C2:C').setNumberFormat('dd/MM/yyyy HH:mm:ss'); }
+  return t;
+}
+function prows_(t) { var n = t.getLastRow() - 1; return n < 1 ? [] : t.getRange(2, 1, n, 4).getValues(); }
+function sheets_(b) {
+  var k = '#' + String(b.mon) + ' ';
+  return locked_(function () {
+    return { ok: true, rows: prows_(ptab_()).filter(function (r) { return String(r[0]).indexOf(k) === 0; }).map(function (r) { return { u: String(r[0]).slice(k.length), rev: +r[1], ct: String(r[3]).slice(2) }; }) };
+  });
+}
+function sheetSave_(b, unit, ph) {
+  if (!/^20\d\d-\d\d$/.test(String(b.mon))) return { ok: false, error: 'Bad month.' };
+  if (!ct_(b.ct)) return { ok: false, error: 'Only locked (encrypted) entries are accepted.' };
+  if (b.ct.length > 49000) return { ok: false, error: 'It is too long to save. Shorten its text.' };
+  return locked_(function () {
+    var t = ptab_(), L = prows_(t), id = '#' + b.mon + ' ' + unit, i;
+    for (i = 0; i < L.length; i++) if (String(L[i][0]) === id) break;
+    var has = i < L.length, rev = has ? +L[i][1] : 0;
+    if (rev !== (+b.base || 0)) return has ? { ok: true, row: { rev: rev, ct: String(L[i][3]).slice(2) } } : { ok: true, row: null, rev: 0 };   // changed on another phone since: it joins the two and sends again
+    var row = [id, rev + 1, new Date(), 'x:' + b.ct, ph];
+    if (has) t.getRange(i + 2, 1, 1, 5).setValues([row]); else t.appendRow(row);
+    return { ok: true, rev: rev + 1 };
+  });
 }
 
 /* ---------- changes of the Sunday roster: [["2026-12-13", "V"], ...] = from that Sunday on, the order I to VI goes on from this unit ---------- */
@@ -302,6 +335,7 @@ function seats_(P, u, last) {   // this month and the one before always; an olde
 }
 function admin_(P, b) {
   if (b.do === 'status') return status_(P);
+  if (b.do === 'usage') return { ok: true, rows: urows_(usageSheet_()).slice(-400) };
   return locked_(function () {
     var now = new Date().toISOString();
     if (b.do === 'unit') {
@@ -542,6 +576,39 @@ function feedback_(b) {
     c.put(id, '1', 21600);
     return { ok: true, feedback: true };
   } finally { lock.releaseLock(); }
+}
+/* ---------- usage counts: how often each screen or button was used, all phones added together, one row for each week and thing.
+   Nothing says which phone, unit or person it came from ---------- */
+var USAGE_PER_DAY = 300;
+function usageSheet_() {
+  var s = feedbackSheet_().getParent(), t = s.getSheetByName('Usage');
+  if (!t) { t = s.insertSheet('Usage'); t.appendRow(['Week from', 'What', 'Times', 'Phones']); t.setFrozenRows(1); }
+  return t;
+}
+function urows_(t) {
+  var n = t.getLastRow() - 1;
+  return n < 1 ? [] : t.getRange(2, 1, n, 4).getValues().map(function (r) { return { w: String(r[0]).slice(1), k: String(r[1]), n: +r[2], p: +r[3] }; });
+}
+function usage_(b) {
+  var K = /^[a-z][a-z-]{1,23}$/, wk = String(b.wk || ''), n = b.n && typeof b.n === 'object' ? b.n : {}, f = Array.isArray(b.f) ? b.f : [];
+  var ks = Object.keys(n).filter(function (k) { return K.test(k) && n[k] > 0; }).slice(0, 60), age = Date.now() - new Date(wk + 'T00:00:00Z').getTime();
+  if (!/^20\d\d-\d\d-\d\d$/.test(wk) || !(age > -2 * 864e5 && age < 60 * 864e5) || !ks.length) return { ok: true, usage: true };   // nothing to keep: the phone drops it
+  return locked_(function () {
+    var P = PropertiesService.getScriptProperties(), c = CacheService.getScriptCache(), id = 'G_' + hash_(String(b.id || ''));
+    if (c.get(id)) return { ok: true, usage: true };                        // the phone sent it twice
+    var day = new Date().toISOString().slice(0, 10), q = String(P.getProperty('USN') || '').split('|'), count = q[0] === day ? +q[1] : 0;
+    if (count >= USAGE_PER_DAY) return { ok: false, error: 'Full for today.' };
+    var t = usageSheet_(), L = urows_(t), room = 100 - L.filter(function (r) { return r.w === wk; }).length;
+    ks.forEach(function (k) {
+      var i = -1, x = Math.min(500, Math.floor(+n[k]) || 0), p = f.indexOf(k) >= 0 ? 1 : 0;
+      L.forEach(function (r, j) { if (r.w === wk && r.k === k) i = j; });
+      if (i >= 0) t.getRange(i + 2, 3, 1, 2).setValues([[L[i].n + x, L[i].p + p]]);
+      else if (room-- > 0) t.appendRow(['#' + wk, k, x, p]);
+    });
+    P.setProperty('USN', day + '|' + (count + 1));
+    c.put(id, '1', 21600);
+    return { ok: true, usage: true };
+  });
 }
 /* text starting with = + - @ would run as a formula in Sheets */
 function plain_(s) { return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; }

@@ -6,7 +6,7 @@ Only the app developer (the person who looks after the app) needs this page. Eve
 |---|---|---|
 | PGs and interns of a unit | Unit PIN (6 digits) | Add and update their unit's entries, many phones at once |
 | The unit's PGs | Unit master key, on two phones of the unit each month | The same, and delete, restore from Trash, and change the PIN |
-| The presenter | Presenter key | Read all six units for the presentation. Cannot change anything |
+| The presenter | Presenter key | Read all six units for the presentation, and keep the numbers taken from units' sheets. Cannot change any unit's entries |
 | App developer | Access key, and a code from the script's Gmail each time | Make and reset all of the above |
 
 Without unit sync the app still works, and the data stays on each phone.
@@ -81,3 +81,5 @@ The patient details, and the names of the people entering them, are scrambled in
 ## Feedback
 
 Feedback from the Backup tab goes to a separate sheet, **Audit log feedback**. No name, email or unit is recorded, and long numbers are removed. Likes and dislikes of beta changes go to the same sheet. If someone changes their mind, the last row with the same voter number counts.
+
+The **Usage** tab of that sheet counts how often each screen or button was used in a week, with all phones added together. It does not say which phone, unit or person. Anyone can turn it off in More → Feedback. The app developer page shows the same counts.

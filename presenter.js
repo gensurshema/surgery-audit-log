@@ -12,9 +12,9 @@ UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
 /* ---------- view only until the presenter key is entered (each time the app is opened) ---------- */
 let edit=false;
-const EDIT='#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
+const EDIT='[data-src],#pPc,#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
 const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
-const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();toast('Editing is on');then&&then()},WHY);
+const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();restore();syncP();toast('Editing is on');then&&then()},WHY);
 ['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
   if(edit||!$('#pM')||!e.target.closest)return;
   const l=e.target.closest('label'),t=e.target.closest(EDIT)||(l&&l.querySelector(EDIT));if(!t)return;
@@ -25,12 +25,16 @@ const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();toast('Edit
 /* ---------- numbers per unit ---------- */
 P.manual=P.manual||{};
 let manualU=null;const openSecs=new Set(['Morbidity']);
-const RU0=u=>P.units[u]?compute(P.month,P.units[u]):P.manual[u]?manualR(P.manual[u]):null;
+/* a unit can have both app entries and a sheet. The sheet counts, as it is the final one, unless the presenter chooses the app entries */
+const manOn=u=>!!P.manual[u]&&!blank(P.manual[u]);
+const srcKey=u=>P.month+'|'+u,useSheet=u=>manOn(u)&&!(P.units[u]&&(P.src||{})[srcKey(u)]==='app');
+const AU=u=>useSheet(u)?undefined:P.units[u];   // the app entries, if they are what counts
+const RU0=u=>AU(u)?compute(P.month,AU(u)):manOn(u)?manualR(P.manual[u]):null;
 /* standard lymph node numbers: the presenter's choice changes the slide only, never the unit's entry */
 const lnKey=(u,p)=>[P.month,u,p.dx,p.caP,p.caS].map(x=>String(x||'').trim()).join('|');
 const RU=u=>{const r=RU0(u);if(r&&r.ca&&r.ca.length&&P.lnStd)r.ca=r.ca.map(p=>{const v=P.lnStd[lnKey(u,p)],m=v&&lyFor(p.dx,p.caP,p.caS);return m&&!m.ok?{...p,caS:m.n}:p});return r};
 const lnOdd=()=>UNITS.flatMap(u=>((RU0(u)||{}).ca||[]).map(p=>({u,p,k:lnKey(u,p),s:String(p.caS||'').trim(),m:lyFor(p.dx,p.caP,p.caS)}))).filter(x=>x.m&&!x.m.ok&&(x.s||/\d/.test(x.p.caY||''))).filter((x,i,a)=>a.findIndex(y=>y.k===x.k)===i);
-const has=u=>!!(P.units[u]||P.manual[u]);
+const has=u=>!!(P.units[u]||manOn(u));
 
 /* ---------- manual entry (for units that don't use the app) ---------- */
 const MORB_T=A.MORB;
@@ -63,12 +67,13 @@ function morbRows(L){const pick=(i,f,l,opts,v)=>`<label class="f">${l}<select da
   <p class="note keep">Superficial thrombophlebitis needs only the number. For wound infection, dehiscence and seroma, add each patient separately with the grades.</p>`}
 const mTot=L=>String(L.filter(x=>x.t).reduce((a,x)=>a+mN(x),0)).padStart(2,'0');
 function manualView(u){
-  const m=P.manual[u]=P.manual[u]||blankM();
+  const m=P.manual[u]=P.manual[u]||blankM();fixM(m);
   const num=(path,label,ph)=>{const [a,b]=path.split('.');return `<label class="f mf"><span>${esc(label)}</span><input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" placeholder="${esc(ph||'')}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
   const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
   const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="sub-item mgi"><b>Patient ${i+1}</b><div class="grid" style="margin-top:8px">${fields.map(([f,l,o,wide])=>`<label class="f mf"${wide?' style="grid-column:1/-1"':''}><span>${l}</span>${Array.isArray(o)?`<select data-r="${key}.${i}.${f}">${o.map(o=>`<option value="${esc(o)}" ${o===(x[f]||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select>`:`<input data-r="${key}.${i}.${f}" placeholder="${esc(o)}" value="${esc(x[f]||'')}">`}</label>`).join('')}</div><button class="sm dan" style="margin-top:8px" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add patient</button>`;
   return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
-  <p class="note">For a unit that gave paper sheets instead of an app file. Type the counts from their sheet; leave blank for zero. Saves as you type.</p>
+  <p class="note">For a unit that gave sheets instead of an app file. Let Claude fill it, or type the counts; leave blank for zero. Saves as you type. When a corrected sheet comes, add it here again: you see what changed, and what you typed by hand is kept.</p>
+  ${(m._c||[]).length?`<div class="warn" id="mCl"><b>Changed on two phones at once.</b> This phone’s number was kept:<ul>${m._c.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="sm" id="mClX">Checked</button></div>`:''}
   <div class="sub-item" id="aiBox">${aiBox(u)}</div>
   ${sec('Morbidity',morbRows(m.morb||[]),true)}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
@@ -81,13 +86,15 @@ function manualView(u){
   ${sec('Pancreatitis',rows('pan',[['ip','IP number','8 digits'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['dx','Diagnosis','e.g. Acute pancreatitis',1],['ab','Antibiotics used and why (blank = Nil)','e.g. Piptaz 4.5 g (fever)',1]]))}
   ${sec('Lymph node yield',rows('ca',[['dx','Case: the cancer and its site','e.g. Carcinoma left breast',1],['p','Procedure','e.g. Left MRM',1],['y','LN yield (positive/total)','e.g. 5/24'],['s','Standard yield'+A.lyB(),'e.g. 12']]))}
   ${sec('Cost slides (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="${esc({'Other GI surgery':'e.g. 39515 (Ileostomy closure)','Revised surgery package list':'e.g. 18000 (Right open inguinal hernioplasty)'}[k]||'none')}">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
+  ${inClaude()?`<div class="sub-item"><b>Finished here?</b> The main app cannot see what is entered inside Claude until you send it.<div class="row" style="margin-top:8px">${sendBtns(u)}</div></div>`:''}
   <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
 }
 function bindManual(u){
-  const m=P.manual[u],re=()=>A.render(),touch=()=>{m.updated=new Date().toISOString();saveP();result=null};
+  const m=P.manual[u],re=()=>A.render(),touch=()=>{m.updated=new Date().toISOString();saveP();result=null;syncSoon();packLinks()};
+  if($('#mClX'))$('#mClX').onclick=()=>{delete m._c;touch();re()};
   document.querySelectorAll('[data-sec]').forEach(d=>d.ontoggle=()=>{d.open?openSecs.add(d.dataset.sec):openSecs.delete(d.dataset.sec)});
-  $('#mBack').onclick=$('#mDone').onclick=()=>{manualU=null;aiFiles=[];aiMsg='';aiNotes=[];re()};
-  $('#mDel').onclick=()=>A.confirmBox(`Delete everything entered manually for Unit ${u}?`,()=>{delete P.manual[u];saveP();manualU=null;re()});
+  $('#mBack').onclick=$('#mDone').onclick=()=>{if(blank(m)&&!((P.sy||{})[srcKey(u)]))delete P.manual[u];saveP();syncP();manualU=null;aiFiles=[];aiMsg='';aiNotes=[];re()};
+  $('#mDel').onclick=()=>A.confirmBox(`Delete everything entered manually for Unit ${u}?`,()=>{delete P.manual[u];delete aiUndo[u];saveP();result=null;syncP();manualU=null;re()});
   document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch();if(i.dataset.m==='gw.adm'){const g=document.querySelector('[data-m="opd.gw"]');if(g)g.placeholder=i.value}});
   document.querySelectorAll('[data-pk]').forEach(i=>i.oninput=()=>{m.pkg[i.dataset.pk]=i.value;touch()});
   document.querySelectorAll('[data-r]').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.');m[k][+n][f]=i.value;touch();if(k==='morb')$('#mTot').textContent=mTot(m.morb)});
@@ -183,7 +190,7 @@ async function fileTexts(){
       else skipped.push(`${f.name} (${saveAs(f)})`)}catch(e){skipped.push(f.name+' (could not be opened)')}}
   return {text:parts.join('\n\n'),skipped};
 }
-function aiPrompt(u,text,nImg,sofar){
+function aiPrompt(u,text,nImg,sofar,add){
   const L=a=>a.map(x=>JSON.stringify(x)).join(', ');
   return `You are helping the presenter of a General Surgery department's monthly morbidity and audit meeting. Read Unit ${u}'s sheets for ${mLabel(P.month)} and turn them into the counts below.
 
@@ -203,12 +210,67 @@ Reply with only one JSON object of this shape. Leave a key out when the sheets d
  "pkg": {general ward package bills, only when per-patient amounts are listed; keys exactly from: ${L(PACKAGES.slice(1))}; each value a list like ["26685 (ABARK)", "19850"]},
  "notes": [short notes on anything unreadable, unclear, contradictory or assumed]
 }
-Rules: whole numbers only. Never put patient names in the reply. If a ready-made summary (such as a MISC sheet) and a patient-level list disagree, use the summary and say so in "notes". Superficial thrombophlebitis and other complications listed as counts go in "morb".
+Rules: whole numbers only. Never put patient names in the reply.${add?' These sheets hold only additional days of the month: count only what they show.':''} If a ready-made summary (such as a MISC sheet) and a patient-level list disagree, use the summary and say so in "notes". Superficial thrombophlebitis and other complications listed as counts go in "morb".
 ${sofar?`\nThese counts were already read from the earlier pages of the same sheets. Return the complete, updated object: add what the new pages show and do not count anything twice.\n${JSON.stringify(sofar)}\n`:''}${nImg?`\n${typeof nImg==='string'?nImg:nImg+' photo(s) or page(s) of the sheets are attached.'} If a page is given both as a picture and as text, it is the same page: count it once.`:''}${text?`\n\nThe sheets as text (tables may have lost their exact columns):\n${text}`:''}`;
 }
 function parseLoose(t){if(t&&typeof t==='object')return t;const s=String(t||''),a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)throw new Error('no JSON');return JSON.parse(s.slice(a,b+1))}
-function applyAI(u,j){
-  const m=P.manual[u];aiUndo[u]=JSON.stringify(m);let n=0;
+/* ---------- a unit's numbers as one flat list, to compare two versions of a sheet ---------- */
+const LK=['morb','pan','ca'],NK=['ot','scopy','minor','gw','opd','res'];
+const tidy=x=>{const o={};Object.keys(x||{}).sort().forEach(k=>{const v=String(x[k]??'').trim();if(v)o[k]=v});return o};
+const tidyL=(k,L)=>(L||[]).map(tidy).filter(x=>k==='morb'?x.t:Object.keys(x).length);
+function fixM(m){const b=blankM();Object.keys(b).forEach(k=>{if(!m[k])m[k]=b[k]});return m}
+function flat(m){const o={};fixM(m);NK.forEach(k=>Object.entries(m[k]).forEach(([i,v])=>{v=String(v??'').trim();if(v)o[k+'.'+i]=v}));
+  Object.entries(m.pkg).forEach(([i,v])=>{v=String(v||'').split('\n').map(x=>x.trim()).filter(Boolean).join('\n');if(v)o['pkg.'+i]=v});
+  LK.forEach(k=>{const L=tidyL(k,m[k]);if(L.length)o[k]=JSON.stringify(L)});return o}
+const setK=(m,k,v)=>{if(LK.includes(k)){m[k]=v?JSON.parse(v):[];return}const i=k.indexOf('.'),a=k.slice(0,i),b=k.slice(i+1);if(v===undefined||v==='')delete m[a][b];else m[a][b]=v};
+function blank(m){return !Object.keys(flat(m)).length}
+const KN={'minor.ip':'Minor cases, IP','minor.op':'Minor cases, OPD','gw.adm':'General ward cases','gw.ot':'General ward OT cases','gw.srpE':'Eligible for SRP','gw.srpD':'SRP cases done','opd.days':'Number of OPDs','opd.pts':'OPD patients','opd.adm':'Admissions on OPD days','opd.gw':'General ward admissions',morb:'Morbidity',pan:'Pancreatitis',ca:'Lymph node yield'};
+const kName=k=>KN[k]||(k.startsWith('ot.')?'OT: ':k.startsWith('pkg.')?'Cost: ':'')+k.slice(k.indexOf('.')+1);
+const same=(a,b)=>(a||'')===(b||'')||(/^\d*$/.test(a||'')&&/^\d*$/.test(b||'')&&nv(a)===nv(b));
+const itemKey=(k,x)=>norm(k==='pan'?x.ip||x.dx:k==='ca'?(x.dx||'')+'|'+(x.p||''):x.t);
+const itemSay=(k,x)=>k==='pan'?[x.ip&&'IP '+x.ip,x.dx,x.a,x.ab].filter(Boolean).join(', '):k==='ca'?[x.dx,x.p,x.y,x.s&&'standard '+x.s].filter(Boolean).join(', '):[x.t,x.n&&x.n!=='1'&&x.n+' patients',x.cd,x.sh,x.g].filter(Boolean).join(', ');
+const LJ=v=>v?JSON.parse(v):[];
+const take=(k,L,x)=>{let i=L.findIndex(y=>itemKey(k,y)===itemKey(k,x)&&(y.g||'')===(x.g||''));if(i<0)i=L.findIndex(y=>itemKey(k,y)===itemKey(k,x));return i<0?null:L.splice(i,1)[0]};
+/* a corrected list: details added by hand stay, entries the sheet no longer has go, entries only the presenter typed stay */
+function joinList(k,cur,base,nw){const C=LJ(cur),B=LJ(base),B2=LJ(base),out=[];
+  LJ(nw).forEach(x=>{const c=take(k,C,x),b=take(k,B,x)||{};if(!c){out.push(x);return}
+    const o={...c};Object.keys(x).forEach(f=>{if(!c[f]||x[f]!==b[f])o[f]=x[f]});out.push(tidy(o))});
+  C.forEach(c=>{if(!take(k,B2.filter(y=>JSON.stringify(y)===JSON.stringify(c)||itemKey(k,y)===itemKey(k,c)),c))out.push(c)});
+  return out.length?JSON.stringify(out):''}
+const addList=(k,cur,nw)=>{const L=LJ(cur);LJ(nw).forEach(x=>{const i=k==='pan'&&x.ip?L.findIndex(y=>y.ip===x.ip):-1;if(i>=0)L[i]=tidy({...L[i],...x});else L.push(x)});return JSON.stringify(L)};
+/* what a new sheet would change. nf = its numbers, base = what the last sheet said */
+function diffSheet(m,nf,mode){const cur=flat(m),base=m._s||{},rows=[],kept=[],quiet=[];
+  if(mode==='add')Object.keys(nf).forEach(k=>{const v=LK.includes(k)?addList(k,cur[k],nf[k]):k.startsWith('pkg.')?[cur[k],nf[k]].filter(Boolean).join('\n'):String(nv(cur[k])+nv(nf[k]));if(!same(cur[k],v))rows.push({k,a:cur[k],b:v,on:true})});
+  else new Set([...Object.keys(nf),...Object.keys(base)]).forEach(k=>{const v=LK.includes(k)&&nf[k]?joinList(k,cur[k],base[k],nf[k]):nf[k];
+    if(same(cur[k],v)){if(v!==cur[k])quiet.push([k,v]);return}
+    if(nf[k]===undefined){if(cur[k]!==undefined)rows.push({k,a:cur[k],b:'',on:false,gone:true});return}
+    const hand=base[k]!==undefined?!same(cur[k],base[k]):cur[k]!==undefined&&!!m._s;
+    if(hand&&!LK.includes(k)&&same(base[k],nf[k])){kept.push(`${kName(k)}: ${cur[k]||'blank'} (the sheet says ${nf[k]})`);return}
+    rows.push({k,a:cur[k],b:v,on:true,hand:hand&&!LK.includes(k)})});
+  return {rows,kept,quiet}}
+function listDiff(k,a,b){const A1=LJ(a).map(x=>itemSay(k,x)),B1=LJ(b).map(x=>itemSay(k,x)),out=[];const X=A1.slice();B1.forEach(t=>{const i=X.indexOf(t);if(i>=0)X.splice(i,1);else out.push('+ '+t)});return [...X.map(t=>'− '+t),...out]}
+/* show the changes, and take the ticked ones */
+function takeSheet(u,nf,mode,say){return new Promise(ok=>{
+  const m=P.manual[u]=P.manual[u]||blankM();fixM(m);
+  const end=(L,q=[])=>{aiUndo[u]=JSON.stringify(m);[...q,...L.map(x=>[x.k,x.b])].forEach(([k,v])=>setK(m,k,v));
+    if(mode==='add'){m._s={...(m._s||{})};L.forEach(x=>{m._s[x.k]=x.b});m._a=JSON.stringify(nf)}else{m._s={...nf};delete m._a}
+    m.updated=new Date().toISOString();saveP();result=null;syncP();ok(L.length)};
+  const {rows,kept,quiet}=diffSheet(m,nf,mode);
+  if(blank(m)){end(rows,quiet);return}
+  if(!rows.length){end([],quiet);ok(0);return}
+  const again=mode==='add'&&m._a===JSON.stringify(nf);
+  dialog(`<h3 style="margin-top:0">Unit ${esc(u)}: ${rows.length} change${rows.length>1?'s':''}</h3><p class="note keep">${say||(mode==='add'?'The extra days are added to what is there.':'Compared with what is there now.')} Untick anything you don’t want.</p>
+    ${again?'<div class="warn"><b>These same numbers were already added once.</b> Adding them again would count them twice.</div>':''}
+    ${rows.map((x,i)=>`<div class="sub-item chk shd"><label><input type="checkbox" data-sd="${i}" ${x.on?'checked':''}><span><b>${esc(kName(x.k))}</b>${LK.includes(x.k)&&!x.gone?listDiff(x.k,x.a,x.b).map(t=>`<br>${esc(t)}`).join(''):x.k.startsWith('pkg.')?`<br>${esc((x.a||'none').replace(/\n/g,', '))}<br>→ ${esc((x.b||'none').replace(/\n/g,', '))}`:x.gone?`<br>Not in the new sheet. Tick to remove it${LK.includes(x.k)?'':` (now ${esc(x.a)})`}`:`: ${esc(x.a||'blank')} → <b>${esc(x.b)}</b>`}${x.hand?'<br><small>You typed the present number by hand, and the sheet has changed too.</small>':''}</span></label></div>`).join('')}
+    ${kept.length?`<details><summary>${kept.length} kept as you typed</summary><ul>${kept.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
+    <div class="row popf"><button class="pri" id="sdG">Use the ticked changes</button><button id="sdX">Cancel</button></div>`,d=>{let done=0;
+    $('#sdX').onclick=()=>{done=1;d.close();ok(-1)};d.addEventListener('close',()=>{if(!done){done=1;ok(-1)}},{once:true});
+    $('#sdG').onclick=()=>{const L=rows.filter((x,i)=>d.querySelector(`[data-sd="${i}"]`).checked);done=1;d.close();end(L,quiet)};setTimeout(()=>{d.scrollTop=0},60)})})}
+const SECS={morb:'Morbidity',scopy:'Endoscopies',ot:'OT cases by classification',minor:'Minor cases, general ward &amp; OPD',gw:'Minor cases, general ward &amp; OPD',opd:'Minor cases, general ward &amp; OPD',res:'New resources',pan:'Pancreatitis',ca:'Lymph node yield',pkg:'Cost slides (general ward)'};
+let aiMode='full';
+async function applyAI(u,j){
+  const m=blankM();
+  let n=0;
   const pick=(list,k)=>list.find(x=>x.toLowerCase()===String(k).toLowerCase().trim());
   const nums=(k,keys)=>{const o=j[k];if(!o||typeof o!=='object')return;Object.entries(o).forEach(([kk,v])=>{const key=pick(keys,kk);if(key&&v!==null&&v!==''&&isFinite(+v)){m[k][key]=String(Math.round(+v));n++}})};
   nums('ot',OT_CLASSES);nums('scopy',SCOPIES);nums('minor',['ip','op']);nums('gw',['adm','ot','srpE','srpD']);nums('opd',['days','pts','adm','gw']);nums('res',RESOURCES);
@@ -216,10 +278,10 @@ function applyAI(u,j){
   if(Array.isArray(j.pan)&&j.pan.length){m.pan=j.pan.map(x=>({ip:String(x.ip||'').replace(/\D/g,''),dx:String(x.dx||''),a:pick(['Mild','Moderate','Severe'],x.a||'')||'',ab:String(x.ab||'')}));n+=m.pan.length}
   if(Array.isArray(j.ca)&&j.ca.length){m.ca=j.ca.map(x=>({dx:String(x.dx||''),p:String(x.p||''),y:String(x.y||''),s:String(x.s||'')}));n+=m.ca.length}
   if(j.pkg&&typeof j.pkg==='object')Object.entries(j.pkg).forEach(([k,v])=>{const key=pick(PACKAGES.slice(1),k);const arr=Array.isArray(v)?v:String(v||'').split('\n');if(key&&arr.filter(Boolean).length){m.pkg[key]=arr.map(String).filter(Boolean).join('\n');n++}});
-  m.updated=new Date().toISOString();saveP();result=null;
   aiNotes=Array.isArray(j.notes)?j.notes.map(String):[];
-  ['Morbidity','Endoscopies','OT cases by classification','Minor cases, general ward &amp; OPD','New resources','Pancreatitis','Lymph node yield','Cost slides (general ward)'].forEach(s=>openSecs.add(s));
-  return n;
+  Object.values(SECS).forEach(x=>openSecs.add(x));
+  const nf=flat(m),was=manOn(u),k=await takeSheet(u,nf,was?aiMode:'full');aiMode='full';
+  return !was?`Done: ${n} field(s) filled from the sheets`:k<0?'Nothing was changed':k?`Done: ${k} change${k>1?'s':''} made`:'Done: the numbers are the same as before';
 }
 function aiBox(u){
   const list=aiFiles.map((f,i)=>`<li>${esc(f.name)}${!sampleFn&&(isImg(f)||isPdf(f)||!canRead(f))?' <b>(attach)</b>':sampleFn&&!canRead(f)?` <b>(cannot be read here: ${saveAs(f)})</b>`:''} <button class="sm" data-aix="${i}">Remove</button></li>`).join('');
@@ -228,12 +290,14 @@ function aiBox(u){
   <p class="note">Add the unit's sheets in any form: PDF, clear photos (one sheet per photo), Excel, Word or PowerPoint. Claude reads them and fills the form below. <b>Check every section before making the presentation.</b></p>
   <label class="f">Sheets (PDF, photos, Excel, Word, PowerPoint or CSV)<input type="file" id="aiF" multiple></label>
   ${list?`<ul style="margin:6px 0">${list}</ul>`:''}
+  ${manOn(u)?`<div class="chk yn" role="group" aria-label="What these sheets hold"><label><input type="radio" name="aiM" value="full" ${aiMode==='full'?'checked':''}>The whole month, corrected</label><label><input type="radio" name="aiM" value="add" ${aiMode==='add'?'checked':''}>Only extra days, to add</label></div>`:''}
   <p class="note"><b>Needs your own Claude account:</b> reading uses the Claude account of the person signed in, never anyone else's, and counts toward that person's own usage.</p>
   <p class="note keep"><b>Privacy:</b> the sheets go to Claude (Anthropic) under your Claude account. Name columns are removed from Excel files before sending; photos, PDFs and other files are sent as they are, so cover or crop out patient names if your department requires it. Claude is told not to return names.</p>
   ${sampleFn?`<div class="row"><button class="pri" id="aiGo" ${aiBusy||!aiFiles.length?'disabled':''}>Read with Claude</button>${aiBusy?'<button id="aiStop">Stop</button>':''}</div>
     ${nImg&&!maxImg?'<p class="warn">Photos and scanned PDFs cannot be sent from this view. Use Excel or a typed PDF, or the copy-and-paste way below.</p>':''}`:
   sampleFn===undefined?'<p class="note">Checking whether Claude is available here…</p>':
-  `<p>Claude can read the sheets for you when this app is opened inside Claude: <a href="${CLAUDE_APP}" target="_blank" rel="noopener">open the app in Claude</a> (do the presenter work there). It asks for the same presenter key.</p>`}
+  `<p><a class="btn sendb" id="aiOpen" href="${CLAUDE_APP}" target="_blank" rel="noopener">Read with Claude</a></p>
+  <p class="note keep">Opens this app inside Claude, with your own Claude account. It asks for the same presenter key. Choose Unit ${esc(u)}, add the sheets, then tap <b>Send to the main app</b>.</p>`}
   <details ${sampleFn?'':'open'}><summary>Or copy and paste with any Claude chat</summary>
     <ol class="note" style="padding-left:20px"><li>Tap <b>Copy instructions</b>, open a Claude chat, paste them, and attach ${nAtt?(nAtt===1?'the file':`the ${nAtt} files`)+' marked “attach”':'the sheets: PDFs, photos or any other file'}.</li><li>Copy Claude's whole answer and paste it here.</li></ol>
     <div class="row"><button id="aiCopy">Copy instructions</button></div>
@@ -246,6 +310,7 @@ function aiBox(u){
 function refreshAI(){const b=$('#aiBox');if(b&&manualU){b.innerHTML=aiBox(manualU);bindAI(manualU)}}
 function bindAI(u){
   const g=id=>document.getElementById(id),st=t=>{aiMsg=t;const e=g('aiSt');if(e)e.textContent=t};
+  document.querySelectorAll('[name=aiM]').forEach(x=>x.onchange=()=>{aiMode=x.value});
   if(g('aiF'))g('aiF').onchange=e=>{aiFiles.push(...e.target.files);aiMsg='';refreshAI()};
   document.querySelectorAll('[data-aix]').forEach(b=>b.onclick=()=>{aiFiles.splice(+b.dataset.aix,1);refreshAI()});
   if(g('aiStop'))g('aiStop').onclick=()=>aiBusy&&aiBusy.abort();
@@ -265,25 +330,100 @@ function bindAI(u){
       for(let b=0;b<batches.length;b++){
         st(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)');
         const opts={signal:ctl.signal,modelTier:'complex',cache:false};if(batches[b].length)opts.images=batches[b];
-        sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar),opts);
+        sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar,aiMode==='add'&&manOn(u)),opts);
       }
-      const n=applyAI(u,parseLoose(sofar));aiBusy=null;
-      aiMsg=`Done: ${n} field(s) filled from the sheets${skipped.length?`. Not read: ${skipped.join(', ')}`:''}. Check each section below.`;A.render();
+      const t=await applyAI(u,parseLoose(sofar));aiBusy=null;aiFiles=[];
+      aiMsg=`${t}${skipped.length?`. Not read: ${skipped.join(', ')}`:''}. Check each section below.`;A.render();
     }catch(e){aiBusy=null;
       aiMsg=e.code==='cancelled'?'Stopped.':e.code==='nothing'?(e.why?'Nothing could be read: '+e.why+'.':'Add the sheets first.'):e.code==='not_granted'?'Claude was not allowed to read the sheets. Use the copy-and-paste way instead.':
         e.code==='rate_limited'?'Your Claude usage limit was reached. Try again later.':e.code==='invalid_json'?"Claude's answer could not be read. Try again, or use fewer photos or pages at a time.":
         e.code==='image_rejected'?'One of the photos or pages could not be used. Try a clearer or smaller one.':e.code==='prompt_too_large'?'The files are too large. Remove sheets that are not needed.':
         'Claude could not finish ('+(e.code||e.message||'error')+'). Try again.';refreshAI()}};
-  if(g('aiCopy'))g('aiCopy').onclick=async()=>{const {text}=await fileTexts(),n=aiFiles.filter(f=>isImg(f)||isPdf(f)||!canRead(f)).length,t=aiPrompt(u,text,n||!text?'The sheets are attached to this message as files.':0,null);
+  if(g('aiCopy'))g('aiCopy').onclick=async()=>{const {text}=await fileTexts(),n=aiFiles.filter(f=>isImg(f)||isPdf(f)||!canRead(f)).length,t=aiPrompt(u,text,n||!text?'The sheets are attached to this message as files.':0,null,aiMode==='add'&&manOn(u));
     try{await navigator.clipboard.writeText(t);toast('Copied – paste it in a Claude chat')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
-  if(g('aiApply'))g('aiApply').onclick=()=>{try{const n=applyAI(u,parseLoose(g('aiPaste').value));aiMsg=`Filled ${n} field(s). Check each section below.`;A.render()}catch(e){st("That doesn't look like Claude's answer. Copy the whole reply, including the { and }.")}};
-  if(g('aiUndo'))g('aiUndo').onclick=()=>{P.manual[u]=JSON.parse(aiUndo[u]);delete aiUndo[u];aiNotes=[];aiMsg='Undone.';saveP();result=null;A.render()};
+  if(g('aiApply'))g('aiApply').onclick=async()=>{const v=g('aiPaste').value,k=await unpack(v);if(k){takePack(k);return}try{const t=await applyAI(u,parseLoose(v));aiMsg=t+'. Check each section below.';aiFiles=[];A.render()}catch(e){st("That doesn't look like Claude's answer. Copy the whole reply, including the { and }.")}};
+  if(g('aiUndo'))g('aiUndo').onclick=()=>{P.manual[u]=JSON.parse(aiUndo[u]);delete aiUndo[u];aiNotes=[];aiMsg='Undone.';saveP();syncP();result=null;A.render()};
 }
+/* ---------- from the copy inside Claude to the main app: the copy cannot reach the internet, so the numbers travel in a link.
+   They sit after the #, which browsers do not send to the website ---------- */
+const inClaude=()=>{try{return window.top!==window}catch(e){return true}};
+const HOME=/github\.io$/.test(location.hostname)||inClaude()?'https://gensurshema.github.io/surgery-audit-log/':location.origin+location.pathname;
+async function pack(us){const o={v:1,month:P.month,at:new Date().toISOString(),units:{}};us.filter(manOn).forEach(u=>{const {_c,_a,...m}=P.manual[u];o.units[u]=m});
+  const z=new JSZip();z.file('s',JSON.stringify(o));return HOME+'#sheet='+(await z.generateAsync({type:'base64',compression:'DEFLATE'})).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+async function unpack(t){const x=/#sheet=([\w-]{40,})/.exec(String(t||''));if(!x)return null;
+  try{const z=await JSZip.loadAsync(x[1].replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-x[1].length%4)%4),{base64:true}),o=JSON.parse(await z.file('s').async('string'));
+    if(o.v!==1||!/^20\d\d-\d\d$/.test(o.month))return null;const U={};UNITS.forEach(u=>{const m=o.units&&o.units[u];if(!m||typeof m!=='object')return;const c=blankM();Object.entries(flat(m)).forEach(([k,v])=>setK(c,k,v));if(!blank(c))U[u]=flat(c)});
+    return {month:o.month,at:o.at,units:U}}catch(e){return null}}
+const sendBtns=u=>`<a class="btn sendb" data-pk1="${u||''}" target="_blank" rel="noopener" href="${HOME}">Send to the main app</a><button data-pkc="${u||''}">Copy instead</button>`;
+let pkT=0;function packLinks(){clearTimeout(pkT);pkT=setTimeout(()=>document.querySelectorAll('[data-pk1]').forEach(async a=>{const h=await pack(a.dataset.pk1?[a.dataset.pk1]:UNITS);a.href=h}),150)}
+function bindSend(){packLinks();document.querySelectorAll('[data-pkc]').forEach(b=>b.onclick=async()=>{const t=await pack(b.dataset.pkc?[b.dataset.pkc]:UNITS);
+  try{await navigator.clipboard.writeText(t);toast('Copied. In the main app: Presenter → Paste from Claude')}catch(e){dialog(`<p>Copy all of this. In the main app: Presenter → Paste from Claude.</p><textarea style="min-height:160px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}})}
+async function takePack(k){const us=Object.keys(k.units);if(!us.length){toast('There are no numbers in that');return}
+  setMonth(k.month);let n=0;for(const u of us){const was=manOn(u),c=await takeSheet(u,k.units[u],'full','From the copy inside Claude, compared with this app.');if(c>0||(!was&&c>=0))n++}
+  if(P.src)us.forEach(u=>{if(n)delete P.src[srcKey(u)]});saveP();manualU=us.length===1?us[0]:null;aiMsg='';A.render();scrollTo(0,0);toast(n?`Unit ${us.join(', ')}: brought in from Claude`:'Nothing new: the numbers are the same, or were not taken')}
+function pasteAsk(){dialog(`<h3 style="margin-top:0">Paste from Claude</h3><p>In the copy inside Claude, tap <b>Copy instead</b>. Then paste here.</p><textarea id="ppT" rows="4" aria-label="Copied from Claude"></textarea><p id="ppE" class="note keep" style="color:var(--bad);font-weight:700" aria-live="polite"></p><div class="row"><button class="pri" id="ppG">Bring it in</button><button id="ppX">Cancel</button></div>`,d=>{$('#ppX').onclick=()=>d.close();
+  $('#ppG').onclick=async()=>{const k=await unpack($('#ppT').value);if(!k){$('#ppE').textContent='That is not what Claude’s copy gives. Tap Copy instead there, and paste all of it.';return}d.close();takePack(k)}})}
+function openHash(n=0){const h=location.hash;if(!/^#sheet=/.test(h))return;
+  if(document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on')){if(n<600)setTimeout(()=>openHash(n+1),500);return}
+  history.replaceState(null,'',location.pathname+location.search);
+  unpack(h).then(k=>{if(!k){dialog('<p>This link is not complete. In the copy inside Claude, tap <b>Copy instead</b>. Then here: Presenter → Paste from Claude.</p><button id="dx">OK</button>',d=>$('#dx').onclick=()=>d.close());return}
+    manualU=null;A.cloud.show('pres');edit?takePack(k):A.cloud.ask(()=>{edit=true;A.render();restore();takePack(k)},`To bring in Unit ${Object.keys(k.units).join(', ')} for ${mLabel(k.month)} from Claude.`)})}
+
+/* ---------- sheets are kept month by month ---------- */
+function setMonth(m){if(m===P.month)return;P.old={...(P.old||{}),[P.month]:P.manual};P.manual=P.old[m]||{};delete P.old[m];Object.keys(P.old).sort().reverse().slice(3).forEach(k=>delete P.old[k]);
+  if(tpl||lyInfo){tpl=tplFile=tplInfo=lyInfo=null;lyPrev={};tplUsg=false}UNITS.forEach(u=>photos[u]={dis:[],who:[]});rest='';P.month=m;result=null;aiUndo={};saveP();if(edit)restore();syncP()}
+
+/* ---------- the same sheets on every presenter's phone, through the department's Google copy, locked with each unit's key ---------- */
+let syT=0,syOn=null,syAt=0,syOld=false,syErr='';
+const strip=m=>{if(!m)return '';const {updated,_c,...x}=m;return JSON.stringify([flat(x),x._s||null])};
+const syncSoon=()=>{clearTimeout(syT);syT=setTimeout(syncP,2500)};
+function syncP(){if(!A.cloud.on()||inClaude())return Promise.resolve();if(syOn){syOn.again=true;return syOn}
+  const o=syncRun().catch(e=>{syErr=e.message}).then(()=>{const g=o.again;syOn=null;syAt=Date.now();syShow();if(g)return syncP()});return syOn=o}
+function syShow(){const e=$('#pSy');if(e)e.textContent=sySay()}
+const sySay=()=>inClaude()?'':!UNITS.some(manOn)&&!syOld?'':syOld?'Sheets entered here stay on this phone until the app developer updates the script in Google.':!A.cloud.on()?'Sheets entered here are on this phone only. Enter the presenter key with internet to share them with your other phones.':syErr?'Sheets are not shared yet: '+syErr:syAt?'Sheets are shared with every phone that uses the presenter key.':'';
+async function syncRun(){const mon=P.month;P.sy=P.sy||{};let G;
+  try{G=await A.cloud.sheets('load',{mon})}catch(e){syOld=!!(e.data&&/only read/.test(e.message));if(syOld){syErr='';return}throw e}
+  syOld=false;syErr='';let ch=0;
+  for(const u of UNITS){if(P.month!==mon)return;const k=mon+'|'+u;let S=P.sy[k],row=G[u];
+    for(let t=0;t<3;t++){
+      const L=P.manual[u]&&!blank(P.manual[u])?P.manual[u]:null,was=S?S.was:null,mine=strip(L),dirty=mine!==strip(was);
+      if(row&&(!S||row.rev!==S.rev)){const R=row.data&&!row.data.gone?row.data:null;
+        if(!dirty||!L&&!S)set(u,R);else if(L&&R&&strip(R)!==mine)set(u,merge(was,L,R));else if(!L&&R)set(u,R);
+        ch=1;S=P.sy[k]={rev:row.rev,was:R};saveP();continue}
+      if(!dirty)break;
+      const now=L?JSON.parse(JSON.stringify(L)):null;if(now)delete now._c;
+      const j=await A.cloud.sheets('save',{mon,unit:u,base:S?S.rev:0,data:now||{gone:true}});
+      if(P.month!==mon)return;
+      if(j.lost){S=P.sy[k]=undefined;row=undefined;continue}   // no longer in Google: send it afresh
+      if(j.row){row=j.row;continue}
+      S=P.sy[k]={rev:j.rev,was:now};saveP();break}}
+  Object.keys(P.sy).filter(k=>k.slice(0,7)<prevMonth(prevMonth(mon))).forEach(k=>delete P.sy[k]);saveP();
+  if(ch){result=null;const a=document.activeElement;if($('#pM')&&!document.querySelector('dialog[open]')&&!(a&&a.closest&&a.closest('#app')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))A.render()}
+  function set(u,x){const m=P.manual[u];if(!x){if(m&&manualU!==u)delete P.manual[u];else if(m){Object.keys(m).forEach(k=>delete m[k]);fixM(m)}return}
+    if(m){Object.keys(m).forEach(k=>delete m[k]);Object.assign(m,JSON.parse(JSON.stringify(x)));fixM(m)}else P.manual[u]=fixM(JSON.parse(JSON.stringify(x)))}}
+/* two phones changed the same unit: each number changed on one phone is taken. Changed on both: this phone's stays, and it says so */
+function merge(was,mine,theirs){const B=was?flat(was):{},L=flat(mine),R=flat(theirs),m=JSON.parse(JSON.stringify(theirs)),c=[];fixM(m);
+  new Set([...Object.keys(L),...Object.keys(R),...Object.keys(B)]).forEach(k=>{if(same(L[k],R[k])||same(L[k],B[k]))return;
+    if(!same(R[k],B[k]))c.push(`${kName(k)}: ${LK.includes(k)?listDiff(k,L[k],R[k]).filter(t=>t[0]==='+').map(t=>t.slice(2)).join('; ')||'some removed':(L[k]||'blank')+' here, '+(R[k]||'blank')} on the other phone`);setK(m,k,L[k])});
+  if((mine.updated||'')>(theirs.updated||'')&&mine._s)m._s=mine._s;if(c.length)m._c=c;return m}
+
+/* ---------- the two earlier presentations and the signed sheets are remembered on this device for the month being presented ---------- */
+let dbP=null,rest='';
+const db=()=>dbP||(dbP=new Promise((ok,no)=>{try{const q=indexedDB.open('sal.files',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}}));
+const dbDo=async(mode,fn)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction('f',mode),q=fn(t.objectStore('f'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})};
+async function keep(k,files){const L=await Promise.all([...files].map(async f=>({name:f.name,type:f.type,data:await f.arrayBuffer()})));   // plain bytes: older iPhones cannot store files
+  try{const mon=P.month,ks=await dbDo('readonly',s=>s.getAllKeys());await dbDo('readwrite',s=>{ks.filter(x=>x.slice(0,7)!==mon).forEach(x=>s.delete(x));L.length?s.put(L,mon+'|'+k):s.delete(mon+'|'+k)})}catch(e){}}
+async function restore(){if(rest===P.month)return;const mon=rest=P.month;let ks=[];
+  try{ks=(await dbDo('readonly',s=>s.getAllKeys())).filter(x=>x.slice(0,7)===mon)}catch(e){return}
+  for(const k of ks){try{const L=(await dbDo('readonly',s=>s.get(k))||[]).map(f=>new File([f.data],f.name,{type:f.type}));if(P.month!==mon||!L.length)return;const n=k.slice(8);
+      if(n==='pT'){if(!tpl)await loadT(L[0],true)}else if(n==='pY'){if(!lyInfo)await loadY(L[0],true)}
+      else{const [u,d]=n.split('|');if(photos[u]&&!photos[u][d].length){photos[u][d]=L;}}}catch(e){}}
+  if(ks.length&&$('#pM')&&!document.querySelector('dialog[open]'))A.render()}
 const prevMonth=m=>{let[y,mm]=m.split('-').map(Number);mm--;if(!mm){mm=12;y--}return y+'-'+String(mm).padStart(2,'0')};
 
 /* ---------- checks ---------- */
 function checks(u){
-  const D=P.units[u];if(!D)return P.manual[u]?{r:manualR(P.manual[u]),L:[['info','Entered manually by the presenter from the unit\'s sheets (only the OPD days are checked)'],...opdRow(u).L.map(t=>['warn',t])]}:null;
+  const D=AU(u);if(!D)return manOn(u)?{r:manualR(P.manual[u]),L:[['info','Entered manually by the presenter from the unit\'s sheets (only the OPD days are checked)'],...opdRow(u).L.map(t=>['warn',t])]}:null;
   const m=P.month,im=d=>ym(d)===m,r=compute(m,D),L=[];
   const who=p=>`${p.name||'?'} (${p.ip||'no IP'})`;
   if(D.month!==m)L.push(['bad',`This file is for ${mLabel(D.month)}, not ${mLabel(m)}`]);
@@ -298,7 +438,7 @@ function checks(u){
     if(p.discharged&&im(p.dod)&&late(p))L.push([p.drem?'info':'warn',`${who(p)}: T2 − T1 = ${delay(p)} min${p.drem?' (reason: '+p.drem+')':', no reason given'}`]);
   });
   const seen={};D.patients.forEach(p=>{if(p.ip&&seen[p.ip])L.push(['warn',`IP ${p.ip} appears twice in this unit (${seen[p.ip]} and ${p.name}). Readmission or duplicate?`]);seen[p.ip]=p.name});
-  UNITS.forEach(v=>{if(v===u||!P.units[v])return;const ips=new Set(P.units[v].patients.map(p=>p.ip));D.patients.forEach(p=>{if(p.ip&&ips.has(p.ip))L.push(['warn',`IP ${p.ip} (${p.name}) is also in Unit ${v}'s file`])})});
+  UNITS.forEach(v=>{if(v===u||!AU(v))return;const ips=new Set(AU(v).patients.map(p=>p.ip));D.patients.forEach(p=>{if(p.ip&&ips.has(p.ip))L.push(['warn',`IP ${p.ip} (${p.name}) is also in Unit ${v}'s file`])})});
   const st=D.patients.filter(p=>p.type!=='OP'&&im(p.doa));
   const stamped=st.filter(p=>p.createdAt);
   if(stamped.length){
@@ -311,7 +451,7 @@ function checks(u){
 /* ---------- are all OPD days accounted for? ----------
    Units I to VI have Monday to Saturday; each Sunday belongs to one unit, as per the roster. So every day of the month is one unit's OPD day. */
 const over=()=>P.month<ym(A.today());   // the month is finished
-function opdRow(u){const D=P.units[u],M=P.manual[u],pl=A.opdPlan(u,P.month),L=[],W=l=>l.map(A.fmtW).join(', ');
+function opdRow(u){const D=AU(u),M=manOn(u)&&P.manual[u],pl=A.opdPlan(u,P.month),L=[],W=l=>l.map(A.fmtW).join(', ');
   if(D){const E=(D.opd||[]).filter(x=>ym(x.date)===P.month&&!x.off),has=E.filter(A.opdHas),du=A.sunDuty({...D,unit:u},P.month),sun=du.act,miss=A.opdMiss({...D,unit:u},P.month);
     const odd=has.filter(x=>A.wdOf(x.date)!==0&&!pl.fixed.includes(x.date)).map(x=>x.date),dup=[...new Set(has.filter((x,i)=>has.findIndex(y=>y.date===x.date)!==i).map(x=>x.date))];
     if(miss.length)L.push(`OPD: no number for ${W(miss)}`);if(odd.length)L.push(`OPD: ${W(odd)} entered, but the unit's day is ${pl.wd}`);if(dup.length)L.push(`OPD: ${W(dup)} entered twice`);if(sun.length>1)L.push(`OPD: more than one Sunday duty (${W(sun)})`);const gone=!!pl.sun&&!du.days.includes(pl.sun);
@@ -338,8 +478,8 @@ function opdTally(){const T=UNITS.map(opdRow);T.filter(x=>x.hand).forEach(x=>{if
 /* the month as a calendar: one column for each unit's day, so a gap or an overlap stands out */
 let calD='';
 function opdCal(t){const T=Object.fromEntries(t.T.map(x=>[x.u,x])),lead=(A.wdOf(T.I.pl.all[0])+6)%7,past=d=>t.done||d<A.today();
-  const on=(u,d)=>P.units[u]?(P.units[u].opd||[]).filter(x=>x.date===d&&!x.off):[];
-  const cell=d=>{const wd=A.wdOf(d),own=wd?[UNITS[wd-1]]:(l=>{const by=A.sunUnit(d);return l.length||!by||T[by].gone?l:[by]})(UNITS.filter(u=>T[u].sun.includes(d))),also=UNITS.filter(u=>!own.includes(u)&&on(u,d).some(A.opdHas)),all=[...own,...also],hand=u=>!P.units[u]&&!!P.manual[u];
+  const on=(u,d)=>AU(u)?(AU(u).opd||[]).filter(x=>x.date===d&&!x.off):[];
+  const cell=d=>{const wd=A.wdOf(d),own=wd?[UNITS[wd-1]]:(l=>{const by=A.sunUnit(d);return l.length||!by||T[by].gone?l:[by]})(UNITS.filter(u=>T[u].sun.includes(d))),also=UNITS.filter(u=>!own.includes(u)&&on(u,d).some(A.opdHas)),all=[...own,...also],hand=u=>!AU(u)&&manOn(u);
     let k='ok',m='',q='';const nums=all.map(u=>{const l=on(u,d).filter(A.opdHas);return hand(u)?`Unit ${u}: only its total was typed`:T[u].days===null?`Unit ${u}: not loaded`:l.length?`Unit ${u}: ${l.map(x=>x.n).join(' and ')} patients`:`Unit ${u}: no number`});
     if(all.length>1){k='two';m='Two units on one day. '}
     else if(!own.length){k=past(d)?'gap':'no';const by=t.S.find(x=>x.d===d).by;m=(past(d)?(t.none.length?'No unit so far.':'No unit has entered this Sunday.'):'No unit yet.')+(by?` By the roster it is Unit ${by}’s, but it said no.`:'');q=by?by+'?':''}
@@ -407,9 +547,9 @@ function slidesBox(){const tb=x=>`<div class="scroll"><table class="slt ${x.head
     ${x.k==='rs'&&usgN().length&&(P.usg||{})[P.month]===undefined?'<p class="note keep">You will be asked whether to include Intra op USG before the presentation is made.</p>':''}</details>`).join('')}</div>`}
 
 /* patients who may be the same person, in one unit or across units */
-const pairs=()=>{const N=new Set(P.notSame||[]);return A.same?A.same.list(UNITS.filter(u=>P.units[u]).map(u=>({...P.units[u],unit:u})),P.month).filter(x=>!N.has(x.ids.join('|'))):[]};
+const pairs=()=>{const N=new Set(P.notSame||[]);return A.same?A.same.list(UNITS.filter(u=>AU(u)).map(u=>({...AU(u),unit:u})),P.month).filter(x=>!N.has(x.ids.join('|'))):[]};
 const pairLine=x=>`${A.same.title(x)}: ${[x.a,x.b].filter(Boolean).map(z=>A.same.who(z,1)).join(' and ')}. ${x.why.join(', ')}.`;
-function sameBox(){const L=pairs();if(!L.length)return UNITS.some(u=>P.units[u])?'<p><span class="tag ok">OK</span> No patient seems to be entered twice.</p>':'';
+function sameBox(){const L=pairs();if(!L.length)return UNITS.some(u=>AU(u))?'<p><span class="tag ok">OK</span> No patient seems to be entered twice.</p>':'';
   const cross=L.filter(x=>x.b&&x.a.u!==x.b.u).length;
   return `<details class="sub-item" id="pSame" data-acc="chk" data-k="same" ${chkOpen('same',true)}><summary><b>${L.length} possible double ${L.length>1?'entries':'entry'}</b>${cross?` · ${cross} between units`:''}</summary>
     <p class="note keep">Similar names, dates, operations or IP numbers. Ask the unit to check the file. Nothing is changed by itself.</p>
@@ -417,7 +557,7 @@ function sameBox(){const L=pairs();if(!L.length)return UNITS.some(u=>P.units[u])
     <button class="sm" id="pSameC">Copy this list</button></details>`}
 /* morbidities the units typed themselves: the presenter decides whether each goes on the slide by name */
 const othKey=(u,t)=>`${P.month}|${u}|${A.morbNorm(t)}`;
-const othList=()=>UNITS.filter(u=>P.units[u]).flatMap(u=>{const G={};(RU(u).morb.Other||[]).forEach(x=>{const t=String(x.note||'').trim();if(!t)return;const k=othKey(u,t);(G[k]=G[k]||{k,u,t,n:0}).n++});return Object.values(G)});
+const othList=()=>UNITS.filter(u=>AU(u)).flatMap(u=>{const G={};(RU(u).morb.Other||[]).forEach(x=>{const t=String(x.note||'').trim();if(!t)return;const k=othKey(u,t);(G[k]=G[k]||{k,u,t,n:0}).n++});return Object.values(G)});
 const othSet=k=>(P.morbAdd||{})[k];   // the name for the slide, '' to keep as Other, undefined not decided
 function othBox(){const L=othList();if(!L.length)return '';const w=L.filter(x=>othSet(x.k)===undefined).length;
   return `<details class="sub-item" id="pOth" data-acc="chk" data-k="oth" ${chkOpen('oth',w)}><summary><b>${L.length} other ${L.length>1?'morbidities':'morbidity'} typed by the units</b>${w?` · ${w} to decide`:''}</summary>
@@ -426,8 +566,8 @@ function othBox(){const L=othList();if(!L.length)return '';const w=L.filter(x=>o
       <label class="f">Name on the slide<input data-oi="${i}" maxlength="60" value="${esc(v||x.t)}"></label>
       <div class="row" style="margin-top:8px"><button class="sm ${v===undefined?'pri':''}" data-oa="${i}">${v?'Save the wording':'Add to the slide'}</button>${v===''?'':`<button class="sm" data-ox="${i}">Keep as Other</button>`}</div></div>`}).join('')}</details>`}
 /* the unit's morbidities as they go on its slide */
-function slideMorb(u,mo){const O={},rest=[];Object.entries(mo).forEach(([t,l])=>{if(t!=='Other'||!P.units[u])O[t]=(O[t]||[]).concat(l)});
-  if(P.units[u])(mo.Other||[]).forEach(x=>{const v=String(x.note||'').trim()&&othSet(othKey(u,x.note));if(!v){rest.push(x);return}
+function slideMorb(u,mo){const O={},rest=[];Object.entries(mo).forEach(([t,l])=>{if(t!=='Other'||!AU(u))O[t]=(O[t]||[]).concat(l)});
+  if(AU(u))(mo.Other||[]).forEach(x=>{const v=String(x.note||'').trim()&&othSet(othKey(u,x.note));if(!v){rest.push(x);return}
     const t=A.morbKnown(v)||Object.keys(O).find(k=>A.morbNorm(k)===A.morbNorm(v))||v;(O[t]=O[t]||[]).push(x)});
   if(rest.length)O.Other=rest;return O}
 /* asked just before the presentation is made, only if there is something to decide */
@@ -484,7 +624,7 @@ function view(){
   const scN=r=>SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0);
   return `
   <h2>Presenter <button type="button" class="info hp" data-tour="pres" aria-label="How to use presenter mode">?</button></h2>
-  <p class="note">Load each unit's month file, review the checks, then fill last month's presentation. Nothing leaves this phone.</p>
+  <p class="note">Load each unit's month file, review the checks, then fill last month's presentation. Unit files and presentations stay on this phone. Sheets you enter are shared, locked, with your other presenter phones.</p>
   ${edit?`<div class="sub-item row" style="justify-content:space-between"><span><b>Editing is on</b> until you lock it or close the app.</span><button class="sm" id="pLock">Lock</button></div>`:
     `<div class="warn" id="pView"><b>View only.</b> To load or change anything, enter the presenter key. It is <b>different from your unit’s master key</b>. Don’t have it? Contact the app developer.<div style="margin-top:8px"><button class="sm" id="pUn">Enter the presenter key</button></div></div>`}
   <label class="f" style="max-width:260px">Month being presented<input type="month" id="pM" value="${esc(P.month)}"></label>
@@ -492,10 +632,13 @@ function view(){
   <h3>1 · Unit files (${loaded.length} of 6)</h3>
   ${A.cloud&&A.cloud.ready()?`<p><button class="pri" id="pDr" ${busy?'disabled':''}>Load all units</button></p><p class="note keep">${A.cloud.on()?'':'You will be asked for the presenter key. '}Or add files sent by units that have not joined with a PIN:</p>`:'<p class="note">Load the files the units sent you.</p>'}
   <label class="f">Add unit files<input type="file" id="pF" multiple accept=".json,application/json"></label>
+  ${inClaude()?(UNITS.some(manOn)?`<div class="sub-item"><b>The main app cannot see what is entered inside Claude.</b> Send it when you are ready, and again after each change.<div class="row" style="margin-top:8px">${sendBtns('')}</div></div>`:''):`<p><button class="sm" id="pPc">Paste from Claude</button></p>`}
+  <p class="note keep" id="pSy">${esc(sySay())}</p>
   <table class="stack"><thead><tr><th>Unit</th><th>Status</th><th>Checks</th><th></th></tr></thead><tbody>
-  ${UNITS.map(u=>{const D=P.units[u];return `<tr><td><b>${u}</b></td><td>${D?`${D.patients.length} patients · exported ${esc(new Date(D.exported).toLocaleDateString('en-IN'))}${D.signedBy?' · signed: '+esc(D.signedBy):''}`:P.manual[u]?'<span class="tag">Entered manually</span>':'<span class="tag w">Not loaded</span>'}</td>
+  ${UNITS.map(u=>{const D=P.units[u],M=manOn(u),sh=useSheet(u),ap=D?`${D.patients.length} patients · exported ${esc(new Date(D.exported).toLocaleDateString('en-IN'))}${D.signedBy?' · signed: '+esc(D.signedBy):''}`:'',up=M?`<span class="tag">Entered manually</span>${P.manual[u].updated?' · changed '+esc(new Date(P.manual[u].updated).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):''}`:'';
+    return `<tr><td><b>${u}</b></td><td>${D&&M?`<b>Using the ${sh?'sheet':'app entries'}.</b> ${sh?up:ap}<br><button class="sm" data-src="${u}">Use the ${sh?'app entries':'sheet'} instead</button>`:D?ap:M?up:'<span class="tag w">Not loaded</span>'}</td>
     <td>${C[u]?(nIssues(u)?`<span class="tag w">${nIssues(u)} to check</span>`:'<span class="tag ok">OK</span>'):''}</td>
-    <td>${D?`<button class="sm dan" data-rmu="${u}">Remove</button>`:`<button class="sm" data-man="${u}">${P.manual[u]?'Edit':'Enter manually'}</button>`}</td></tr>`}).join('')}
+    <td><button class="sm" data-man="${u}">${M?'Edit or add a new sheet':D?'Add a sheet':'Enter manually'}</button>${D?` <button class="sm dan" data-rmu="${u}">Remove${M?' app entries':''}</button>`:''}</td></tr>`}).join('')}
   </tbody></table>
 
   ${loaded.length?`<h3>2 · Checks</h3>
@@ -528,20 +671,25 @@ function view(){
   </tbody></table>
 
   <h3>6 · Make the presentation</h3>
-  ${loaded.length<6?`<div class="warn">Only ${loaded.length} of 6 units have data. Missing units show “?” in the tables.</div>`:''}
-  <button class="pri" id="pGo" ${tpl&&loaded.length&&!busy?'':'disabled'}>${busy?esc(busy):`Make ${esc(MN[+P.month.slice(5)-1])} presentation`}</button>
+  ${loaded.length<6?`<p class="note keep"><b>You can make a draft now.</b> ${loaded.length} of 6 units have data; the others show “?”. Make it again whenever something changes.</p>`:''}
+  ${!tpl||!loaded.length?`<p id="pNeed"><b>First:</b> ${!loaded.length?'load or enter at least one unit (step 1)':''}${!loaded.length&&!tpl?', and ':''}${!tpl?`add last month’s presentation (step 4). It gives the layout, and this device remembers it for ${esc(mLabel(P.month))}`:''}.</p>`:''}
+  <button class="pri" id="pGo" ${tpl&&loaded.length&&!busy?'':'disabled'}>${busy?esc(busy):`Make ${loaded.length<6?'a draft of the ':''}${esc(MN[+P.month.slice(5)-1])} presentation`}</button>
   ${result?`<div class="sub-item"><b>Done.</b> ${result.changed} slides updated.${result.warn.length?`<ul>${result.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}<button id="pSave" class="pri">Save presentation</button></div>`:''}
   <p class="note keep" style="margin-top:24px">Always open the result and look through it before presenting.</p>`;
 }
 
 function bind(){
+  bindSend();
+  if(edit)restore();if(Date.now()-syAt>45000&&!syOn)syncP();
   if(manualU){bindManual(manualU);bindAI(manualU);return}
   const re=()=>A.render();
+  if($('#pPc'))$('#pPc').onclick=pasteAsk;
+  document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const u=b.dataset.src;P.src={...(P.src||{}),[srcKey(u)]:useSheet(u)?'app':'sheet'};saveP();result=null;re()});
   if($('#rosB'))$('#rosB').onclick=rosterAsk;
   document.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{calD=b.dataset.cd;document.querySelectorAll('[data-cd]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#calT').textContent=b.getAttribute('aria-label')});
   if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;re();toast('View only')};
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
-  $('#pM').onchange=e=>{if(e.target.value){if(e.target.value!==P.month&&(tpl||lyInfo)){tpl=tplFile=tplInfo=lyInfo=null;lyPrev={};tplUsg=false;toast('Load the two earlier presentations for this month')}P.month=e.target.value;saveP();result=null;re()}};
+  $('#pM').onchange=e=>{if(e.target.value){setMonth(e.target.value);re()}};
   $('#pF').onchange=async e=>{
     let n=0;const bad=[];
     for(const f of e.target.files){try{const d=JSON.parse(await f.text());if(d.kind!=='surgery-audit-month'){bad.push(f.name);continue}
@@ -564,25 +712,29 @@ function bind(){
   document.querySelectorAll('[data-cpu]').forEach(b=>b.onclick=async()=>{const u=b.dataset.cpu,c=checks(u);
     const t=`Audit ${mLabel(P.month)} – Unit ${u}: please fix\n`+c.L.filter(x=>x[0]!=='info').map(([l,t],i)=>`${i+1}. ${t}`).join('\n');
     try{await navigator.clipboard.writeText(t);toast('Copied – paste it in WhatsApp')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}});
-  $('#pT').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy='Reading presentation…';re();
+  $('#pT').onchange=e=>{const f=e.target.files[0];if(f)loadT(f)};
+  $('#pY').onchange=e=>{const f=e.target.files[0];if(f)loadY(f)};
+  document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');picsOf(i.files).then(L=>{photos[u][k]=L;keep(u+'|'+k,L);result=null;re()})});
+  const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';re();
+    try{result=await build()}catch(err){console.error(err);toast('Something went wrong: '+err.message);result=null}
+    busy='';re()});
+  const sv=$('#pSave');if(sv)sv.onclick=()=>saveFile(`${UNITS.every(has)?'':'DRAFT_'}${MN[+P.month.slice(5)-1]}_${P.month.slice(0,4)}_audit_and_morbidity.pptx`,result.blob);
+}
+
+/* the two earlier presentations */
+async function loadT(f,old){const re=()=>A.render();busy='Reading presentation…';re();
     try{tpl=await JSZip.loadAsync(f);tplFile=f;const deck=await openDeck(tpl);
       const title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'';
       const pm=prevMonth(P.month),want=MN[+pm.slice(5)-1].toUpperCase();
       tplUsg=deck.slides.some(sl=>An(sl.doc,'tbl').some(t=>rowsOf(t)[0].some(c=>isUsg(textOf(c)))));tplInfo={name:f.name,slides:deck.slides.length,title,warn:title.includes(want)?'':`The title slide doesn't mention ${want}. This should be last month's final presentation.`};
     }catch(err){tpl=null;tplInfo=null;tplUsg=false;toast('Could not open that presentation')}
-    busy='';result=null;re()};
-  $('#pY').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy='Reading presentation…';re();
+    busy='';result=null;re();if(!old&&tpl)keep('pT',[f])}
+async function loadY(f,old){const re=()=>A.render();busy='Reading presentation…';re();
     try{const deck=await openDeck(await JSZip.loadAsync(f)),title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'',ly=lastYear(P.month),want=MN[+ly.slice(5)-1].toUpperCase()+' '+ly.slice(0,4),o=readPrev(deck);
       if(!Object.keys(o).length)throw new Error('no tables');
       lyPrev=o;lyInfo={month:P.month,name:f.name,sums:addUp(deck),title,warn:title.includes(want.split(' ')[0])&&title.includes(ly.slice(0,4))?'':`The title slide doesn't say ${want}. The numbers in brackets are copied from this file, so check that it is the right one.`};
     }catch(err){lyPrev={};lyInfo=null;toast('Could not read the endoscopy and OT tables in that presentation')}
-    busy='';result=null;re()};
-  document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');picsOf(i.files).then(L=>{photos[u][k]=L;result=null;re()})});
-  const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';re();
-    try{result=await build()}catch(err){console.error(err);toast('Something went wrong: '+err.message);result=null}
-    busy='';re()});
-  const sv=$('#pSave');if(sv)sv.onclick=()=>saveFile(`${MN[+P.month.slice(5)-1]}_${P.month.slice(0,4)}_audit_and_morbidity.pptx`,result.blob);
-}
+    busy='';result=null;re();if(!old&&lyInfo)keep('pY',[f])}
 
 /* ---------- PowerPoint file handling ---------- */
 const NA='http://schemas.openxmlformats.org/drawingml/2006/main',NP='http://schemas.openxmlformats.org/presentationml/2006/main',
@@ -824,4 +976,5 @@ async function shrink(file){
 }
 
 window.PRES={view,bind};
+openHash();addEventListener('hashchange',()=>openHash());
 })();
