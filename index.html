@@ -99,6 +99,7 @@ dialog::backdrop{background:#0008}
 /* iOS-like feel: soft press, no grey flash, smooth state changes */
 html{-webkit-tap-highlight-color:transparent}
 main{background:var(--bg);position:relative}
+.cc header,.cc nav,.cc #topbar{display:none}label.btn{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:8px 16px;border-radius:14px;background:var(--ld11);color:var(--ink);font-weight:600;cursor:pointer;position:relative}label.btn.sendb{background:var(--acc);color:var(--accink)}label.btn:focus-within{outline:2px solid var(--ink);outline-offset:2px}.vh{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0;font-size:0}
 button,.pt,.chk label,a.btn{transition:transform .18s cubic-bezier(.32,.72,0,1),background-color .2s,color .2s,border-color .2s,opacity .2s}
 button:active:not(:disabled),.pt:active,.chk label:active{transform:scale(.97)}
 nav button:active{transform:scale(.92)}
@@ -244,7 +245,7 @@ nav button[aria-current=true] .ic{background:var(--tint)}
 nav button[aria-current=true] .lb{font-weight:800}
 nav .lb{text-align:center}
 /* toast becomes a snackbar with an action (Undo) */
-#toast{display:none;align-items:center;gap:12px}
+#toast{display:none;align-items:center;gap:12px}.hasadd #toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 #toastA{background:none;box-shadow:none;color:var(--acc);min-height:30px;padding:2px 6px;font-weight:800}
 /* pull to sync */
 #ptr{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));width:40px;height:40px;margin-left:-20px;border-radius:50%;background:var(--bg);box-shadow:0 2px 10px #0003;display:flex;align-items:center;justify-content:center;z-index:8;transform:translateY(-70px);opacity:0;pointer-events:none;color:var(--ink)}
@@ -287,6 +288,16 @@ p.infoline button.info{margin:0 6px 0 0}
 button.info.lab{margin:-4px 0 -4px 7px}button.info.lab::after{bottom:-3px}
 #pop{position:fixed;z-index:200;background:var(--card);color:inherit;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,.18),0 0 0 .5px var(--sep);max-height:60vh;overflow:auto}
 #pop p{margin:4px 0}
+/* presenter: steps in order */
+.step{padding:0}.step>summary{display:flex;align-items:center;gap:12px;min-height:64px;box-sizing:border-box;padding:12px 14px;cursor:pointer;list-style:none}.step>summary::-webkit-details-marker{display:none}
+.step>summary b{display:block;font-size:17px;line-height:1.25}.step>summary small{display:block;margin-top:2px;font-size:14px;color:var(--mut)}
+.step>summary::after{content:"";flex:none;width:9px;height:9px;margin:0 4px 4px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}.step[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
+.stn{flex:none;width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;background:var(--ld11);color:var(--ink)}.step[open]>summary>.stn{background:var(--acc);color:var(--accink)}.step.done>summary>.stn,.urow.in>.stn{background:var(--ok);color:var(--bg)}
+.stb{padding:0 14px 14px}@media(max-width:380px){.stb{padding:0 8px 10px}#app .step .sub-item{padding:8px}#app .step .sub-item>summary{margin:-8px;padding:10px 8px}}
+.stb h4{margin:18px 0 6px;font-size:15px}.sub2{background:var(--ld11)}.sub2 button:not(.pri):not(.txt){background:var(--ld10)}
+.urow{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:.5px solid var(--sep)}.urow>.stn{width:24px;height:24px;font-size:13px}.urow .grow{flex:1;min-width:0}.urow .note{margin:2px 0 0}.ub{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.step .sub-item>summary,#app .sub-item[data-acc]:not(.step)>summary,#app .sub-item[data-sec]>summary{margin:-12px;padding:12px;min-height:46px;box-sizing:border-box;cursor:pointer}
+input[type=file]:not(.vh){padding:8px}input[type=file]::file-selector-button{font:inherit;font-weight:600;min-height:32px;padding:6px 14px;margin-right:10px;border:0;border-radius:10px;background:var(--ld11);color:var(--ink)}
 details.more{margin-top:18px;border-top:.5px solid var(--sep)}
 details.more>summary{cursor:pointer;padding:14px 0;font-weight:600;color:var(--ld17);list-style:none}
 details.more>summary::-webkit-details-marker{display:none}
@@ -357,7 +368,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.24';
+const VERSION='4.25';
 
 /* ---------- storage ---------- */
 let S;
@@ -1590,6 +1601,7 @@ const attn=L=>{L=L.filter(Boolean);if(!L.length)return '';
   return `<div class="warn att"><b class="ath">${L.length} things need attention</b>${L.map(x=>`<details data-acc="att" data-k="${x.k}" ${acOpen.att===x.k?'open':''}><summary>${x.t}</summary><div class="atb">${x.h}</div></details>`).join('')}</div>`};
 addEventListener('toggle',e=>{const d=e.target;if(!d.dataset||!d.dataset.acc)return;
   if(d.open)document.querySelectorAll(`details[data-acc="${d.dataset.acc}"]`).forEach(x=>{if(x!==d)x.open=false});
+  if(d.open&&!TS){const t=d.getBoundingClientRect().top;if(t<56&&t>-innerHeight*20)scrollBy(0,t-64)}   // the one above folded away: keep the tapped heading in sight
   if(d.dataset.k){const a=d.dataset.acc;if(d.open)acOpen[a]=d.dataset.k;else if(acOpen[a]===d.dataset.k)acOpen[a]=''}},true);
 function bnRow(){
   if(joined()&&!C.token&&!S.demo)return {k:'join',t:`This phone has to join Unit ${esc(C.unit)} again.`,h:`${esc(C.err||'')} Your entries are safe here but are not being shared.<div class="row atr"><button class="pri sm" id="ndgGo">Enter the PIN</button></div>`};
@@ -1608,12 +1620,12 @@ function nudge(){
 }
 function emptyState(){
   return `<div class="warn" style="padding:16px">
-    <h2 style="margin-top:0">Starting fresh?</h2>
-    <p>If you reinstalled the app or changed phones, restore your latest backup file (from Downloads, Files or WhatsApp) and everything comes back.</p>
-    <label class="f">Restore from backup<input type="file" id="rsE" accept=".json,application/json"></label>
-    ${cloudOn()?'<button class="pri" id="cGetE">Get my unit\'s entries</button>':'<button data-go="more">Join your unit with its PIN</button>'}
-    ${IN_APK?'<p>Reinstalled this app? Your automatic backup is in <b>Documents → AuditLog → audit_autobackup.json</b>.</p>':''}
-    <p class="note" style="margin-bottom:0">New here? Tap “Add patient” below. Tap <b>?</b> on any section to see how it works.</p><div class="row" style="margin-top:8px"><button class="sm" data-hl>How-to guides</button><button class="sm" data-tour="unit">Walkthrough</button></div>
+    <h2 style="margin-top:0">Welcome</h2>
+    ${cloudOn()?'<p>Unit '+esc(C.unit||S.unit)+' is joined. Nothing entered yet.</p><button class="pri" id="cGetE">Get my unit\'s entries</button>':'<p><b>First, join your unit.</b> You need its 6-digit PIN: ask the PG who has it. You then see what your unit has already entered.</p><button class="pri" data-go="more">Join your unit with its PIN</button>'}
+    <p style="margin-bottom:0">${cloudOn()?'Then':'No PIN yet? You can still start:'} tap <b>Add patient</b> below.</p>
+    <details class="more"><summary>Used the app before? Bring your entries back</summary><p>Choose your latest backup file (from Downloads, Files or WhatsApp).</p><label class="f">Restore from backup<input type="file" id="rsE" accept=".json,application/json"></label>
+    ${IN_APK?'<p>Reinstalled this app? Your automatic backup is in <b>Documents → AuditLog → audit_autobackup.json</b>.</p>':''}</details>
+    <div class="row" style="margin-top:8px"><button class="sm" data-hl>How-to guides</button><button class="sm" data-tour="unit">Walkthrough</button></div>
   </div>`;
 }
 
@@ -1949,8 +1961,10 @@ async function presJoin(text){
 /* the copy inside Claude cannot reach Google: it checks the key against a one-way fingerprint, filled in only in that copy (never here) */
 const inFrame=()=>{try{return window.top!==window}catch(e){return true}};
 const CLAUDE_CHK='';
+const CC='sal.cc',ccOK=()=>{try{return inFrame()&&!!CLAUDE_CHK&&localStorage.getItem(CC)===CLAUDE_CHK}catch(e){return false}};   // the key was entered in this copy on this phone; a new key asks again
 async function presHere(text){const k=keyClean(text);if(k.length!==12)throw new Error('The presenter key has 12 letters and numbers.');
-  if(await sha((await secret(k,'claude-copy','presenter')).auth)!==CLAUDE_CHK)throw new Error('That presenter key is not right. It is not the same as your unit’s master key. Contact the app developer for it.')}
+  if(await sha((await secret(k,'claude-copy','presenter')).auth)!==CLAUDE_CHK)throw new Error('That presenter key is not right. It is not the same as your unit’s master key. Contact the app developer for it.');
+  try{if(CLAUDE_CHK)localStorage.setItem(CC,CLAUDE_CHK)}catch(e){}}
 const presAsk=(done,why)=>{dialog(`<h3 style="margin-top:0">Presenter key needed</h3><p>${why||'It loads all six units for the presentation.'}</p>
   <div class="warn"><b>This is not your unit’s master key or PIN.</b> Don’t have the presenter key? Contact the app developer.</div>
   <label class="f" style="margin-top:10px">Presenter key<input id="pkI" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX"></label><p id="pkE" class="note" style="color:var(--bad);font-weight:700" aria-live="polite"></p>
@@ -2024,11 +2038,11 @@ function cloudHTML(){
     <p class="note keep">${isMaster()?'You can delete entries, bring them back from Trash and change the PIN. Keep the master key to yourself: it works on two phones of the unit for each month.':'Entries can be added and updated by everyone, and OPD numbers by any PG. Deleting needs the unit\'s master key.'+(mkLapsed()?' <b>For '+esc(mLabel(M))+', enter the master key once more.</b>':'')}${isIntern()?' Interns cannot enter OPD numbers, sign off a month or change a signed-off one.':''}</p>
     <div class="row"><button class="pri" id="cSync">Sync now</button>${isMaster()?'<button id="cTrash">Trash</button><button id="cTrace">Who changed what</button><button id="cPin">Change the PIN</button>':(isIntern()?'':`<button id="cMk">${mkLapsed()?'Enter the master key for '+esc(mLabel(M)):'I have the master key'}</button>`)}${isIntern()?'':'<button id="cInv">Send a joining link</button>'}<button class="dan" id="cOff">Leave the unit</button></div>
     ${teamHTML()}`;
-  if(!syncURL())return `<h2 id="cloudH">Unit sync</h2>
+  if(!syncURL())return `<h2 id="cloudH">Join your unit</h2>
     <p class="note keep">Lets the whole unit log together, each on their own phone, with one unit PIN. It is not switched on in this version yet. If you were sent a link, open it, or paste it here:</p>
     <div class="row"><input id="cLink" autocomplete="off" placeholder="Paste the link" aria-label="Link" style="flex:1 1 200px"><button id="cLk">Next</button></div>`;
   const w=C.who||{};
-  return `<h2 id="cloudH">Unit sync</h2>
+  return `<h2 id="cloudH">Join your unit</h2>
   ${C.unit?`<div class="warn"><b>This phone has to join Unit ${esc(C.unit)} again.</b> ${esc(C.err||'')} Your entries are safe on this phone.</div>`:'<p class="note keep">Log together with your unit, each on your own phone. No account or email: ask your unit for its PIN.</p>'}
   <div class="grid">
     <label class="f">Your name<input id="jN" autocomplete="name" maxlength="40" value="${esc(w.name||'')}"></label>
@@ -2532,15 +2546,16 @@ setTimeout(()=>{if(!BT.on||locked||view!=='ward'||editing||$('#dlg').open)return
 function vMore(){
   const days=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;
   return `
+  ${cloudOn()?'':cloudHTML()}
   <h2>How to use</h2>
   <div class="row"><button class="pri" data-hl>How-to guides</button><button id="tourGo">Walkthrough</button><button id="tourP">Presenter walkthrough</button><button id="newsGo">What’s new</button></div>
   <h2>Backup &amp; restore</h2>
-  ${cloudOn()?'<p class="tag ok" style="font-size:14px">Your unit has an encrypted copy of these entries. A backup file now and then is still a good idea.</p>':'<div class="sub-item"><b>Your entries live only on this phone.</b> Uninstalling the app, clearing browser data or losing the phone deletes them. Join your unit below, or back up at least once a week and keep the file somewhere safe (for example, send it to yourself).</div>'}
+  ${cloudOn()?'<p class="tag ok" style="font-size:14px">Your unit has an encrypted copy of these entries. A backup file now and then is still a good idea.</p>':'<div class="sub-item"><b>Your entries live only on this phone.</b> Uninstalling the app, clearing browser data or losing the phone deletes them. Join your unit above, or back up at least once a week and keep the file somewhere safe (for example, send it to yourself).</div>'}
   <p>Last backup: <b>${days===null?'never':days===0?'today':days+' day(s) ago'}</b> · ${S.patients.length} patients stored</p>
   <div class="row"><button class="pri" id="bk">Back up everything</button>
   <label class="f" style="flex:1 1 220px">Restore from a backup file<input type="file" id="rs" accept=".json,application/json"></label></div>
   ${storageOK?'':'<div class="warn"><b>This browser is not letting the app save data.</b> Anything you enter will be lost when you close it.</div>'}
-  ${cloudHTML()}
+  ${cloudOn()?cloudHTML():''}
   ${IN_APK?`<p class="tag ok" style="font-size:14px">Automatic backup is on: saved to Documents/AuditLog after every change, and kept if the app is uninstalled. Still send a backup off the phone weekly.</p>
   <h2>App updates</h2>
   <p>Screens and features: version <b>${VERSION}</b></p>
@@ -2558,13 +2573,14 @@ function vMore(){
   <p>Something wrong, confusing or missing? Tell us. No sign-in needed.</p>
   <button type="button" id="fbGo">Give feedback</button>
   <p class="note keep" id="fbW">${fbWait()}</p>
+  <details class="more" data-acc="mo" data-k="s" ${acOpen.mo==='s'?'open':''}><summary>Settings and sample patients</summary>
   ${usHTML()}
   ${betaHTML()}
   ${HAP.opt()}
   <h2>Sample data</h2>
   <div class="row">
     ${S.demo?'<button class="dan" id="clr">Remove sample patients and start fresh</button>':'<button id="demo">Load sample patients to try the app</button>'}
-  </div>
+  </div></details>
   <p class="note keep" style="margin-top:24px">Surgery audit log · version ${VERSION} · ${cloudOn()?'Only encrypted copies leave this phone.':'Data stays on this phone unless you join your unit.'}</p>
   <button type="button" class="txt" id="advT">${SIMPLE?'Show explanations':'Hide explanations'}</button>`;
 }
@@ -2623,15 +2639,12 @@ const TOURS={
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Join your unit here with its PIN, or tap the joining link your unit sent you: everyone then logs together and an encrypted copy is kept safe. No account needed. Until you join, entries are only on this phone, so back up every week. This page also has What’s new, Check for updates and this walkthrough.'},
   {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and pull the patient list down to sync. Only the unit\'s master key can delete entries once you have joined. It is for the unit’s PGs, on two phones a month. Want to practise first? More → Load sample patients, and remove them before real use.'}],
  pres:[
-  {v:'pres',t:'Presenter mode',b:'Combine all six units and fill last month\'s presentation, keeping its layout. It opens as view only. To load or change anything, enter the presenter key. It is not your unit\'s master key.'},
-  {v:'pres',el:'#pM',t:'Month',b:'Set the month you are presenting.'},
-  {v:'pres',el:'#pF',t:'Unit files',b:'Tap Load all units and enter the presenter key. Otherwise load the files PGs sent you, all at once. Each unit\'s checks appear below; tap <b>Copy list</b> to send them what is missing or needs checking.'},
-  {v:'pres',el:'[data-man]',t:'Units without the app',b:'For a unit that gave sheets, tap Enter manually. Claude can read them, or you type the counts. When a corrected sheet comes, add it again: you see only what changed.'},
-  {v:'pres',el:'#pOpd',t:'OPD days',b:'A calendar of the month, with one column for each unit\'s OPD day. Missing days and overlaps stand out. Tap a day for details. If the Sunday roster has changed, tap <b>Change the Sunday roster</b>.'},
-  {v:'pres',el:'#pSl',t:'Slides at a glance',b:'Every table as it will be on the slides. Tap one to open it, so you can check it here without opening the presentation.'},
-  {v:'pres',el:'#pT',t:'Two earlier presentations',b:'Load last month\'s final .pptx for the layout, and the one from the same month last year for the numbers in brackets.'},
-  {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos or PDFs of the signed Discharge and WHO sheets. They are turned the right way up; tap one to turn it yourself. A unit without sheets gets a slide saying so.'},
-  {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation. If a unit\'s standard lymph node yield is not the usual one, you choose which goes on the slide. Then read the warnings, save it, and look through every slide before presenting.'}]};
+  {v:'pres',t:'Presenter mode',b:'It makes the department presentation from all six units, in last month\'s layout. Five steps, in order. To start, enter the presenter key. It is not your unit\'s master key.'},
+  {v:'pres',el:'#st1>summary',t:'1. The units\' numbers',b:'Units that use the app: tap <b>Load all units</b>. Units that gave paper sheets: tap <b>Read sheets with Claude</b>, choose each unit\'s sheets, then Send to the app. Or tap <b>Type in</b> beside a unit. A corrected sheet? Do the same again: you see only what changed.'},
+  {v:'pres',el:'#st2>summary',t:'2. Check',b:'What is missing or looks wrong, unit by unit. Copy it and send it to the unit. The OPD calendar and every table, as it will be on the slides, are here too.'},
+  {v:'pres',el:'#st3>summary',t:'3. Earlier presentations',b:'Last month\'s final PowerPoint gives the layout. The one from the same month last year gives the numbers in brackets. This phone remembers them.'},
+  {v:'pres',el:'#st4>summary',t:'4. Signed sheets',b:'Photos or PDFs of each unit\'s signed Discharge and WHO sheets. They are turned the right way up; tap one to turn it yourself.'},
+  {v:'pres',el:'#st5>summary',t:'5. Make it',b:'Tap Make, read what it says, then <b>Save presentation</b>. You can make a draft before every unit is in, and make it again any time. Look through every slide before presenting.'}]};
 const newer=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
 let TS=null;
 function tourSeen(k,v){try{const o=JSON.parse(localStorage.getItem('sal.tour')||'{}');if(v){o[k]=1;localStorage.setItem('sal.tour',JSON.stringify(o))}return !!o[k]}catch(e){return true}}
@@ -2647,6 +2660,7 @@ function tourStep(){
   card.innerHTML=`<h3>${st.t}</h3><p>${st.b}</p>${st.x||''}<div class="row"><span class="dots grow">${TS.i+1} of ${L.length}</span>${TS.i?'<button class="sm" id="tB">Back</button>':''}<button class="sm" id="tS">Skip</button><button class="pri sm" id="tN">${TS.i===L.length-1?'Done':'Next'}</button></div>`;
   $('#tN').onclick=()=>tourMove(1);$('#tS').onclick=()=>{tourSeen(TS.k,1);tourEnd()};const b=$('#tB');if(b)b.onclick=()=>tourMove(-1);
   const el=st.el?st.el.split('||').map(x=>document.querySelector(x)).find(Boolean)||null:null;
+  if(el)for(let d=el.parentElement&&el.parentElement.closest('details');d;d=d.parentElement.closest('details')){if(d.dataset.acc)document.querySelectorAll(`details[data-acc="${d.dataset.acc}"]`).forEach(x=>{if(x!==d)x.open=false});d.open=true}
   const place=()=>{
     if(!el){box.style.cssText='top:50%;left:50%;width:0;height:0';card.style.top='';card.style.bottom='';card.style.top=Math.max(8,Math.min(innerHeight*.3,(innerHeight-card.offsetHeight)/2))+'px';return}
     let r=el.getBoundingClientRect();const p=6;
@@ -2755,6 +2769,7 @@ function phoneBack(){
 
 /* ---------- render ---------- */
 function renderNow(){
+  document.body.classList.toggle('hasadd',view==='ward'&&!editing);
   demoOpd();
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===view||((view==='bills'||view==='pres'||view==='names')&&b.dataset.v==='report')||(view==='dups'&&b.dataset.v==='ward')||((view==='mgr'||view==='trash'||view==='trace')&&b.dataset.v==='more'))&&!editing));
   const app=$('#app'),uv=editing?'form':view;if(uv!==usV){usV=uv;use(editing?'form-open':'see-'+view)}
@@ -2777,13 +2792,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,back:phoneBack,cloud:{on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,sheets:presSheets,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,back:phoneBack,cloud:{copy:inFrame()&&!!CLAUDE_CHK,known:ccOK,forget:()=>{try{localStorage.removeItem(CC)}catch(e){}},on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,sheets:presSheets,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.25",["<b>Presenter mode is now five steps.</b> One opens at a time, each shows a tick when done, and Next takes you on.","<b>Reading paper sheets is much shorter.</b> Tap Read sheets with Claude, choose each unit's sheets, and send them all together.","<b>The presenter key is asked far less.</b>","<b>Easier first day.</b> A new phone is shown first how to join its unit."]],
  ["4.24",["<b>For the presenter: numbers sent from Claude can open in the Android app</b>, not only in the browser. Update the Android app to 1.6 first.","What you remove inside Claude is now removed in the main app too.","Reading long PDFs with Claude is steadier: a few pages at a time, and it tries again by itself."]],
  ["4.23",["<b>For the presenter: last month’s signed sheets no longer stay in.</b> A unit without Discharge or WHO sheets gets a slide saying so.","<b>Photos turn the right way up by themselves.</b> Tap a photo to turn it yourself.","The slides follow last month’s layout more closely, with small spacing and spelling slips corrected.","<b>What to ask each unit, in one tap.</b> Missing pages, pending bills and numbers that don’t match are listed. Copy the list and send it to the PGs.","<b>A missing page shows “?”</b>, no longer 0 or Nil. Mark it nil once the unit confirms.","<b>Check it with Claude</b> (optional): copy a prompt for a second look at the finished presentation."]],
  ["4.22",["<b>For the presenter: add a corrected sheet any time.</b> You see only what changed, and what you typed by hand is kept.","<b>Sheets entered on one phone show on every phone</b> that uses the presenter key.","<b>Make a draft presentation</b> before all units have sent their data.","The app now counts which screens are used, to see what needs improving. No patient details, names, unit or phone. You can turn it off in More → Feedback."]],
@@ -2834,9 +2850,9 @@ function dutyOffer(then,n=0){
     d.addEventListener('close',()=>{dutyOn=0;then&&then()},{once:true});setTimeout(()=>{d.scrollTop=0},60)})}
 const dutyStart=then=>{if(dutyOn){return}dutyOn=1;dutyOffer(()=>{dutyOn=0;then&&then()})};
 /* an app left open into a new month */
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&dutyDue())setTimeout(()=>dutyStart(),600)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&dutyDue()&&!(inFrame()&&CLAUDE_CHK))setTimeout(()=>dutyStart(),600)});
 lockNow();fillHeader();render();setTimeout(draftOffer,700);
-setTimeout(()=>dutyStart(),INV?1500:300);
+if(!(inFrame()&&CLAUDE_CHK))setTimeout(()=>dutyStart(),INV?1500:300);
 snapTake();
 if(cloudOn()&&!S.demo)setTimeout(()=>syncNow(),3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloudOn()&&!S.demo&&(!C.last||Date.now()-new Date(C.last)>5*6e4))syncNow()});

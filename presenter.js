@@ -11,8 +11,10 @@ let tpl=null,tplFile=null,tplInfo=null,lyInfo=null,photos={},result=null,busy=''
 UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
 /* ---------- view only until the presenter key is entered (each time the app is opened) ---------- */
-let edit=false;
-const EDIT='[data-src],#pPc,#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
+let edit=!!(A.cloud.copy&&A.cloud.known()),came=null;
+/* leaving for Claude with editing on: what comes back within 30 minutes is not asked for the key again */
+const WAIT='sal.wait',WAITN=18e5,waiting=()=>{let t=0;try{t=+localStorage.getItem(WAIT)}catch(e){}return A.cloud.on()&&t>Date.now()&&t<=Date.now()+WAITN},noWait=()=>{try{localStorage.removeItem(WAIT)}catch(e){}};
+const EDIT='[data-rd],[data-src],#pPc,#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
 const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
 const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();restore();syncP();toast('Editing is on');then&&then()},WHY);
 ['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
@@ -77,10 +79,10 @@ function manualView(u){
   const num=(path,label,ph)=>{const [a,b]=path.split('.');return `<label class="f mf"><span>${esc(label)}</span><input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" placeholder="${esc(ph||'')}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
   const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
   const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="sub-item mgi"><b>Patient ${i+1}</b><div class="grid" style="margin-top:8px">${fields.map(([f,l,o,wide])=>`<label class="f mf"${wide?' style="grid-column:1/-1"':''}><span>${l}</span>${Array.isArray(o)?`<select data-r="${key}.${i}.${f}">${o.map(o=>`<option value="${esc(o)}" ${o===(x[f]||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select>`:`<input data-r="${key}.${i}.${f}" placeholder="${esc(o)}" value="${esc(x[f]||'')}">`}</label>`).join('')}</div><button class="sm dan" style="margin-top:8px" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add patient</button>`;
-  return `<div class="row"><button id="mBack">← Presenter</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
+  return `<div class="row"><button id="mBack">← ${simple()?'Sheets':'Presenter'}</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
   <p class="note">For a unit that gave sheets instead of an app file. Let Claude fill it, or type the counts. Type 0 for none: a section left blank shows “?” on the slide until you mark it nil. Saves as you type. When a corrected sheet comes, add it here again: you see what changed, and what you typed by hand is kept.</p>
   ${(m._c||[]).length?`<div class="warn" id="mCl"><b>Changed on two phones at once.</b> This phone’s number was kept:<ul>${m._c.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="sm" id="mClX">Checked</button></div>`:''}
-  <div class="sub-item" id="aiBox">${aiBox(u)}</div>
+  ${simple()?'':`<div class="sub-item" id="aiBox">${aiBox(u)}</div>`}
   ${blank(m)?'':(L=>L.length?`<details class="sub-item" id="mAsk" data-sec="To ask the unit" ${openSecs.has('To ask the unit')?'open':''}><summary><b>To ask Unit ${u}</b> · ${L.length}</summary>${askList(u,L)}</details>`:'')(asks(u))}
   ${sec('Morbidity',morbRows(m.morb||[]),true)}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
@@ -93,11 +95,11 @@ function manualView(u){
   ${sec('Pancreatitis',rows('pan',[['nm','Patient name (optional, shown on the slide)','e.g. Ravi K',1],['ip','IP number','8 digits'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['dx','Diagnosis','e.g. Acute pancreatitis',1],['ab','Antibiotics used and why (blank = Nil)','e.g. Piptaz 4.5 g (fever)',1]]))}
   ${sec('Lymph node yield',rows('ca',[['nm','Patient name (optional, shown on the slide)','e.g. Ravi K',1],['dx','Case: the cancer and its site','e.g. Carcinoma left breast',1],['p','Procedure','e.g. Left MRM',1],['y','LN yield (positive/total)','e.g. 5/24'],['s','Standard yield'+A.lyB(),'e.g. 12']]))}
   ${sec('Cost slides (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b>, or <b>Name - 26685</b>. The name is only for you and the unit; the slide shows the amount. Bill not ready: <b>Pending</b>. No patients: <b>Nil</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="${esc({'Other GI surgery':'e.g. 39515 (Ileostomy closure)','Revised surgery package list':'e.g. 18000 (Right open inguinal hernioplasty)'}[k]||'none')}">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
-  ${inClaude()?`<div class="sub-item"><b>Finished here?</b> The main app cannot see what is entered inside Claude until you send it.<div class="row" style="margin-top:8px">${sendBtns(u)}</div></div>`:''}
+  ${inClaude()?`<div class="sub-item"><b>Finished here?</b> The app cannot see what is entered inside Claude until you send it.<div class="row" style="margin-top:8px">${sendBtns(u)}</div></div>`:''}
   <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
 }
 function bindManual(u){
-  const m=P.manual[u],re=()=>A.render(),touch=()=>{m.updated=new Date().toISOString();saveP();result=null;syncSoon();packLinks()};
+  const m=P.manual[u],re=()=>A.render(),touch=()=>{if(simple())outAdd(u);m.updated=new Date().toISOString();saveP();result=null;syncSoon();packLinks()};
   bindAsk(re);
   if($('#mClX'))$('#mClX').onclick=()=>{delete m._c;touch();re()};
   document.querySelectorAll('[data-sec]').forEach(d=>d.ontoggle=()=>{d.open?openSecs.add(d.dataset.sec):openSecs.delete(d.dataset.sec)});
@@ -113,7 +115,7 @@ function bindManual(u){
 /* ---------- read a unit's sheets with Claude ---------- */
 const CLAUDE_APP='https://claude.ai/artifact/3iKmuuzPb2mhcPEnemFhHg';
 let sampleFn,maxImg=0,aiFiles=[],aiBusy=null,aiMsg='',aiNotes=[],aiUndo={};
-(async()=>{try{sampleFn=window.claude&&claude.use?await claude.use('sample'):null}catch(e){sampleFn=null}
+(async()=>{await 0;try{sampleFn=window.claude&&claude.use?await claude.use('sample'):null}catch(e){sampleFn=null}
   if(sampleFn){try{const l=await sampleFn.limits();maxImg=l.images?l.images.maxCount:0}catch(e){maxImg=0}}
   refreshAI()})();
 const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|heic)$/i.test(f.name);
@@ -188,9 +190,9 @@ async function pdfRead(file,{pics=true,text=true,max=PDF_MAX,signal,step}={}){
   out.text=T.join('\n\n').slice(0,100000);return out}
 const canRead=f=>isImg(f)||isPdf(f)||/\.(xlsx|docx|pptx|csv|txt|tsv)$/i.test(f.name);
 const saveAs=f=>/\.xls[bm]?$|\.ods$|\.numbers$/i.test(f.name)?'save it as .xlsx or PDF':'save it as PDF';
-async function fileTexts(){
+async function fileTexts(files=aiFiles){
   const parts=[],skipped=[];
-  for(const f of aiFiles){if(isImg(f)||isPdf(f))continue;
+  for(const f of files){if(isImg(f)||isPdf(f))continue;
     try{if(/\.xlsx$/i.test(f.name))parts.push(`## File "${f.name}" (Excel; name columns removed)\n`+await xlsxText(f));
       else if(/\.docx$/i.test(f.name))parts.push(`## File "${f.name}" (Word)\n`+await docxText(f));
       else if(/\.pptx$/i.test(f.name))parts.push(`## File "${f.name}" (PowerPoint)\n`+await pptxText(f));
@@ -274,6 +276,7 @@ function takeSheet(u,nf,mode,say){return new Promise(ok=>{
     m.updated=new Date().toISOString();saveP();result=null;syncP();ok(L.length)};
   const {rows,kept,quiet}=diffSheet(m,nf,mode);
   if(blank(m)){end(rows,quiet);return}
+  if(simple()){end(rows.filter(x=>x.on||x.gone&&same(x.a,(m._s||{})[x.k])),quiet);return}   // the main app shows the changes and asks
   if(!rows.length){end([],quiet);ok(0);return}
   const again=mode==='add'&&m._a===JSON.stringify(nf);
   dialog(`<h3 style="margin-top:0">Unit ${esc(u)}: ${rows.length} change${rows.length>1?'s':''}</h3><p class="note keep">${say||(mode==='add'?'The extra days are added to what is there.':'Compared with what is there now.')} Untick anything you don’t want.</p>
@@ -307,19 +310,17 @@ async function applyAI(u,j){
 function aiBox(u){
   const list=aiFiles.map((f,i)=>`<li>${esc(f.name)}${!sampleFn&&(isImg(f)||isPdf(f)||!canRead(f))?' <b>(attach)</b>':sampleFn&&!canRead(f)?` <b>(cannot be read here: ${saveAs(f)})</b>`:''} <button class="sm" data-aix="${i}">Remove</button></li>`).join('');
   const nImg=aiFiles.filter(f=>isImg(f)||isPdf(f)).length,nAtt=aiFiles.filter(f=>isImg(f)||isPdf(f)||!canRead(f)).length;
-  return `<b>Fill this form from Unit ${esc(u)}'s sheets with Claude</b>
-  <p class="note">Add the unit's sheets in any form: PDF, clear photos (one sheet per photo), Excel, Word or PowerPoint. Claude reads them and fills the form below. <b>Check every section before making the presentation.</b></p>
-  <label class="f">Sheets (PDF, photos, Excel, Word, PowerPoint or CSV)<input type="file" id="aiF" multiple></label>
+  const files=`<label class="f">Sheets (PDF, photos, Excel, Word, PowerPoint or CSV)<input type="file" id="aiF" multiple></label>
   ${list?`<ul style="margin:6px 0">${list}</ul>`:''}
-  ${manOn(u)?`<div class="chk yn" role="group" aria-label="What these sheets hold"><label><input type="radio" name="aiM" value="full" ${aiMode==='full'?'checked':''}>The whole month, corrected</label><label><input type="radio" name="aiM" value="add" ${aiMode==='add'?'checked':''}>Only extra days, to add</label></div>`:''}
-  <p class="note"><b>Needs your own Claude account:</b> reading uses the Claude account of the person signed in, never anyone else's, and counts toward that person's own usage.</p>
-  <p class="note keep"><b>Privacy:</b> the sheets go to Claude (Anthropic) under your Claude account. Name columns are removed from Excel files before sending; photos, PDFs and other files are sent as they are, so cover or crop out patient names if your department requires it. Names written on the sheets are kept with the entry.</p>
-  ${sampleFn?`<div class="row"><button class="pri" id="aiGo" ${aiBusy||!aiFiles.length?'disabled':''}>Read with Claude</button>${aiBusy?'<button id="aiStop">Stop</button>':''}</div>
+  ${manOn(u)?`<div class="chk yn" role="group" aria-label="What these sheets hold"><label><input type="radio" name="aiM" value="full" ${aiMode==='full'?'checked':''}>The whole month, corrected</label><label><input type="radio" name="aiM" value="add" ${aiMode==='add'?'checked':''}>Only extra days, to add</label></div>`:''}`,
+  own='<p class="note"><b>Needs your own Claude account:</b> reading uses the Claude account of the person signed in, never anyone else\'s, and counts toward that person\'s own usage. The sheets go to Claude (Anthropic) under that account. Name columns are removed from Excel files before sending; photos and PDFs are sent as they are. Names written on the sheets are kept with the entry.</p>';
+  return `<b>Fill this form from Unit ${esc(u)}'s sheets with Claude</b>
+  ${sampleFn?`${files}${own}<div class="row"><button class="pri" id="aiGo" ${aiBusy||!aiFiles.length?'disabled':''}>Read with Claude</button>${aiBusy?'<button id="aiStop">Stop</button>':''}</div>
     ${nImg&&!maxImg?'<p class="warn">Photos and scanned PDFs cannot be sent from this view. Use Excel or a typed PDF, or the copy-and-paste way below.</p>':''}`:
-  sampleFn===undefined?'<p class="note">Checking whether Claude is available here…</p>':
-  `<p><a class="btn sendb" id="aiOpen" href="${CLAUDE_APP}" target="_blank" rel="noopener">Read with Claude</a></p>
-  <p class="note keep">Opens this app inside Claude, with your own Claude account. It asks for the same presenter key. Choose Unit ${esc(u)}, add the sheets, then tap <b>Send to the main app</b>.</p>`}
-  <details ${sampleFn?'':'open'}><summary>Or copy and paste with any Claude chat</summary>
+  sampleFn===undefined?'<p class="note keep">Checking whether Claude is available here…</p>':
+  `<p><a class="btn sendb" data-rd="1" href="${CLAUDE_APP}" target="_blank" rel="noopener">Read with Claude</a></p>
+  <p class="note keep">Add the sheets there, not here. Then tap <b>Send to the app</b>.</p>${own}`}
+  <details id="aiOth" ${aiOth?'open':''}><summary>Or copy and paste with any Claude chat</summary>${sampleFn?'':files}
     <ol class="note" style="padding-left:20px"><li>Tap <b>Copy instructions</b>, open a Claude chat, paste them, and attach ${nAtt?(nAtt===1?'the file':`the ${nAtt} files`)+' marked “attach”':'the sheets: PDFs, photos or any other file'}.</li><li>Copy Claude's whole answer and paste it here.</li></ol>
     <div class="row"><button id="aiCopy">Copy instructions</button></div>
     <label class="f">Claude's answer<textarea id="aiPaste" rows="3" placeholder="Paste the answer (it starts with {)"></textarea></label>
@@ -328,8 +329,30 @@ function aiBox(u){
   ${aiNotes.length?`<div class="warn"><b>Claude's notes:</b><ul>${aiNotes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
   ${aiUndo[u]?'<button class="sm" id="aiUndo">Undo what Claude filled</button>':''}`;
 }
-function refreshAI(){const b=$('#aiBox');if(b&&manualU){b.innerHTML=aiBox(manualU);bindAI(manualU)}}
+async function readFiles(u,files,add,st,ctl){
+  st('Preparing the files…');let {text,skipped}=await fileTexts(files);const imgs=maxImg?files.filter(isImg):[];
+  for(const f of files.filter(isPdf)){try{const left=PDF_MAX-(maxImg?imgs.length:0);if(left<1){skipped.push(f.name+' (too many pages at once)');continue}
+      const x=await pdfRead(f,{pics:!!maxImg,max:left,signal:ctl.signal,step:(i,n)=>st(`Opening ${f.name}: page ${i} of ${n}…`)});
+      imgs.push(...x.imgs);if(x.text)text+=`${text?'\n\n':''}## File "${f.name}" (PDF)\n${x.text}`;
+      if(!maxImg&&!x.text)skipped.push(f.name+' (a scan: its pages cannot be sent from this view)');else if(x.pages>left)skipped.push(`${f.name} from page ${left+1}`)}
+    catch(e){if(e.code==='cancelled')throw e;skipped.push(`${f.name} (${e.message||'could not be opened'})`)}}
+  const per=Math.max(1,Math.min(maxImg||1,Math.max(4,Math.ceil(imgs.length/5))));
+  const batches=[];for(let i=0;i<imgs.length;i+=per)batches.push(imgs.slice(i,i+per));if(!batches.length)batches.push([]);
+  if(!text&&!imgs.length)throw {code:'nothing',why:skipped.join(', ')};
+  let sofar=null,tries=0;
+  for(let b=0;b<batches.length;b++){
+    st(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)');
+    const opts={signal:ctl.signal,modelTier:'complex',cache:false};if(batches[b].length)opts.images=batches[b];
+    try{sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar,add),opts);tries=0}
+    catch(e){if(ctl.signal.aborted||/cancelled|not_granted|rate_limited|image_rejected|prompt_too_large/.test(e.code)||++tries>3)throw e;
+      if(tries>1&&batches[b].length>1){const x=batches[b],h=Math.ceil(x.length/2);batches.splice(b,1,x.slice(0,h),x.slice(h))}
+      st('Claude stumbled. Trying again…');await new Promise(r=>setTimeout(r,2500*tries));if(ctl.signal.aborted)throw {code:'cancelled'};b--}
+  }
+  return {sofar,skipped}}
+function refreshAI(){if(simple())return reSimple();const b=$('#aiBox');if(b&&manualU){b.innerHTML=aiBox(manualU);bindAI(manualU)}}
 function bindAI(u){
+  if(simple())return;
+  if($('#aiOth'))$('#aiOth').ontoggle=e=>{aiOth=e.target.open};
   const g=id=>document.getElementById(id),st=t=>{aiMsg=t;const e=g('aiSt');if(e)e.textContent=t};
   document.querySelectorAll('[name=aiM]').forEach(x=>x.onchange=()=>{aiMode=x.value});
   if(g('aiF'))g('aiF').onchange=e=>{aiFiles.push(...e.target.files);aiMsg='';refreshAI()};
@@ -338,37 +361,61 @@ function bindAI(u){
   if(g('aiGo'))g('aiGo').onclick=async()=>{
     const ctl=aiBusy=new AbortController();aiNotes=[];refreshAI();
     try{
-      st('Preparing the files…');let {text,skipped}=await fileTexts();const imgs=maxImg?aiFiles.filter(isImg):[];
-      for(const f of aiFiles.filter(isPdf)){try{const left=PDF_MAX-(maxImg?imgs.length:0);if(left<1){skipped.push(f.name+' (too many pages at once)');continue}
-          const x=await pdfRead(f,{pics:!!maxImg,max:left,signal:ctl.signal,step:(i,n)=>st(`Opening ${f.name}: page ${i} of ${n}…`)});
-          imgs.push(...x.imgs);if(x.text)text+=`${text?'\n\n':''}## File "${f.name}" (PDF)\n${x.text}`;
-          if(!maxImg&&!x.text)skipped.push(f.name+' (a scan: its pages cannot be sent from this view)');else if(x.pages>left)skipped.push(`${f.name} from page ${left+1}`)}
-        catch(e){if(e.code==='cancelled')throw e;skipped.push(`${f.name} (${e.message||'could not be opened'})`)}}
-      const per=Math.max(1,Math.min(maxImg||1,Math.max(4,Math.ceil(imgs.length/5))));
-      const batches=[];for(let i=0;i<imgs.length;i+=per)batches.push(imgs.slice(i,i+per));if(!batches.length)batches.push([]);
-      if(!text&&!imgs.length)throw {code:'nothing',why:skipped.join(', ')};
-      let sofar=null,tries=0;
-      for(let b=0;b<batches.length;b++){
-        st(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)');
-        const opts={signal:ctl.signal,modelTier:'complex',cache:false};if(batches[b].length)opts.images=batches[b];
-        try{sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar,aiMode==='add'&&manOn(u)),opts);tries=0}
-        catch(e){if(ctl.signal.aborted||/cancelled|not_granted|rate_limited|image_rejected|prompt_too_large/.test(e.code)||++tries>3)throw e;
-          if(tries>1&&batches[b].length>1){const x=batches[b],h=Math.ceil(x.length/2);batches.splice(b,1,x.slice(0,h),x.slice(h))}
-          st('Claude stumbled. Trying again…');await new Promise(r=>setTimeout(r,2500*tries));if(ctl.signal.aborted)throw {code:'cancelled'};b--}
-      }
+      const {sofar,skipped}=await readFiles(u,aiFiles,aiMode==='add'&&manOn(u),st,ctl);
       const t=await applyAI(u,parseLoose(sofar));aiBusy=null;aiFiles=[];
       aiMsg=`${t}${skipped.length?`. Not read: ${skipped.join(', ')}`:''}. Check each section below.`;A.render();
     }catch(e){aiBusy=null;
-      aiMsg=e.code==='cancelled'?'Stopped.':e.code==='nothing'?(e.why?'Nothing could be read: '+e.why+'.':'Add the sheets first.'):e.code==='not_granted'?'Claude was not allowed to read the sheets. Use the copy-and-paste way instead.':
-        e.code==='rate_limited'?'Your Claude usage limit was reached. Try again later.':e.code==='invalid_json'?"Claude's answer could not be read. Try again, or use fewer photos or pages at a time.":
-        e.code==='image_rejected'?'One of the photos or pages could not be used. Try a clearer or smaller one.':e.code==='prompt_too_large'?'The files are too large. Remove sheets that are not needed.':
-        'Claude had a problem on its side, so nothing was changed. Wait a minute and tap Read with Claude again, or use copy and paste below. ('+(e.code||e.message||'error')+')';refreshAI()}};
+      aiMsg=aiErr(e);refreshAI()}};
   if(g('aiCopy'))g('aiCopy').onclick=async()=>{const {text}=await fileTexts(),n=aiFiles.filter(f=>isImg(f)||isPdf(f)||!canRead(f)).length,t=aiPrompt(u,text,n||!text?'The sheets are attached to this message as files.':0,null,aiMode==='add'&&manOn(u));
     try{await navigator.clipboard.writeText(t);toast('Copied – paste it in a Claude chat')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
   if(g('aiApply'))g('aiApply').onclick=async()=>{const v=g('aiPaste').value,k=await unpack(v);if(k){takePack(k);return}try{const t=await applyAI(u,parseLoose(v));aiMsg=t+'. Check each section below.';aiFiles=[];A.render()}catch(e){st("That doesn't look like Claude's answer. Copy the whole reply, including the { and }.")}};
   if(g('aiUndo'))g('aiUndo').onclick=()=>{P.manual[u]=JSON.parse(aiUndo[u]);delete aiUndo[u];aiNotes=[];aiMsg='Undone.';saveP();syncP();result=null;A.render()};
 }
+const aiErr=e=>e.code==='cancelled'?'Stopped.':e.code==='nothing'?(e.why?'Nothing could be read: '+e.why+'.':'Add the sheets first.'):e.code==='not_granted'?'Claude was not allowed to read the sheets. Use the copy-and-paste way instead.':
+        e.code==='rate_limited'?'Your Claude usage limit was reached. Try again later.':e.code==='invalid_json'?"Claude's answer could not be read. Try again, or use fewer photos or pages at a time.":
+        e.code==='image_rejected'?'One of the photos or pages could not be used. Try a clearer or smaller one.':e.code==='prompt_too_large'?'The files are too large. Remove sheets that are not needed.':
+        'Claude had a problem on its side, so nothing was changed. Wait a minute and tap Read with Claude again, or use copy and paste below. ('+(e.code||e.message||'error')+')';
 const setQ=(u,q)=>{const m=P.manual[u];if(!m)return;const L=[...new Set(q)];if(L.length)m._q=L;else delete m._q;m.updated=new Date().toISOString();saveP();syncP()};
+/* ---------- the copy inside Claude: one screen that only reads sheets. A unit's button picks its files and reading starts; units can wait in line ---------- */
+let jobs=[],jobSt={},full=false,aiOth=false;
+const simple=()=>!!A.cloud.copy&&!full;
+const outAdd=u=>{const o=P.out;P.out=o&&!o.sent&&o.m===P.month?{...o,us:[...new Set([...o.us,u])]}:{m:P.month,us:[u]};saveP()};
+const outUs=()=>{const o=P.out;return o&&o.m===P.month?UNITS.filter(u=>o.us.includes(u)&&manOn(u)):UNITS.filter(manOn)};
+function simpleView(){
+  if(!edit)return `<h2>Read sheets with Claude</h2><p>For the presenter. Enter the presenter key once: this phone remembers it here.</p><button class="pri" id="rdK">Enter the presenter key</button>`;
+  const busyU=aiBusy&&aiBusy.u,us=outUs(),fi=(u,m,t,c)=>`<label class="btn ${c}">${t}<input type="file" data-rf="${u}|${m}" multiple class="vh"></label>`;
+  return `<h2>Read sheets with Claude</h2>
+  <p class="note keep">Tap a unit and choose its sheets: PDF, photos, Excel, Word or PowerPoint. Reading starts by itself and takes a few minutes. You can add the next unit meanwhile.</p>
+  <label class="f" style="max-width:260px">Month<input type="month" id="rdM" value="${esc(P.month)}" ${aiBusy?'disabled':''}></label>
+  ${sampleFn===undefined?'<p class="note keep">Connecting to Claude…</p>':sampleFn?'':'<div class="warn">Claude is not available in this window. Open it in the Claude app, signed in to your own account.</div>'}
+  ${us.length&&!aiBusy&&!jobs.length?`<div class="sub-item" id="rdOut"><b>${P.out&&P.out.sent?`Unit ${us.join(', ')}: sent.</b> Not there? Send again.`:`Unit ${us.join(', ')}: ready.</b> The app shows you the changes before using them.`}<div class="row" style="margin-top:8px">${sendBtns(us.join(','))}</div></div>`:''}
+  ${UNITS.map(u=>{const on=manOn(u),w=jobs.some(j=>j.u===u),n=on?asks(u).length:0,e=jobSt[u];
+    return `<div class="sub-item"><div class="row" style="justify-content:space-between;align-items:center"><span class="grow"><b>Unit ${u}</b>${busyU===u||w||!on?'':` <span class="tag ok">Read</span>${n?` <span class="note keep">${n} to ask</span>`:''}`}</span>
+      ${busyU===u?'<button class="sm" id="rdS">Stop</button>':w?`<button class="sm" data-rx="${u}">Remove</button>`:sampleFn?fi(u,'full',on?'New sheets':'Add sheets',on?'':'sendb'):''}</div>
+      ${busyU===u?`<p class="note keep" id="rdP" aria-live="polite">${esc(aiMsg)}</p>`:w?'<p class="note keep">Waiting for its turn</p>':e?`<p class="note keep" ${e.bad?'style="color:var(--bad);font-weight:700"':''}>${esc(e.t)}</p>${e.files?`<button class="sm" data-rt="${u}">Try again</button>`:''}`:''}
+      ${on&&busyU!==u&&!w?`<details><summary>More</summary><div class="row" style="margin-top:8px"><button class="sm" data-rm="${u}">See or correct the numbers</button>${sampleFn?fi(u,'add','Add extra days only',''):''}</div></details>`:''}</div>`}).join('')}
+  <p class="note">Reading uses your own Claude account and counts toward your own usage. The sheets go to Claude (Anthropic) under that account; photos and PDFs are sent as they are.</p>
+  <p style="margin-top:20px"><button class="sm" id="rdF">Open the full app here</button> <button class="sm" id="rdL">Lock</button></p>`}
+function reSimple(){if($('#rdM')||$('#rdK'))A.render()}
+function bindSimple(){
+  if($('#rdK')){$('#rdK').onclick=()=>A.cloud.ask(()=>{edit=true;A.render()},'To read the units’ sheets.');return}
+  $('#rdM').onchange=e=>{if(e.target.value){jobSt={};setMonth(e.target.value);A.render()}};
+  document.querySelectorAll('[data-rf]').forEach(i=>i.onchange=()=>{const [u,m]=i.dataset.rf.split('|');if(i.files.length)jobAdd(u,[...i.files],m)});
+  document.querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>{const u=b.dataset.rt,e=jobSt[u];jobAdd(u,e.files,e.mode)});
+  document.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{jobs=jobs.filter(j=>j.u!==b.dataset.rx);A.render()});
+  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{manualU=b.dataset.rm;A.render();scrollTo(0,0)});
+  if($('#rdS'))$('#rdS').onclick=()=>aiBusy&&aiBusy.abort();
+  $('#rdF').onclick=()=>{full=true;A.render();scrollTo(0,0)};$('#rdL').onclick=()=>{edit=false;A.cloud.forget();A.render()};
+  document.querySelectorAll('#rdOut [data-pk1]').forEach(a=>a.addEventListener('click',()=>{P.out={m:P.month,us:outUs(),sent:true};saveP();setTimeout(reSimple,1500)}))}
+function jobAdd(u,files,mode){jobs.push({u,files,mode});delete jobSt[u];A.render();if(!aiBusy)jobRun()}
+async function jobRun(){let wl=null;try{wl=await navigator.wakeLock.request('screen')}catch(e){}
+  while(jobs.length){const j=jobs.shift(),{u}=j,ctl=aiBusy=new AbortController();ctl.u=u;aiMsg='Preparing the files…';reSimple();
+    try{const {sofar,skipped}=await readFiles(u,j.files,j.mode==='add'&&manOn(u),t=>{aiMsg=t;const e=$('#rdP');if(e)e.textContent=t},ctl);
+      aiMode=j.mode;await applyAI(u,parseLoose(sofar));outAdd(u);if(skipped.length)jobSt[u]={t:'Not read: '+skipped.join(', '),bad:true}}
+    catch(e){jobSt[u]={t:aiErr(e).replace('tap Read with Claude again, or use copy and paste below','tap Try again'),bad:e.code!=='cancelled',files:j.files,mode:j.mode}}
+    aiBusy=null;aiMode='full';aiMsg=''}
+  reSimple();if(wl)wl.release().catch(()=>{})}
+
 /* ---------- from the copy inside Claude to the main app: the copy cannot reach the internet, so the numbers travel in a link.
    They sit after the #, which browsers do not send to the website ---------- */
 const inClaude=()=>{try{return window.top!==window}catch(e){return true}};
@@ -379,14 +426,14 @@ async function unpack(t){const x=/#sheet=([\w-]{40,})/.exec(String(t||''));if(!x
   try{const z=await JSZip.loadAsync(x[1].replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-x[1].length%4)%4),{base64:true}),o=JSON.parse(await z.file('s').async('string'));
     if(o.v!==1||!/^20\d\d-\d\d$/.test(o.month))return null;const U={},Q={};UNITS.forEach(u=>{const m=o.units&&o.units[u];if(!m||typeof m!=='object')return;if(Array.isArray(m._q))Q[u]=m._q.map(x=>String(x).slice(0,300)).slice(0,40);const c=blankM();Object.entries(flat(m)).forEach(([k,v])=>setK(c,k,v));if(!blank(c))U[u]=flat(c)});
     return {month:o.month,at:o.at,units:U,q:Q}}catch(e){return null}}
-const sendBtns=u=>`<a class="btn sendb" data-pk1="${u||''}" target="_blank" rel="noopener" href="${HOME}">Send to the main app</a><button data-pkc="${u||''}">Copy instead</button>`;
-let pkT=0;function packLinks(){clearTimeout(pkT);pkT=setTimeout(()=>document.querySelectorAll('[data-pk1]').forEach(async a=>{const h=await pack(a.dataset.pk1?[a.dataset.pk1]:UNITS);a.href=h}),150)}
-function bindSend(){packLinks();document.querySelectorAll('[data-pkc]').forEach(b=>b.onclick=async()=>{const t=await pack(b.dataset.pkc?[b.dataset.pkc]:UNITS);
+const sendBtns=u=>`<a class="btn sendb" data-pk1="${u||''}" target="_blank" rel="noopener" href="${HOME}">Send to the app</a><button data-pkc="${u||''}">Copy instead</button>`;
+let pkT=0;function packLinks(){clearTimeout(pkT);pkT=setTimeout(()=>document.querySelectorAll('[data-pk1]').forEach(async a=>{const h=await pack(a.dataset.pk1?a.dataset.pk1.split(','):UNITS);a.href=h}),150)}
+function bindSend(){packLinks();document.querySelectorAll('[data-pkc]').forEach(b=>b.onclick=async()=>{const t=await pack(b.dataset.pkc?b.dataset.pkc.split(','):UNITS);
   try{await navigator.clipboard.writeText(t);toast('Copied. In the main app: Presenter → Paste from Claude')}catch(e){dialog(`<p>Copy all of this. In the main app: Presenter → Paste from Claude.</p><textarea style="min-height:160px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}})}
 async function takePack(k){const us=Object.keys(k.units);if(!us.length){toast('There are no numbers in that');return}
   setMonth(k.month);let n=0;for(const u of us){const was=manOn(u),c=await takeSheet(u,k.units[u],'pack','From the copy inside Claude, compared with this app.');if(c>=0)setQ(u,k.q[u]||[]);if(c>0||(!was&&c>=0))n++}
-  if(P.src)us.forEach(u=>{if(n)delete P.src[srcKey(u)]});saveP();manualU=us.length===1?us[0]:null;aiMsg='';A.render();scrollTo(0,0);toast(n?`Unit ${us.join(', ')}: brought in from Claude${A.cloud.on()?'. Your other phones get it too':''}`:'Nothing new: the numbers are the same, or were not taken')}
-function pasteAsk(){dialog(`<h3 style="margin-top:0">Paste from Claude</h3><p>In the copy inside Claude, tap <b>Copy instead</b>. Then paste here.</p><textarea id="ppT" rows="4" aria-label="Copied from Claude"></textarea><p id="ppE" class="note keep" style="color:var(--bad);font-weight:700" aria-live="polite"></p><div class="row"><button class="pri" id="ppG">Bring it in</button><button id="ppX">Cancel</button></div>`,d=>{$('#ppX').onclick=()=>d.close();
+  if(P.src)us.forEach(u=>{if(n)delete P.src[srcKey(u)]});saveP();manualU=null;came=us.filter(manOn);if(!came.length)came=null;aiMsg='';if(came)A.acOpen.st='1';A.render();scrollTo(0,0);setTimeout(()=>{const c=$('#pCame');if(c)scrollTo(0,Math.max(0,c.getBoundingClientRect().top+scrollY-120))},450);toast(n?`Unit ${us.join(', ')}: brought in from Claude`:'Nothing new: the numbers are the same, or were not taken')}
+function pasteAsk(){dialog(`<h3 style="margin-top:0">Paste from Claude</h3><p>Inside Claude, tap <b>Copy instead</b>. Then paste here.</p><textarea id="ppT" rows="4" aria-label="Copied from Claude"></textarea><p id="ppE" class="note keep" style="color:var(--bad);font-weight:700" aria-live="polite"></p><div class="row"><button class="pri" id="ppG">Bring it in</button><button id="ppX">Cancel</button></div>`,d=>{$('#ppX').onclick=()=>d.close();
   $('#ppG').onclick=async()=>{const k=await unpack($('#ppT').value);if(!k){$('#ppE').textContent='That is not what Claude’s copy gives. Tap Copy instead there, and paste all of it.';return}d.close();takePack(k)}})}
 /* on Android the link opens in the browser: offer to hand it to the Android app. An older or missing app comes back here (~w) */
 function toApp(k,h){return new Promise(ok=>{const d64=h.slice(7),back=encodeURIComponent(HOME+h+'~w');
@@ -399,10 +446,10 @@ function openHash(n=0){const h=location.hash;if(!/^#sheet=/.test(h))return;
   history.replaceState(null,'',location.pathname+location.search);
   unpack(h).then(async k=>{if(k&&!/~w$/.test(h)&&/Android/.test(navigator.userAgent)&&!window.AndroidBridge&&!inClaude()&&await toApp(k,h))return;
     if(!k){dialog('<p>This link is not complete. In the copy inside Claude, tap <b>Copy instead</b>. Then here: Presenter → Paste from Claude.</p><button id="dx">OK</button>',d=>$('#dx').onclick=()=>d.close());return}
-    manualU=null;A.cloud.show('pres');edit?takePack(k):A.cloud.ask(()=>{edit=true;A.render();restore();takePack(k)},`To bring in Unit ${Object.keys(k.units).join(', ')} for ${mLabel(k.month)} from Claude.`)})}
+    manualU=null;if(!edit&&waiting()){edit=true;restore()}A.cloud.show('pres');edit?takePack(k):A.cloud.ask(()=>{edit=true;A.render();restore();takePack(k)},`To bring in Unit ${Object.keys(k.units).join(', ')} for ${mLabel(k.month)} from Claude.`)})}
 
 /* ---------- sheets are kept month by month ---------- */
-function setMonth(m){if(m===P.month)return;P.old={...(P.old||{}),[P.month]:P.manual};P.manual=P.old[m]||{};delete P.old[m];Object.keys(P.old).sort().reverse().slice(3).forEach(k=>delete P.old[k]);
+function setMonth(m){if(m===P.month)return;came=null;P.old={...(P.old||{}),[P.month]:P.manual};P.manual=P.old[m]||{};delete P.old[m];Object.keys(P.old).sort().reverse().slice(3).forEach(k=>delete P.old[k]);
   if(tpl||lyInfo){tpl=tplFile=tplInfo=lyInfo=null;lyPrev={};tplUsg=false}UNITS.forEach(u=>photos[u]={dis:[],who:[]});rest='';P.month=m;result=null;aiUndo={};saveP();if(edit)restore();syncP()}
 
 /* ---------- the same sheets on every presenter's phone, through the department's Google copy, locked with each unit's key ---------- */
@@ -482,7 +529,9 @@ function askList(u,L){const nil=L.filter(x=>x[2]&&x[2].nil).length,b=(a,v,t)=>ed
 function bindAsk(re){const go=(u,f)=>{const m=fixM(P.manual[u]);f(m);m.updated=new Date().toISOString();saveP();result=null;syncP();re()};
   document.querySelectorAll('[data-nil]').forEach(b=>b.onclick=()=>{const [u,k]=b.dataset.nil.split('|');go(u,m=>k.split('~').forEach(x=>{m.nil[x]='1'}))});
   document.querySelectorAll('[data-qd]').forEach(b=>b.onclick=()=>{const [u,i]=b.dataset.qd.split('|');go(u,m=>{m._q.splice(+i,1);if(!m._q.length)delete m._q})});
-  document.querySelectorAll('[data-cpu]').forEach(b=>b.onclick=()=>copyAsk([b.dataset.cpu]));document.querySelectorAll('[data-cpa]').forEach(b=>b.onclick=()=>copyAsk(UNITS))}
+  document.querySelectorAll('[data-cpu]').forEach(b=>b.onclick=()=>copyAsk([b.dataset.cpu]));document.querySelectorAll('[data-cpc]').forEach(b=>b.onclick=()=>copyAsk(b.dataset.cpc.split(',')));document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>goStep(b.dataset.st));
+  document.querySelectorAll('[data-rd]').forEach(b=>b.onclick=()=>{try{localStorage.setItem(WAIT,Date.now()+WAITN)}catch(e){}});
+  document.querySelectorAll('[data-cpa]').forEach(b=>b.onclick=()=>copyAsk(UNITS))}
 /* ---------- checks ---------- */
 function checks(u){
   const D=AU(u);if(!D)return manOn(u)?{r:manualR(P.manual[u]),L:[['info','Entered by the presenter from the unit\'s sheets'],...asks(u)]}:null;
@@ -675,7 +724,11 @@ function addUp(deck){const out=[],num=c=>{const t=norm(textOf(c));return /^\d/.t
 const lvlTag={bad:'Error',warn:'Check',info:'Info'};
 
 /* ---------- view ---------- */
+/* the step to open: the one the person opened, else the first that still needs something */
+const nowStep=n=>A.acOpen.st!==undefined?A.acOpen.st:!n?'1':!tpl?'3':'5';
+function goStep(k){A.acOpen.st=String(k);document.querySelectorAll('[data-acc=st]').forEach(d=>{d.open=d.dataset.k===String(k)});const e=document.getElementById('st'+k);if(e){scrollTo(0,Math.max(0,e.getBoundingClientRect().top+scrollY-64));e.querySelector('summary').focus({preventScroll:true})}}
 function view(){
+  document.body.classList.toggle('cc',simple());if(simple())return manualU&&edit?manualView(manualU):simpleView();
   if(manualU&&!edit)manualU=null;
   if(manualU)return manualView(manualU);
   const loaded=UNITS.filter(has);chkSeen=false;
@@ -684,73 +737,78 @@ function view(){
   const sum=(f)=>loaded.reduce((a,u)=>a+f(C[u].r),0);
   const morbN=r=>Object.values(r.morb).reduce((a,x)=>a+x.length,0);
   const scN=r=>SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0);
+  const st=nowStep(loaded.length),mon=MN[+P.month.slice(5)-1],todo=loaded.reduce((a,u)=>a+nIssues(u),0),sheets=UNITS.filter(u=>photos[u].dis.length&&photos[u].who.length).length,ready=!!(tpl&&loaded.length);
+  const step=(n,t,s,done,h,next)=>`<details class="sub-item step ${done?'done':''}" id="st${n}" data-acc="st" data-k="${n}" ${st===String(n)?'open':''}><summary><span class="stn" aria-hidden="true">${done?'✓':n}</span><span class="grow"><b>${t}</b><small>${s}</small></span></summary><div class="stb">${h}${next?`<p><button class="${done?'pri':''}" data-st="${n+1}">Next: ${next} →</button></p>`:''}</div></details>`;
+  const pick=(id,k,txt,main,multi,acc)=>`<label class="btn ${main?'sendb':''}">${txt}<input type="file" class="vh" ${id?`id="${id}"`:`data-ph="${k}"`} ${multi?'multiple':''} ${acc}></label>`,PPT='accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"';
   return `
-  <h2>Presenter <button type="button" class="info hp" data-tour="pres" aria-label="How to use presenter mode">?</button></h2>
-  <p class="note">Load each unit's month file, review the checks, then fill last month's presentation. Unit files and presentations stay on this phone. Sheets you enter are shared, locked, with your other presenter phones.</p>
-  ${edit?`<div class="sub-item row" style="justify-content:space-between"><span><b>Editing is on</b> until you lock it or close the app.</span><button class="sm" id="pLock">Lock</button></div>`:
-    `<div class="warn" id="pView"><b>View only.</b> To load or change anything, enter the presenter key. It is <b>different from your unit’s master key</b>. Don’t have it? Contact the app developer.<div style="margin-top:8px"><button class="sm" id="pUn">Enter the presenter key</button></div></div>`}
+  ${A.cloud.copy?'<p><button id="rdB">← Read sheets</button></p>':''}<h2>Presenter <button type="button" class="info hp" data-tour="pres" aria-label="How to use presenter mode">?</button></h2>
+  <p class="note">Unit files and presentations stay on this phone. Sheets you enter are shared, locked, with your other presenter phones.</p>
+  ${edit?'':`<div class="warn" id="pView"><b>View only.</b> To start, enter the presenter key. It is <b>different from your unit’s master key</b>. Don’t have it? Contact the app developer.<div style="margin-top:8px"><button class="pri" id="pUn">Enter the presenter key</button></div></div>`}
   <label class="f" style="max-width:260px">Month being presented<input type="month" id="pM" value="${esc(P.month)}"></label>
+  <p class="note keep" style="margin:12px 0 4px">Go through the five steps in order. Tap a step to open it.</p>
 
-  <h3>1 · Unit files (${loaded.length} of 6)</h3>
-  ${A.cloud&&A.cloud.ready()?`<p><button class="pri" id="pDr" ${busy?'disabled':''}>Load all units</button></p><p class="note keep">${A.cloud.on()?'':'You will be asked for the presenter key. '}Or add files sent by units that have not joined with a PIN:</p>`:'<p class="note">Load the files the units sent you.</p>'}
-  <label class="f">Add unit files<input type="file" id="pF" multiple accept=".json,application/json"></label>
-  ${inClaude()?(UNITS.some(manOn)?`<div class="sub-item"><b>The main app cannot see what is entered inside Claude.</b> Send it when you are ready, and again after each change.<div class="row" style="margin-top:8px">${sendBtns('')}</div></div>`:''):`<p><button class="sm" id="pPc">Paste from Claude</button></p>`}
+  ${step(1,'Get the units’ numbers',loaded.length?`${loaded.length} of 6 units in`:'Not started',loaded.length===6,`
+  ${came?`<div class="sub-item sub2" id="pCame"><b>Unit ${came.join(', ')}: in.</b> Read another unit, or go to the next step.<div class="row" style="margin-top:8px"><button data-cpc="${came.join(',')}">Copy what to ask</button></div></div>`:''}
+  ${A.cloud&&A.cloud.ready()?`<h4>Units that use the app</h4><p><button class="${loaded.length?'':'pri'}" id="pDr" ${busy?'disabled':''}>Load all units</button></p>`:''}
+  ${inClaude()?(UNITS.some(manOn)?`<div class="sub-item"><b>The app cannot see what is entered inside Claude.</b> Send it when you are ready, and again after each change.<div class="row" style="margin-top:8px">${sendBtns('')}</div></div>`:''):`<h4>Units that gave paper sheets</h4><p class="note keep">Claude reads them and sends the numbers back here. Needs your own Claude account.</p><p><a class="btn sendb" data-rd="1" href="${CLAUDE_APP}" target="_blank" rel="noopener">Read sheets with Claude</a></p>`}
   <p class="note keep" id="pSy">${esc(sySay())}</p>
-  <table class="stack"><thead><tr><th>Unit</th><th>Status</th><th>Checks</th><th></th></tr></thead><tbody>
-  ${UNITS.map(u=>{const D=P.units[u],M=manOn(u),sh=useSheet(u),ap=D?`${D.patients.length} patients · exported ${esc(new Date(D.exported).toLocaleDateString('en-IN'))}${D.signedBy?' · signed: '+esc(D.signedBy):''}`:'',up=M?`<span class="tag">Entered manually</span>${P.manual[u].updated?' · changed '+esc(new Date(P.manual[u].updated).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):''}`:'';
-    return `<tr><td><b>${u}</b></td><td>${D&&M?`<b>Using the ${sh?'sheet':'app entries'}.</b> ${sh?up:ap}<br><button class="sm" data-src="${u}">Use the ${sh?'app entries':'sheet'} instead</button>`:D?ap:M?up:'<span class="tag w">Not loaded</span>'}</td>
-    <td>${C[u]?(nIssues(u)?`<span class="tag w">${nIssues(u)} to check</span>`:'<span class="tag ok">OK</span>'):''}</td>
-    <td><button class="sm" data-man="${u}">${M?'Edit or add a new sheet':D?'Add a sheet':'Enter manually'}</button>${D?` <button class="sm dan" data-rmu="${u}">Remove${M?' app entries':''}</button>`:''}</td></tr>`}).join('')}
-  </tbody></table>
+  <h4>All six units</h4>
+  ${UNITS.map(u=>{const D=P.units[u],M=manOn(u),sh=useSheet(u),ap=D?`From the app: ${D.patients.length} patients · ${esc(new Date(D.exported).toLocaleDateString('en-IN'))}${D.signedBy?' · signed: '+esc(D.signedBy):''}`:'',up=M?`<span class="tag">Entered manually</span>${P.manual[u].updated?' · changed '+esc(new Date(P.manual[u].updated).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):''}`:'';
+    return `<div class="urow ${D||M?'in':''}"><span class="stn" aria-hidden="true">${D||M?'✓':''}</span><div class="grow"><b>Unit ${u}</b><div class="note keep">${D&&M?`<b>Using the ${sh?'sheet':'app entries'}.</b> ${sh?up:ap}<br><button class="sm" data-src="${u}">Use the ${sh?'app entries':'sheet'} instead</button>`:D?ap:M?up:'Not in yet'}</div></div>
+    <div class="ub"><button class="sm" data-man="${u}">${M?'See or edit':D?'Add a sheet':'Type in'}</button>${D?`<button class="sm dan" data-rmu="${u}">Remove${M?' app entries':''}</button>`:''}</div></div>`}).join('')}
+  <details class="more"><summary>Other ways to add</summary><label class="f">Files sent by units that have not joined with a PIN<input type="file" id="pF" multiple accept=".json,application/json"></label>${inClaude()?'':'<p><button id="pPc">Paste from Claude</button></p>'}</details>`,loaded.length?'check what is missing':'')}
 
-  ${loaded.length?`<h3>2 · Checks</h3>
+  ${step(2,'Check',!loaded.length?'After step 1':todo?`${todo} to check or ask`:'Nothing to ask',!!loaded.length&&!todo,loaded.length?`
+  <p class="note keep">Send each unit its questions. When they answer, correct the numbers in step 1.</p>
   <p><button data-cpa="1">Copy what to ask, all units</button></p>
   ${opdBox()}
   ${sameBox()}
   ${othBox()}
   ${loaded.map(u=>`<details class="sub-item" data-acc="chk" data-k="u${u}" ${chkOpen('u'+u,false)}><summary><b>Unit ${u}</b> · ${nIssues(u)?nIssues(u)+' item(s) to check':'no problems found'}</summary>
     ${askList(u,C[u].L)}</details>`).join('')}
-
-  <h3>3 · Totals</h3>
+  <details class="sub-item sub2" data-acc="chk" data-k="all" ${chkOpen('all',false)}><summary><b>See every table and total</b></summary>
   <div class="scroll"><table><thead><tr><th></th>${loaded.map(u=>`<th class="n">${u}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
   ${[['Morbidities',morbN],['OT cases',r=>r.otTotal],['Scopies',scN],['Minor cases',r=>r.minor.ip+r.minor.op],['Admissions on OPD days',r=>r.adm],['Discharges',r=>r.dis.length]].map(([l,f])=>`<tr><td>${l}</td>${loaded.map(u=>`<td class="n">${f(C[u].r)}</td>`).join('')}<td class="n"><b>${sum(f)}</b></td></tr>`).join('')}
   </tbody></table></div>
-  <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it.${lyInfo?` ${esc(mLabel(lastYear(P.month)))} is in brackets.`:` Load the ${esc(mLabel(lastYear(P.month)))} presentation below to see its numbers in brackets.`}</p>
-  ${slidesBox()}`:''}
+  <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it.${lyInfo?` ${esc(mLabel(lastYear(P.month)))} is in brackets.`:` Load the ${esc(mLabel(lastYear(P.month)))} presentation in step 3 to see its numbers in brackets.`}</p>
+  ${slidesBox()}</details>`:'<p>First add at least one unit in step 1.</p>',loaded.length?'last month’s presentation':'')}
 
-  <h3>4 · Two earlier presentations</h3>
-  <label class="f"><b>Last month: ${esc(mLabel(prevMonth(P.month)))}</b><span class="note keep" style="display:block;margin:2px 0 6px">For the layout, which is kept exactly.</span><input type="file" id="pT" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label>
+  ${step(3,'Add two earlier presentations',tpl?`${esc(mLabel(prevMonth(P.month)))} added${lyInfo?'':' · last year’s not added'}`:`${esc(mLabel(prevMonth(P.month)))} is needed`,!!(tpl&&lyInfo),`
+  <h4>1. Last month: ${esc(mLabel(prevMonth(P.month)))}</h4><p class="note keep">Needed. The new one is made in exactly its layout.</p>
+  <p>${pick('pT','',tpl?'Change the file':'Choose the PowerPoint file',!tpl,false,PPT)}</p>
   ${tplInfo?`<p style="overflow-wrap:anywhere">✓ ${esc(tplInfo.name)} · ${tplInfo.slides} slides · title says <b>${esc(tplInfo.title)}</b></p>${tplInfo.warn?`<div class="warn"><p>${esc(tplInfo.warn)}</p></div>`:''}`:''}
-  <label class="f" style="margin-top:14px"><b>Same month last year: ${esc(mLabel(lastYear(P.month)))}</b><span class="note keep" style="display:block;margin:2px 0 6px">For the numbers in brackets (endoscopies and OT cases).</span><input type="file" id="pY" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label>
-  ${lyInfo?`<p style="overflow-wrap:anywhere">✓ ${esc(lyInfo.name)} · title says <b>${esc(lyInfo.title)}</b></p>${lyInfo.warn||lyInfo.sums.length?`<div class="warn" id="pSum">${lyInfo.warn?`<p>${esc(lyInfo.warn)}</p>`:''}${lyInfo.sums.length?`<b>${lyInfo.sums.length} total${lyInfo.sums.length>1?'s':''} in last year’s presentation ${lyInfo.sums.length>1?'do':'does'} not add up.</b> These become the bracketed numbers. Correct them in that file and load it again, or correct the brackets afterwards.<details><summary>Show them</summary><ul>${lyInfo.sums.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}</div>`:''}`:tpl?`<p class="note keep">Not loaded: the brackets will show (?).</p>`:''}
+  <h4>2. Same month last year: ${esc(mLabel(lastYear(P.month)))}</h4><p class="note keep">For the numbers in brackets (endoscopies and OT cases).</p>
+  <p>${pick('pY','',lyInfo?'Change the file':'Choose the PowerPoint file',tpl&&!lyInfo,false,PPT)}</p>
+  ${lyInfo?`<p style="overflow-wrap:anywhere">✓ ${esc(lyInfo.name)} · title says <b>${esc(lyInfo.title)}</b></p>${lyInfo.warn||lyInfo.sums.length?`<div class="warn" id="pSum">${lyInfo.warn?`<p>${esc(lyInfo.warn)}</p>`:''}${lyInfo.sums.length?`<b>${lyInfo.sums.length} total${lyInfo.sums.length>1?'s':''} in last year’s presentation ${lyInfo.sums.length>1?'do':'does'} not add up.</b> These become the bracketed numbers. Correct them in that file and load it again, or correct the brackets afterwards.<details><summary>Show them</summary><ul>${lyInfo.sums.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}</div>`:''}`:tpl?`<p class="note keep">Not loaded: the brackets will show (?).</p>`:''}`,'signed sheets')}
 
-  <h3>5 · Photos of signed sheets</h3>
-  <p class="note">Add each unit's signed Discharge time and WHO checklist sheets. Photos are turned the right way up for you; <b>tap a photo to turn it</b> if one is still wrong. A unit without sheets gets a slide saying “${NOSHEET}”.</p>
-  <table class="stack"><thead><tr><th>Unit</th><th>Discharge sheets</th><th>WHO checklist sheets</th></tr></thead><tbody>
-  ${UNITS.map(u=>`<tr><td><b>${u}</b></td>
-    <td><label class="f">${photos[u].dis.length?photos[u].dis.length+' page(s)':'Add photos or PDF'}<input type="file" ${PH_ACC} multiple data-ph="${u}|dis"></label>${phRow(u,'dis')}</td>
-    <td><label class="f">${photos[u].who.length?photos[u].who.length+' page(s)':'Add photos or PDF'}<input type="file" ${PH_ACC} multiple data-ph="${u}|who"></label>${phRow(u,'who')}</td></tr>`).join('')}
-  </tbody></table>
+  ${step(4,'Add the signed sheets',sheets?`${sheets} of 6 units complete`:'Photos or PDF',sheets===6,`
+  <p class="note keep">Each unit’s signed Discharge time and WHO checklist sheets. Without them, its slide says “${NOSHEET}”.</p>
+  <p class="note">Photos are turned the right way up for you; <b>tap a photo to turn it</b> if one is still wrong.</p>
+  ${UNITS.map(u=>`<div class="urow ${photos[u].dis.length&&photos[u].who.length?'in':''}"><span class="stn" aria-hidden="true">${photos[u].dis.length&&photos[u].who.length?'✓':''}</span><div class="grow"><b>Unit ${u}</b>
+    <div class="row" style="margin-top:6px">${[['dis','Discharge'],['who','WHO checklist']].map(([k,t])=>pick('',u+'|'+k,photos[u][k].length?`✓ ${t}: ${photos[u][k].length} page(s)`:`+ ${t}`,false,true,PH_ACC)).join('')}</div>${phRow(u,'dis')}${phRow(u,'who')}</div></div>`).join('')}`,'make the presentation')}
 
-  <h3>6 · Make the presentation</h3>
-  ${loaded.length<6?`<p class="note keep"><b>You can make a draft now.</b> ${loaded.length} of 6 units have data; the others show “?”. Make it again whenever something changes.</p>`:''}
-  ${!tpl||!loaded.length?`<p id="pNeed"><b>First:</b> ${!loaded.length?'load or enter at least one unit (step 1)':''}${!loaded.length&&!tpl?', and ':''}${!tpl?`add last month’s presentation (step 4). It gives the layout, and this device remembers it for ${esc(mLabel(P.month))}`:''}.</p>`:''}
-  <button class="pri" id="pGo" ${tpl&&loaded.length&&!busy?'':'disabled'}>${busy?esc(busy):`Make ${loaded.length<6?'a draft of the ':''}${esc(MN[+P.month.slice(5)-1])} presentation`}</button>
-  ${result?`<div class="sub-item"><b>Done.</b> ${result.changed} slides updated.${result.warn.length?`<ul>${result.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}<button id="pSave" class="pri">Save presentation</button> <button data-cpa="1">Copy what to ask, all units</button>
+  ${step(5,'Make the presentation',result?'Made. Save it':ready?(loaded.length<6?'Ready for a draft':'Ready'):'After steps 1 and 3',!!result,`
+  ${loaded.length<6&&loaded.length?`<p class="note keep"><b>You can make a draft now.</b> ${loaded.length} of 6 units have data; the others show “?”. Make it again whenever something changes.</p>`:''}
+  ${ready?'':`<div id="pNeed"><b>First:</b><div class="row" style="margin-top:8px">${loaded.length?'':'<button data-st="1">Add a unit (step 1)</button>'}${tpl?'':'<button data-st="3">Add last month’s presentation (step 3)</button>'}</div></div>`}
+  <p><button class="${result?'':'pri'}" id="pGo" ${tpl&&loaded.length&&!busy?'':'disabled'}>${busy?esc(busy):`Make ${loaded.length<6?'a draft of the ':'the '}${esc(mon)} presentation${result?' again':''}`}</button></p>
+  ${result?`<div class="sub-item sub2" id="pDone"><b>Done.</b> ${result.changed} slides updated.<p><button id="pSave" class="pri">Save presentation</button></p>${result.warn.length?`<ul>${result.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}<button data-cpa="1">Copy what to ask, all units</button>
     <details style="margin-top:10px"><summary>Check it with Claude (optional)</summary><p class="note">The app copies last month's slides exactly, so this is a second look, not a must. Save the presentation, tap the button, paste in a Claude chat, and attach <b>both</b> files: this one and last month's. They contain patients' names in the signed sheets, and go to Claude under your own account.</p><button id="pCk">Copy the prompt</button></details></div>`:''}
-  <p class="note keep" style="margin-top:24px">Always open the result and look through it before presenting.</p>`;
+  <p class="note keep">Always open the result and look through it before presenting.</p>`,'')}
+  ${edit?'<p style="margin-top:20px"><span class="note keep">Editing is on until you lock it or close the app.</span> <button class="sm" id="pLock">Lock</button></p>':''}`;
 }
 
 function bind(){
   bindSend();
   if(edit)restore();if(Date.now()-syAt>45000&&!syOn)syncP();
   if(manualU){bindManual(manualU);bindAI(manualU);return}
+  if(simple()){bindSimple();return}
+  if($('#rdB'))$('#rdB').onclick=()=>{full=false;re();scrollTo(0,0)};
   const re=()=>A.render();
   if($('#pPc'))$('#pPc').onclick=pasteAsk;
   document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const u=b.dataset.src;P.src={...(P.src||{}),[srcKey(u)]:useSheet(u)?'app':'sheet'};saveP();result=null;re()});
   if($('#rosB'))$('#rosB').onclick=rosterAsk;
   document.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{calD=b.dataset.cd;document.querySelectorAll('[data-cd]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#calT').textContent=b.getAttribute('aria-label')});
-  if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;re();toast('View only')};
+  if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;noWait();if(A.cloud.copy)A.cloud.forget();re();toast('View only')};
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
   $('#pM').onchange=e=>{if(e.target.value){setMonth(e.target.value);re()}};
   $('#pF').onchange=async e=>{
@@ -760,7 +818,7 @@ function bind(){
       P.units[d.unit]=d;n++}catch(err){bad.push(f.name)}}
     saveP();result=null;re();toast(`${n} unit file(s) loaded`+(bad.length?`. Skipped: ${bad.join(', ')}`:''));
   };
-  const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{edit=true;re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;
+  const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{edit=true;re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;A.acOpen.st='1';
     try{const r=await A.cloud.month(P.month),got=[],empty=[];
       Object.entries(r.units).forEach(([u,d])=>{if(d.patients.length||d.opd.length||d.scopies.length){P.units[u]=d;got.push(u)}else empty.push(u)});
       saveP();result=null;busy='';re();
@@ -780,7 +838,7 @@ function bind(){
   if($('#pCk'))$('#pCk').onclick=async()=>{const t=checkPrompt();try{await navigator.clipboard.writeText(t);toast('Copied – paste it in a Claude chat')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
   const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';re();
     try{result=await build()}catch(err){console.error(err);toast('Something went wrong: '+err.message);result=null}
-    busy='';re()});
+    busy='';re();const d=$('#pDone');if(d)scrollTo(0,Math.max(0,d.getBoundingClientRect().top+scrollY-120))});
   const sv=$('#pSave');if(sv)sv.onclick=()=>saveFile(`${UNITS.every(has)?'':'DRAFT_'}${MN[+P.month.slice(5)-1]}_${P.month.slice(0,4)}_audit_and_morbidity.pptx`,result.blob);
 }
 
@@ -935,13 +993,13 @@ async function build(){
   const zip=await JSZip.loadAsync(tplFile),deck=await openDeck(zip),warn=[];
   const R={};UNITS.forEach(u=>R[u]=RU(u));
   const missing=UNITS.filter(u=>!R[u]);if(missing.length)warn.push(`No data for Unit ${missing.join(', ')}: shown as “?”.`);
-  othList().filter(x=>othSet(x.k)===undefined).forEach(x=>warn.push(`Unit ${x.u}: “${x.t}” is on the slide as Other. To show it by name, choose it under Checks.`));
+  othList().filter(x=>othSet(x.k)===undefined).forEach(x=>warn.push(`Unit ${x.u}: “${x.t}” is on the slide as Other. To show it by name, choose it in step 2.`));
   opdTally().L.forEach(x=>warn.push(`OPD days: ${x}.`));
-  if(!lyInfo)warn.push(`The ${mLabel(lastYear(P.month))} presentation was not loaded, so the brackets show (?). Load it above, or type them by hand.`);
+  if(!lyInfo)warn.push(`The ${mLabel(lastYear(P.month))} presentation was not loaded, so the brackets show (?). Add it in step 3, or type them by hand.`);
   else{if(lyInfo.warn)warn.push(lyInfo.warn);lyInfo.sums.forEach(x=>warn.push(`Brackets, last year's file: ${x}`))}
   const noLy=new Set(),pr=(n,k)=>{if(lyInfo&&!(k in lyPrev))noLy.add(k.split('|')[1]==='T'?'Total':k.split('|')[1]);return withPrev(n,k)};
   const val=(u,f,k)=>okS(R[u],k)?f(R[u]):'?';
-  UNITS.forEach(u=>{const n=R[u]&&R[u].miss?R[u].miss.size:0;if(n)warn.push(`Unit ${u}: ${n} section${n>1?'s have':' has'} nothing from the sheets and show${n>1?'':'s'} “?”. Tap Copy what to ask, or mark them nil under Checks.`)});
+  UNITS.forEach(u=>{const n=R[u]&&R[u].miss?R[u].miss.size:0;if(n)warn.push(`Unit ${u}: ${n} section${n>1?'s have':' has'} nothing from the sheets and show${n>1?'':'s'} “?”. Tap Copy what to ask, or mark them nil in step 2.`)});
   const tot=f=>UNITS.reduce((a,u)=>a+(R[u]?f(R[u]):0),0);
   const mark=sl=>sl.changed=true;
   const month=MN[+P.month.slice(5)-1].toUpperCase(),year=P.month.slice(0,4);
@@ -1046,7 +1104,7 @@ async function build(){
       g.pics.forEach(sl=>{order=order.filter(x=>x!==sl);removed.push(sl)});
       const at=order.indexOf(g.title)+1;order.splice(at,0,...news);
     }
-    if(none.length)warn.push(`${label} sheets not added for Unit ${none.join(', ')}. The slide says “${NOSHEET}”. Add them in step 5 and make it again.`);
+    if(none.length)warn.push(`${label} sheets not added for Unit ${none.join(', ')}. The slide says “${NOSHEET}”. Add them in step 4 and make it again.`);
   }
   order.forEach(sl=>{if(sl.isNew||sl===s0)return;[...Pn(sl.doc,'sp').filter(sp=>isTitle(sp)||/^(DISCHARGE AUDIT|WHO CHECKLIST|OT CASES)|^UNIT ?-/.test(norm(textOf(sp)))),...An(sl.doc,'tbl').flatMap(t=>(rowsOf(t)[0]||[]))].forEach(el=>An(el,'p').forEach(p=>{if(tidyP(p))mark(sl)}))});
   /* write everything back */
@@ -1144,6 +1202,7 @@ async function shrink(file){
 }
 
 window.PRES={view,bind};
+if(A.cloud.copy)A.cloud.show('pres');
 openHash();addEventListener('hashchange',()=>openHash());
 /* back from another app: fetch what the other phones or the browser have sent */
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#pM')&&Date.now()-syAt>5000)syncP()});
