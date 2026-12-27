@@ -109,7 +109,29 @@ public class MainActivity extends Activity {
         });
 
         if (saved != null) web.restoreState(saved);
-        else web.loadUrl(HOME);
+        else {
+            Intent i = getIntent();
+            boolean again = i != null && (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+            web.loadUrl(HOME + (again ? "" : sheetOf(i)));
+        }
+    }
+
+    /** The numbers in an auditlog://open?sheet=... link, as the web app expects them, or nothing if it is anything else. */
+    static String sheetOf(Intent i) {
+        Uri u = i == null ? null : i.getData();
+        if (u == null || !"auditlog".equals(u.getScheme()) || !u.isHierarchical()) return "";
+        String s = u.getQueryParameter("sheet");
+        return s != null && s.length() < 200000 && s.matches("[A-Za-z0-9_-]{40,}") ? "#sheet=" + s : "";
+    }
+
+    /** Opened from a link while already running: the page takes it without reloading, and asks before changing anything. */
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String h = sheetOf(i), at = web.getUrl();
+        if (h.isEmpty()) return;
+        if (at != null && at.startsWith(HOME)) web.evaluateJavascript("location.hash='" + h + "'", null);
+        else web.loadUrl(HOME + h);
     }
 
     @Override

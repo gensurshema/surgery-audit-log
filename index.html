@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.23';
+const VERSION='4.24';
 
 /* ---------- storage ---------- */
 let S;
@@ -2784,6 +2784,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.24",["<b>For the presenter: numbers sent from Claude can open in the Android app</b>, not only in the browser. Update the Android app to 1.6 first.","What you remove inside Claude is now removed in the main app too.","Reading long PDFs with Claude is steadier: a few pages at a time, and it tries again by itself."]],
  ["4.23",["<b>For the presenter: last month’s signed sheets no longer stay in.</b> A unit without Discharge or WHO sheets gets a slide saying so.","<b>Photos turn the right way up by themselves.</b> Tap a photo to turn it yourself.","The slides follow last month’s layout more closely, with small spacing and spelling slips corrected.","<b>What to ask each unit, in one tap.</b> Missing pages, pending bills and numbers that don’t match are listed. Copy the list and send it to the PGs.","<b>A missing page shows “?”</b>, no longer 0 or Nil. Mark it nil once the unit confirms.","<b>Check it with Claude</b> (optional): copy a prompt for a second look at the finished presentation."]],
  ["4.22",["<b>For the presenter: add a corrected sheet any time.</b> You see only what changed, and what you typed by hand is kept.","<b>Sheets entered on one phone show on every phone</b> that uses the presenter key.","<b>Make a draft presentation</b> before all units have sent their data.","The app now counts which screens are used, to see what needs improving. No patient details, names, unit or phone. You can turn it off in More → Feedback."]],
  ["4.21",["<b>For the presenter: PDFs work too.</b> Add a unit’s sheets, or its signed sheets, as PDFs, photos or other files."]],

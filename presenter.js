@@ -228,7 +228,7 @@ Rules:
 - "ca" only from a lymph node yield page. "pan" only from the pancreatitis page.
 - If a WHO checklist or discharge list is among the pages, do not count from it. Compare it: put in "ask" any operation there that is missing from the other pages.
 - Whole numbers only. Keep patient names where the sheets give them: in "nm", at the start of a bill line, and in "ask". Not in the "g" of a morbidity, which goes on the slide.${add?' These sheets hold only additional days of the month: count only what they show.':''} If a ready-made summary (such as a MISC sheet) and a patient-level list disagree, use the summary and say so in "notes". Superficial thrombophlebitis and other complications listed as counts go in "morb".
-${sofar?`\nThese counts were already read from the earlier pages of the same sheets. Return the complete, updated object: add what the new pages show and do not count anything twice.\n${JSON.stringify(sofar)}\n`:''}${nImg?`\n${typeof nImg==='string'?nImg:nImg+' photo(s) or page(s) of the sheets are attached.'} If a page is given both as a picture and as text, it is the same page: count it once.`:''}${text?`\n\nThe sheets as text (tables may have lost their exact columns):\n${text}`:''}`;
+${sofar?`\nThese counts were already read from the earlier pages of the same sheets. Return the complete, updated object: add what the new pages show, do not count anything twice, and drop any "ask" that the new pages answer.\n${JSON.stringify(sofar)}\n`:''}${nImg?`\n${typeof nImg==='string'?nImg:nImg+' photo(s) or page(s) of the sheets are attached.'} If a page is given both as a picture and as text, it is the same page: count it once.`:''}${text?`\n\nThe sheets as text (tables may have lost their exact columns):\n${text}`:''}`;
 }
 function parseLoose(t){if(t&&typeof t==='object')return t;const s=String(t||''),a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)throw new Error('no JSON');return JSON.parse(s.slice(a,b+1))}
 /* ---------- a unit's numbers as one flat list, to compare two versions of a sheet ---------- */
@@ -258,9 +258,9 @@ const addList=(k,cur,nw)=>{const L=LJ(cur);LJ(nw).forEach(x=>{const i=k==='pan'&
 /* what a new sheet would change. nf = its numbers, base = what the last sheet said */
 function diffSheet(m,nf,mode){const cur=flat(m),base=m._s||{},rows=[],kept=[],quiet=[];
   if(mode==='add')Object.keys(nf).forEach(k=>{const v=k.startsWith('nil.')?'1':LK.includes(k)?addList(k,cur[k],nf[k]):k.startsWith('pkg.')?[cur[k],nf[k]].filter(Boolean).join('\n'):String(nv(cur[k])+nv(nf[k]));if(!same(cur[k],v))rows.push({k,a:cur[k],b:v,on:true})});
-  else new Set([...Object.keys(nf),...Object.keys(base)]).forEach(k=>{if(k.startsWith('nil.')&&nf[k]===undefined)return;const v=LK.includes(k)&&nf[k]?joinList(k,cur[k],base[k],nf[k]):nf[k];
+  else new Set([...Object.keys(nf),...Object.keys(base),...(mode==='pack'?Object.keys(cur):[])]).forEach(k=>{if(k.startsWith('nil.')&&nf[k]===undefined)return;const v=LK.includes(k)&&nf[k]?joinList(k,cur[k],base[k],nf[k]):nf[k];
     if(same(cur[k],v)){if(v!==cur[k])quiet.push([k,v]);return}
-    if(nf[k]===undefined){if(cur[k]!==undefined)rows.push({k,a:cur[k],b:'',on:false,gone:true});return}
+    if(nf[k]===undefined){if(cur[k]!==undefined)rows.push({k,a:cur[k],b:'',on:mode==='pack'&&same(cur[k],base[k]),gone:true});return}
     const hand=base[k]!==undefined?!same(cur[k],base[k]):cur[k]!==undefined&&!!m._s;
     if(hand&&!LK.includes(k)&&same(base[k],nf[k])){kept.push(`${kName(k)}: ${cur[k]||'blank'} (the sheet says ${nf[k]})`);return}
     rows.push({k,a:cur[k],b:v,on:true,hand:hand&&!LK.includes(k)})});
@@ -278,7 +278,7 @@ function takeSheet(u,nf,mode,say){return new Promise(ok=>{
   const again=mode==='add'&&m._a===JSON.stringify(nf);
   dialog(`<h3 style="margin-top:0">Unit ${esc(u)}: ${rows.length} change${rows.length>1?'s':''}</h3><p class="note keep">${say||(mode==='add'?'The extra days are added to what is there.':'Compared with what is there now.')} Untick anything you don’t want.</p>
     ${again?'<div class="warn"><b>These same numbers were already added once.</b> Adding them again would count them twice.</div>':''}
-    ${rows.map((x,i)=>`<div class="sub-item chk shd"><label><input type="checkbox" data-sd="${i}" ${x.on?'checked':''}><span><b>${esc(kName(x.k))}</b>${LK.includes(x.k)&&!x.gone?listDiff(x.k,x.a,x.b).map(t=>`<br>${esc(t)}`).join(''):x.k.startsWith('pkg.')?`<br>${esc((x.a||'none').replace(/\n/g,', '))}<br>→ ${esc((x.b||'none').replace(/\n/g,', '))}`:x.k.startsWith('nil.')?' on the sheet':x.gone?`<br>Not in the new sheet. Tick to remove it${LK.includes(x.k)?'':` (now ${esc(x.a)})`}`:`: ${esc(x.a||'blank')} → <b>${esc(x.b)}</b>`}${x.hand?'<br><small>You typed the present number by hand, and the sheet has changed too.</small>':''}</span></label></div>`).join('')}
+    ${rows.map((x,i)=>`<div class="sub-item chk shd"><label><input type="checkbox" data-sd="${i}" ${x.on?'checked':''}><span><b>${esc(kName(x.k))}</b>${LK.includes(x.k)&&!x.gone?listDiff(x.k,x.a,x.b).map(t=>`<br>${esc(t)}`).join(''):x.k.startsWith('pkg.')&&!x.gone?`<br>${esc((x.a||'none').replace(/\n/g,', '))}<br>→ ${esc((x.b||'none').replace(/\n/g,', '))}`:x.k.startsWith('nil.')?' on the sheet':x.gone?`<br>${mode!=='pack'?'Not in the new sheet. Tick to remove it':x.on?'Removed in Claude':'Only here, not in Claude. Tick to remove it'}${LK.includes(x.k)?mode==='pack'?listDiff(x.k,x.a,'').map(t=>`<br>${esc(t)}`).join(''):'':` (now ${esc(x.a)})`}`:`: ${esc(x.a||'blank')} → <b>${esc(x.b)}</b>`}${x.hand?'<br><small>You typed the present number by hand, and the sheet has changed too.</small>':''}</span></label></div>`).join('')}
     ${kept.length?`<details><summary>${kept.length} kept as you typed</summary><ul>${kept.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
     <div class="row popf"><button class="pri" id="sdG">Use the ticked changes</button><button id="sdX">Cancel</button></div>`,d=>{let done=0;
     $('#sdX').onclick=()=>{done=1;d.close();ok(-1)};d.addEventListener('close',()=>{if(!done){done=1;ok(-1)}},{once:true});
@@ -344,14 +344,17 @@ function bindAI(u){
           imgs.push(...x.imgs);if(x.text)text+=`${text?'\n\n':''}## File "${f.name}" (PDF)\n${x.text}`;
           if(!maxImg&&!x.text)skipped.push(f.name+' (a scan: its pages cannot be sent from this view)');else if(x.pages>left)skipped.push(`${f.name} from page ${left+1}`)}
         catch(e){if(e.code==='cancelled')throw e;skipped.push(`${f.name} (${e.message||'could not be opened'})`)}}
-      const per=Math.max(1,maxImg||1);
+      const per=Math.max(1,Math.min(maxImg||1,Math.max(4,Math.ceil(imgs.length/5))));
       const batches=[];for(let i=0;i<imgs.length;i+=per)batches.push(imgs.slice(i,i+per));if(!batches.length)batches.push([]);
       if(!text&&!imgs.length)throw {code:'nothing',why:skipped.join(', ')};
-      let sofar=null;
+      let sofar=null,tries=0;
       for(let b=0;b<batches.length;b++){
         st(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)');
         const opts={signal:ctl.signal,modelTier:'complex',cache:false};if(batches[b].length)opts.images=batches[b];
-        sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar,aiMode==='add'&&manOn(u)),opts);
+        try{sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar,aiMode==='add'&&manOn(u)),opts);tries=0}
+        catch(e){if(ctl.signal.aborted||/cancelled|not_granted|rate_limited|image_rejected|prompt_too_large/.test(e.code)||++tries>3)throw e;
+          if(tries>1&&batches[b].length>1){const x=batches[b],h=Math.ceil(x.length/2);batches.splice(b,1,x.slice(0,h),x.slice(h))}
+          st('Claude stumbled. Trying again…');await new Promise(r=>setTimeout(r,2500*tries));if(ctl.signal.aborted)throw {code:'cancelled'};b--}
       }
       const t=await applyAI(u,parseLoose(sofar));aiBusy=null;aiFiles=[];
       aiMsg=`${t}${skipped.length?`. Not read: ${skipped.join(', ')}`:''}. Check each section below.`;A.render();
@@ -359,7 +362,7 @@ function bindAI(u){
       aiMsg=e.code==='cancelled'?'Stopped.':e.code==='nothing'?(e.why?'Nothing could be read: '+e.why+'.':'Add the sheets first.'):e.code==='not_granted'?'Claude was not allowed to read the sheets. Use the copy-and-paste way instead.':
         e.code==='rate_limited'?'Your Claude usage limit was reached. Try again later.':e.code==='invalid_json'?"Claude's answer could not be read. Try again, or use fewer photos or pages at a time.":
         e.code==='image_rejected'?'One of the photos or pages could not be used. Try a clearer or smaller one.':e.code==='prompt_too_large'?'The files are too large. Remove sheets that are not needed.':
-        'Claude could not finish ('+(e.code||e.message||'error')+'). Try again.';refreshAI()}};
+        'Claude had a problem on its side, so nothing was changed. Wait a minute and tap Read with Claude again, or use copy and paste below. ('+(e.code||e.message||'error')+')';refreshAI()}};
   if(g('aiCopy'))g('aiCopy').onclick=async()=>{const {text}=await fileTexts(),n=aiFiles.filter(f=>isImg(f)||isPdf(f)||!canRead(f)).length,t=aiPrompt(u,text,n||!text?'The sheets are attached to this message as files.':0,null,aiMode==='add'&&manOn(u));
     try{await navigator.clipboard.writeText(t);toast('Copied – paste it in a Claude chat')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
   if(g('aiApply'))g('aiApply').onclick=async()=>{const v=g('aiPaste').value,k=await unpack(v);if(k){takePack(k);return}try{const t=await applyAI(u,parseLoose(v));aiMsg=t+'. Check each section below.';aiFiles=[];A.render()}catch(e){st("That doesn't look like Claude's answer. Copy the whole reply, including the { and }.")}};
@@ -381,14 +384,21 @@ let pkT=0;function packLinks(){clearTimeout(pkT);pkT=setTimeout(()=>document.que
 function bindSend(){packLinks();document.querySelectorAll('[data-pkc]').forEach(b=>b.onclick=async()=>{const t=await pack(b.dataset.pkc?[b.dataset.pkc]:UNITS);
   try{await navigator.clipboard.writeText(t);toast('Copied. In the main app: Presenter → Paste from Claude')}catch(e){dialog(`<p>Copy all of this. In the main app: Presenter → Paste from Claude.</p><textarea style="min-height:160px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}})}
 async function takePack(k){const us=Object.keys(k.units);if(!us.length){toast('There are no numbers in that');return}
-  setMonth(k.month);let n=0;for(const u of us){const was=manOn(u),c=await takeSheet(u,k.units[u],'full','From the copy inside Claude, compared with this app.');if(c>=0)setQ(u,k.q[u]||[]);if(c>0||(!was&&c>=0))n++}
-  if(P.src)us.forEach(u=>{if(n)delete P.src[srcKey(u)]});saveP();manualU=us.length===1?us[0]:null;aiMsg='';A.render();scrollTo(0,0);toast(n?`Unit ${us.join(', ')}: brought in from Claude`:'Nothing new: the numbers are the same, or were not taken')}
+  setMonth(k.month);let n=0;for(const u of us){const was=manOn(u),c=await takeSheet(u,k.units[u],'pack','From the copy inside Claude, compared with this app.');if(c>=0)setQ(u,k.q[u]||[]);if(c>0||(!was&&c>=0))n++}
+  if(P.src)us.forEach(u=>{if(n)delete P.src[srcKey(u)]});saveP();manualU=us.length===1?us[0]:null;aiMsg='';A.render();scrollTo(0,0);toast(n?`Unit ${us.join(', ')}: brought in from Claude${A.cloud.on()?'. Your other phones get it too':''}`:'Nothing new: the numbers are the same, or were not taken')}
 function pasteAsk(){dialog(`<h3 style="margin-top:0">Paste from Claude</h3><p>In the copy inside Claude, tap <b>Copy instead</b>. Then paste here.</p><textarea id="ppT" rows="4" aria-label="Copied from Claude"></textarea><p id="ppE" class="note keep" style="color:var(--bad);font-weight:700" aria-live="polite"></p><div class="row"><button class="pri" id="ppG">Bring it in</button><button id="ppX">Cancel</button></div>`,d=>{$('#ppX').onclick=()=>d.close();
   $('#ppG').onclick=async()=>{const k=await unpack($('#ppT').value);if(!k){$('#ppE').textContent='That is not what Claude’s copy gives. Tap Copy instead there, and paste all of it.';return}d.close();takePack(k)}})}
+/* on Android the link opens in the browser: offer to hand it to the Android app. An older or missing app comes back here (~w) */
+function toApp(k,h){return new Promise(ok=>{const d64=h.slice(7),back=encodeURIComponent(HOME+h+'~w');
+  dialog(`<h3 style="margin-top:0">Unit ${esc(Object.keys(k.units).join(', '))} has come from Claude</h3><p>Where do you make the presentation?</p>
+    <div class="row"><a class="btn sendb" id="taA" href="intent://open?sheet=${d64}#Intent;scheme=auditlog;package=io.github.gensurshema.auditlog;S.browser_fallback_url=${back};end">Android app</a><button id="taW">Here in the browser</button></div>
+    <p class="note keep">The Android app needs version 1.6 or later (More → Check for updates).</p>`,d=>{let app=false;
+    $('#taA').onclick=()=>{app=true;setTimeout(()=>d.close(),300)};$('#taW').onclick=()=>d.close();d.addEventListener('close',()=>ok(app),{once:true})})})}
 function openHash(n=0){const h=location.hash;if(!/^#sheet=/.test(h))return;
   if(document.querySelector('dialog[open]')||document.querySelector('.dlgwrap.on')){if(n<600)setTimeout(()=>openHash(n+1),500);return}
   history.replaceState(null,'',location.pathname+location.search);
-  unpack(h).then(k=>{if(!k){dialog('<p>This link is not complete. In the copy inside Claude, tap <b>Copy instead</b>. Then here: Presenter → Paste from Claude.</p><button id="dx">OK</button>',d=>$('#dx').onclick=()=>d.close());return}
+  unpack(h).then(async k=>{if(k&&!/~w$/.test(h)&&/Android/.test(navigator.userAgent)&&!window.AndroidBridge&&!inClaude()&&await toApp(k,h))return;
+    if(!k){dialog('<p>This link is not complete. In the copy inside Claude, tap <b>Copy instead</b>. Then here: Presenter → Paste from Claude.</p><button id="dx">OK</button>',d=>$('#dx').onclick=()=>d.close());return}
     manualU=null;A.cloud.show('pres');edit?takePack(k):A.cloud.ask(()=>{edit=true;A.render();restore();takePack(k)},`To bring in Unit ${Object.keys(k.units).join(', ')} for ${mLabel(k.month)} from Claude.`)})}
 
 /* ---------- sheets are kept month by month ---------- */
@@ -1135,4 +1145,6 @@ async function shrink(file){
 
 window.PRES={view,bind};
 openHash();addEventListener('hashchange',()=>openHash());
+/* back from another app: fetch what the other phones or the browser have sent */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#pM')&&Date.now()-syAt>5000)syncP()});
 })();
