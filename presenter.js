@@ -140,13 +140,47 @@ async function docxText(file){
     else{const t=txt(b);if(t.trim())out.push(t)}});
   return out.join('\n');
 }
+async function pptxText(file){
+  const z=await JSZip.loadAsync(file),A1='http://schemas.openxmlformats.org/drawingml/2006/main',txt=n=>[...n.getElementsByTagNameNS(A1,'t')].map(t=>t.textContent).join(''),out=[];
+  const L=Object.keys(z.files).map(k=>/^ppt\/slides\/slide(\d+)\.xml$/.exec(k)).filter(Boolean).sort((a,b)=>a[1]-b[1]);
+  for(const [k,n] of L){const d=new DOMParser().parseFromString(await z.file(k).async('string'),'application/xml'),rows=[];
+    [...d.getElementsByTagNameNS(A1,'tr')].forEach(tr=>rows.push([...tr.getElementsByTagNameNS(A1,'tc')].map(txt).join('\t')));
+    [...d.getElementsByTagNameNS(A1,'p')].forEach(q=>{let e=q;while(e&&e.localName!=='tc')e=e.parentElement;const t=txt(q);if(!e&&t.trim())rows.unshift(t)});
+    if(rows.length)out.push(`### Slide ${n}\n`+rows.join('\n'))}
+  return out.join('\n\n').slice(0,150000)}
+/* ---------- PDFs: each page is turned into a picture on this device. The reader (pdf.js, Mozilla) is fetched only when a PDF is used ---------- */
+const isPdf=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+const PDF_MAX=40;let pdfLib=null;
+const script=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>{e.remove();no(new Error('The PDF reader could not be loaded. Check the internet and try again.'))};document.head.appendChild(e)});
+const pdfReady=()=>pdfLib||(pdfLib=(async()=>{await script('pdf/pdf.worker.min.js');await script('pdf/pdf.min.js');const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc='pdf/pdf.worker.min.js';return L})().catch(e=>{pdfLib=null;throw e}));
+/* isEvalSupported:false: a PDF must never be able to run code here */
+async function pdfRead(file,{pics=true,text=true,max=PDF_MAX,signal,step}={}){
+  const L=await pdfReady();let doc;
+  try{doc=await L.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,enableXfa:false}).promise}
+  catch(e){throw new Error(e.name==='PasswordException'?'locked with a password':'damaged, or not a PDF')}
+  const out={pages:doc.numPages,imgs:[],text:''},T=[];
+  try{for(let i=1;i<=Math.min(doc.numPages,max);i++){
+    if(signal&&signal.aborted)throw {code:'cancelled'};
+    step&&step(i,Math.min(doc.numPages,max));
+    const pg=await doc.getPage(i);
+    if(text){const rows=[];(await pg.getTextContent()).items.forEach(t=>{if(!t.str.trim())return;const x=t.transform[4],y=t.transform[5],w=rows.find(r=>Math.abs(r.y-y)<4);w?w.c.push([x,t.str]):rows.push({y,c:[[x,t.str]]})});
+      const s=rows.sort((a,b)=>b.y-a.y).map(r=>r.c.sort((a,b)=>a[0]-b[0]).map(c=>c[1].trim()).join('\t')).join('\n');if(s)T.push(`### Page ${i}\n${s}`)}
+    if(pics){const v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(4,1800/Math.max(v.width,v.height))}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+      await pg.render({canvasContext:c.getContext('2d',{alpha:false}),viewport:vp,background:'#fff'}).promise;
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));c.width=c.height=0;if(!b)throw new Error('this phone ran out of memory');
+      out.imgs.push(new File([b],file.name.replace(/\.pdf$/i,'')+' p'+i+'.jpg',{type:'image/jpeg'}))}
+    pg.cleanup()}}finally{doc.destroy()}
+  out.text=T.join('\n\n').slice(0,100000);return out}
+const canRead=f=>isImg(f)||isPdf(f)||/\.(xlsx|docx|pptx|csv|txt|tsv)$/i.test(f.name);
+const saveAs=f=>/\.xls[bm]?$|\.ods$|\.numbers$/i.test(f.name)?'save it as .xlsx or PDF':'save it as PDF';
 async function fileTexts(){
   const parts=[],skipped=[];
-  for(const f of aiFiles){if(isImg(f))continue;
+  for(const f of aiFiles){if(isImg(f)||isPdf(f))continue;
     try{if(/\.xlsx$/i.test(f.name))parts.push(`## File "${f.name}" (Excel; name columns removed)\n`+await xlsxText(f));
       else if(/\.docx$/i.test(f.name))parts.push(`## File "${f.name}" (Word)\n`+await docxText(f));
+      else if(/\.pptx$/i.test(f.name))parts.push(`## File "${f.name}" (PowerPoint)\n`+await pptxText(f));
       else if(/\.(csv|txt|tsv)$/i.test(f.name))parts.push(`## File "${f.name}"\n`+(await f.text()).slice(0,150000));
-      else skipped.push(f.name)}catch(e){skipped.push(f.name)}}
+      else skipped.push(`${f.name} (${saveAs(f)})`)}catch(e){skipped.push(f.name+' (could not be opened)')}}
   return {text:parts.join('\n\n'),skipped};
 }
 function aiPrompt(u,text,nImg,sofar){
@@ -170,7 +204,7 @@ Reply with only one JSON object of this shape. Leave a key out when the sheets d
  "notes": [short notes on anything unreadable, unclear, contradictory or assumed]
 }
 Rules: whole numbers only. Never put patient names in the reply. If a ready-made summary (such as a MISC sheet) and a patient-level list disagree, use the summary and say so in "notes". Superficial thrombophlebitis and other complications listed as counts go in "morb".
-${sofar?`\nThese counts were already read from the earlier pages of the same sheets. Return the complete, updated object: add what the new pages show and do not count anything twice.\n${JSON.stringify(sofar)}\n`:''}${nImg?`\n${nImg} photo(s) of the sheets are attached.`:''}${text?`\n\nThe sheets as text:\n${text}`:''}`;
+${sofar?`\nThese counts were already read from the earlier pages of the same sheets. Return the complete, updated object: add what the new pages show and do not count anything twice.\n${JSON.stringify(sofar)}\n`:''}${nImg?`\n${typeof nImg==='string'?nImg:nImg+' photo(s) or page(s) of the sheets are attached.'} If a page is given both as a picture and as text, it is the same page: count it once.`:''}${text?`\n\nThe sheets as text (tables may have lost their exact columns):\n${text}`:''}`;
 }
 function parseLoose(t){if(t&&typeof t==='object')return t;const s=String(t||''),a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)throw new Error('no JSON');return JSON.parse(s.slice(a,b+1))}
 function applyAI(u,j){
@@ -188,21 +222,21 @@ function applyAI(u,j){
   return n;
 }
 function aiBox(u){
-  const list=aiFiles.map((f,i)=>`<li>${esc(f.name)} <button class="sm" data-aix="${i}">Remove</button></li>`).join('');
-  const nImg=aiFiles.filter(isImg).length;
+  const list=aiFiles.map((f,i)=>`<li>${esc(f.name)}${!sampleFn&&(isImg(f)||isPdf(f)||!canRead(f))?' <b>(attach)</b>':sampleFn&&!canRead(f)?` <b>(cannot be read here: ${saveAs(f)})</b>`:''} <button class="sm" data-aix="${i}">Remove</button></li>`).join('');
+  const nImg=aiFiles.filter(f=>isImg(f)||isPdf(f)).length,nAtt=aiFiles.filter(f=>isImg(f)||isPdf(f)||!canRead(f)).length;
   return `<b>Fill this form from Unit ${esc(u)}'s sheets with Claude</b>
-  <p class="note">Add the unit's Excel file and/or clear photos of its sheets (one sheet per photo). Claude reads them and fills the form below. <b>Check every section before making the presentation.</b></p>
-  <label class="f">Sheets (photos, Excel, CSV or Word)<input type="file" id="aiF" multiple accept="image/*,.xlsx,.csv,.tsv,.txt,.docx"></label>
+  <p class="note">Add the unit's sheets in any form: PDF, clear photos (one sheet per photo), Excel, Word or PowerPoint. Claude reads them and fills the form below. <b>Check every section before making the presentation.</b></p>
+  <label class="f">Sheets (PDF, photos, Excel, Word, PowerPoint or CSV)<input type="file" id="aiF" multiple></label>
   ${list?`<ul style="margin:6px 0">${list}</ul>`:''}
   <p class="note"><b>Needs your own Claude account:</b> reading uses the Claude account of the person signed in, never anyone else's, and counts toward that person's own usage.</p>
-  <p class="note keep"><b>Privacy:</b> the sheets go to Claude (Anthropic) under your Claude account. Name columns are removed from Excel files before sending; photos are sent as they are, so cover or crop out patient names if your department requires it. Claude is told not to return names.</p>
+  <p class="note keep"><b>Privacy:</b> the sheets go to Claude (Anthropic) under your Claude account. Name columns are removed from Excel files before sending; photos, PDFs and other files are sent as they are, so cover or crop out patient names if your department requires it. Claude is told not to return names.</p>
   ${sampleFn?`<div class="row"><button class="pri" id="aiGo" ${aiBusy||!aiFiles.length?'disabled':''}>Read with Claude</button>${aiBusy?'<button id="aiStop">Stop</button>':''}</div>
-    ${nImg&&!maxImg?'<p class="warn">Photos cannot be sent from this view. Use the Excel file, or the copy-and-paste way below.</p>':''}`:
+    ${nImg&&!maxImg?'<p class="warn">Photos and scanned PDFs cannot be sent from this view. Use Excel or a typed PDF, or the copy-and-paste way below.</p>':''}`:
   sampleFn===undefined?'<p class="note">Checking whether Claude is available here…</p>':
   `<p>Claude can read the sheets for you when this app is opened inside Claude: <a href="${CLAUDE_APP}" target="_blank" rel="noopener">open the app in Claude</a> (do the presenter work there). It asks for the same presenter key.</p>`}
   <details ${sampleFn?'':'open'}><summary>Or copy and paste with any Claude chat</summary>
-    <ol class="note" style="padding-left:20px"><li>Tap <b>Copy instructions</b>, open a Claude chat, paste them${nImg?` and attach the ${nImg} photo(s)`:', and attach the sheet photos if any'}.</li><li>Copy Claude's whole answer and paste it here.</li></ol>
-    <div class="row"><button id="aiCopy" ${aiFiles.length?'':'disabled'}>Copy instructions</button></div>
+    <ol class="note" style="padding-left:20px"><li>Tap <b>Copy instructions</b>, open a Claude chat, paste them, and attach ${nAtt?(nAtt===1?'the file':`the ${nAtt} files`)+' marked “attach”':'the sheets: PDFs, photos or any other file'}.</li><li>Copy Claude's whole answer and paste it here.</li></ol>
+    <div class="row"><button id="aiCopy">Copy instructions</button></div>
     <label class="f">Claude's answer<textarea id="aiPaste" rows="3" placeholder="Paste the answer (it starts with {)"></textarea></label>
     <button id="aiApply">Fill the form from this answer</button></details>
   ${aiMsg?`<p id="aiSt" aria-live="polite">${esc(aiMsg)}</p>`:'<p id="aiSt" aria-live="polite"></p>'}
@@ -212,17 +246,21 @@ function aiBox(u){
 function refreshAI(){const b=$('#aiBox');if(b&&manualU){b.innerHTML=aiBox(manualU);bindAI(manualU)}}
 function bindAI(u){
   const g=id=>document.getElementById(id),st=t=>{aiMsg=t;const e=g('aiSt');if(e)e.textContent=t};
-  if(g('aiF'))g('aiF').onchange=e=>{const bad=[];for(const f of e.target.files){if(/\.pdf$/i.test(f.name)){bad.push(f.name);continue}aiFiles.push(f)}
-    aiMsg=bad.length?`PDFs can't be read here: take screenshots or photos of the pages instead (${bad.join(', ')}).`:'';refreshAI()};
+  if(g('aiF'))g('aiF').onchange=e=>{aiFiles.push(...e.target.files);aiMsg='';refreshAI()};
   document.querySelectorAll('[data-aix]').forEach(b=>b.onclick=()=>{aiFiles.splice(+b.dataset.aix,1);refreshAI()});
   if(g('aiStop'))g('aiStop').onclick=()=>aiBusy&&aiBusy.abort();
   if(g('aiGo'))g('aiGo').onclick=async()=>{
     const ctl=aiBusy=new AbortController();aiNotes=[];refreshAI();
     try{
-      st('Preparing the files…');const {text,skipped}=await fileTexts();
-      const imgs=maxImg?aiFiles.filter(isImg):[];const per=Math.max(1,maxImg||1);
+      st('Preparing the files…');let {text,skipped}=await fileTexts();const imgs=maxImg?aiFiles.filter(isImg):[];
+      for(const f of aiFiles.filter(isPdf)){try{const left=PDF_MAX-(maxImg?imgs.length:0);if(left<1){skipped.push(f.name+' (too many pages at once)');continue}
+          const x=await pdfRead(f,{pics:!!maxImg,max:left,signal:ctl.signal,step:(i,n)=>st(`Opening ${f.name}: page ${i} of ${n}…`)});
+          imgs.push(...x.imgs);if(x.text)text+=`${text?'\n\n':''}## File "${f.name}" (PDF)\n${x.text}`;
+          if(!maxImg&&!x.text)skipped.push(f.name+' (a scan: its pages cannot be sent from this view)');else if(x.pages>left)skipped.push(`${f.name} from page ${left+1}`)}
+        catch(e){if(e.code==='cancelled')throw e;skipped.push(`${f.name} (${e.message||'could not be opened'})`)}}
+      const per=Math.max(1,maxImg||1);
       const batches=[];for(let i=0;i<imgs.length;i+=per)batches.push(imgs.slice(i,i+per));if(!batches.length)batches.push([]);
-      if(!text&&!imgs.length)throw {code:'nothing'};
+      if(!text&&!imgs.length)throw {code:'nothing',why:skipped.join(', ')};
       let sofar=null;
       for(let b=0;b<batches.length;b++){
         st(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)');
@@ -232,11 +270,11 @@ function bindAI(u){
       const n=applyAI(u,parseLoose(sofar));aiBusy=null;
       aiMsg=`Done: ${n} field(s) filled from the sheets${skipped.length?`. Not read: ${skipped.join(', ')}`:''}. Check each section below.`;A.render();
     }catch(e){aiBusy=null;
-      aiMsg=e.code==='cancelled'?'Stopped.':e.code==='nothing'?'Add an Excel file or photos first.':e.code==='not_granted'?'Claude was not allowed to read the sheets. Use the copy-and-paste way instead.':
-        e.code==='rate_limited'?'Your Claude usage limit was reached. Try again later.':e.code==='invalid_json'?"Claude's answer could not be read. Try again, or use fewer photos at a time.":
-        e.code==='image_rejected'?'One of the photos could not be used. Try a clearer or smaller photo.':e.code==='prompt_too_large'?'The files are too large. Remove sheets that are not needed.':
+      aiMsg=e.code==='cancelled'?'Stopped.':e.code==='nothing'?(e.why?'Nothing could be read: '+e.why+'.':'Add the sheets first.'):e.code==='not_granted'?'Claude was not allowed to read the sheets. Use the copy-and-paste way instead.':
+        e.code==='rate_limited'?'Your Claude usage limit was reached. Try again later.':e.code==='invalid_json'?"Claude's answer could not be read. Try again, or use fewer photos or pages at a time.":
+        e.code==='image_rejected'?'One of the photos or pages could not be used. Try a clearer or smaller one.':e.code==='prompt_too_large'?'The files are too large. Remove sheets that are not needed.':
         'Claude could not finish ('+(e.code||e.message||'error')+'). Try again.';refreshAI()}};
-  if(g('aiCopy'))g('aiCopy').onclick=async()=>{const {text}=await fileTexts(),t=aiPrompt(u,text,aiFiles.filter(isImg).length,null);
+  if(g('aiCopy'))g('aiCopy').onclick=async()=>{const {text}=await fileTexts(),n=aiFiles.filter(f=>isImg(f)||isPdf(f)||!canRead(f)).length,t=aiPrompt(u,text,n||!text?'The sheets are attached to this message as files.':0,null);
     try{await navigator.clipboard.writeText(t);toast('Copied – paste it in a Claude chat')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
   if(g('aiApply'))g('aiApply').onclick=()=>{try{const n=applyAI(u,parseLoose(g('aiPaste').value));aiMsg=`Filled ${n} field(s). Check each section below.`;A.render()}catch(e){st("That doesn't look like Claude's answer. Copy the whole reply, including the { and }.")}};
   if(g('aiUndo'))g('aiUndo').onclick=()=>{P.manual[u]=JSON.parse(aiUndo[u]);delete aiUndo[u];aiNotes=[];aiMsg='Undone.';saveP();result=null;A.render()};
@@ -485,8 +523,8 @@ function view(){
   <p class="note">Optional. Add each unit's photos of the signed Discharge time and WHO checklist sheets, and they replace last month's photos. A unit without new photos keeps last month's, and you are warned.</p>
   <table class="stack"><thead><tr><th>Unit</th><th>Discharge sheets</th><th>WHO checklist sheets</th></tr></thead><tbody>
   ${UNITS.map(u=>`<tr><td><b>${u}</b></td>
-    <td><label class="f">${photos[u].dis.length?photos[u].dis.length+' photo(s)':'Add photos'}<input type="file" accept="image/*" multiple data-ph="${u}|dis"></label></td>
-    <td><label class="f">${photos[u].who.length?photos[u].who.length+' photo(s)':'Add photos'}<input type="file" accept="image/*" multiple data-ph="${u}|who"></label></td></tr>`).join('')}
+    <td><label class="f">${photos[u].dis.length?photos[u].dis.length+' page(s)':'Add photos or PDF'}<input type="file" ${PH_ACC} multiple data-ph="${u}|dis"></label></td>
+    <td><label class="f">${photos[u].who.length?photos[u].who.length+' page(s)':'Add photos or PDF'}<input type="file" ${PH_ACC} multiple data-ph="${u}|who"></label></td></tr>`).join('')}
   </tbody></table>
 
   <h3>6 · Make the presentation</h3>
@@ -539,7 +577,7 @@ function bind(){
       lyPrev=o;lyInfo={month:P.month,name:f.name,sums:addUp(deck),title,warn:title.includes(want.split(' ')[0])&&title.includes(ly.slice(0,4))?'':`The title slide doesn't say ${want}. The numbers in brackets are copied from this file, so check that it is the right one.`};
     }catch(err){lyPrev={};lyInfo=null;toast('Could not read the endoscopy and OT tables in that presentation')}
     busy='';result=null;re()};
-  document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');photos[u][k]=[...i.files];result=null;re()});
+  document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');picsOf(i.files).then(L=>{photos[u][k]=L;result=null;re()})});
   const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';re();
     try{result=await build()}catch(err){console.error(err);toast('Something went wrong: '+err.message);result=null}
     busy='';re()});
@@ -772,6 +810,13 @@ async function cloneWithPhoto(zip,deck,src,file,n){
   const rel=deck.prels.createElementNS(NPR,'Relationship');rel.setAttribute('Id','rIdAudit'+n);rel.setAttribute('Type',T_SLIDE);rel.setAttribute('Target','slides/slide'+n+'.xml');deck.prels.documentElement.appendChild(rel);
   return {path,doc,rels,rel,sldId:null,isNew:true};
 }
+/* signed sheets: photos as they are, PDFs page by page. Anything else is refused by name */
+const PH_ACC=window.AndroidBridge?'':'accept="image/*,application/pdf,.pdf"';   // the Android app shows only photos when a list is given
+async function picsOf(files){const out=[],bad=[];
+  for(const f of files){if(isImg(f)){out.push(f);continue}
+    if(!isPdf(f)){bad.push(f.name+' (only photos and PDFs)');continue}
+    try{toast('Opening '+f.name+'…');const x=await pdfRead(f,{text:false,max:10});out.push(...x.imgs);if(x.pages>10)bad.push(f.name+' from page 11')}catch(e){bad.push(`${f.name} (${e.message})`)}}
+  if(bad.length)dialog(`<p><b>Not added:</b> ${esc(bad.join(', '))}</p><button class="pri" id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());return out}
 async function shrink(file){
   const bmp=await createImageBitmap(file);const k=Math.min(1,1800/Math.max(bmp.width,bmp.height));
   const w=Math.round(bmp.width*k),h=Math.round(bmp.height*k),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(bmp,0,0,w,h);

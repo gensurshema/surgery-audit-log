@@ -357,7 +357,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.20';
+const VERSION='4.21';
 
 /* ---------- storage ---------- */
 let S;
@@ -2587,7 +2587,7 @@ const TOURS={
   {v:'pres',el:'#pOpd',t:'OPD days',b:'A calendar of the month, with one column for each unit\'s OPD day. Missing days and overlaps stand out. Tap a day for details. If the Sunday roster has changed, tap <b>Change the Sunday roster</b>.'},
   {v:'pres',el:'#pSl',t:'Slides at a glance',b:'Every table as it will be on the slides. Tap one to open it, so you can check it here without opening the presentation.'},
   {v:'pres',el:'#pT',t:'Two earlier presentations',b:'Load last month\'s final .pptx for the layout, and the one from the same month last year for the numbers in brackets.'},
-  {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos of the signed Discharge and WHO sheets.'},
+  {v:'pres',el:'[data-ph]',t:'Photos',b:'Add each unit\'s photos or PDFs of the signed Discharge and WHO sheets.'},
   {v:'pres',el:'#pGo',t:'Make it',b:'Make the presentation. If a unit\'s standard lymph node yield is not the usual one, you choose which goes on the slide. Then read the warnings, save it, and look through every slide before presenting.'}]};
 const newer=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
 let TS=null;
@@ -2741,6 +2741,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.21",["<b>For the presenter: PDFs work too.</b> Add a unit’s sheets, or its signed sheets, as PDFs, photos or other files."]],
  ["4.20",["<b>Join your unit in one tap.</b> Open the joining link sent to your unit, enter your name, and choose PG or intern. PGs can send the link from More → Unit sync."]],
  ["4.19",["<b>Any PG can now enter OPD numbers.</b> Join your unit with its PIN and choose PG. The master key is needed only to delete entries or change the PIN."]],
  ["4.18",["<b>The phone’s Back button goes back one screen</b> in the Android app, and closes the app only from Patients. Install the app update to get it."]],
