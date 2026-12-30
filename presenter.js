@@ -603,7 +603,7 @@ function opdCal(t){const T=Object.fromEntries(t.T.map(x=>[x.u,x])),lead=(A.wdOf(
     <p class="ockey note keep">${[['ok','entered'],['gap','missing'],['two','overlap'],['ask','total does not match'],['no','not yet, or unit not loaded']].filter(x=>has(x[0])).map(([k,l])=>`<span><i class="oc ${k}"></i>${l}</span>`).join('')}</p>`}
 /* the presenter changes the roster: one Sunday and its unit; every later Sunday follows, on every phone */
 function rosterAsk(){const S=A.opdPlan('I',P.month).sundays,ros=()=>A.cloud.state().C.ros||[],w=calD&&S.includes(calD)?calD:'';
-  A.dialog(`<h3 style="margin-top:0">Change the Sunday roster</h3><p class="note keep">Only if the order itself has changed. If two units just swapped, their PGs note it in their OPD tab and the order stays.</p>
+  A.dialog(`<h3 style="margin-top:0">Change the Sunday roster</h3><p class="note keep">Only if the department has changed the order itself. Every later Sunday follows.</p>
     <p><b>From which Sunday?</b></p><div class="chk yn">${S.map(d=>`<label><input type="radio" name="rsD" value="${d}" ${d===w?'checked':''}>${A.fmtW(d)}<small class="sut">now ${A.sunUnit(d)||'–'}</small></label>`).join('')}</div>
     <p><b>Which unit has that Sunday?</b></p><div class="chk yn">${UNITS.map(u=>`<label><input type="radio" name="rsU" value="${u}">Unit ${u}</label>`).join('')}</div>
     <p class="note keep" id="rsT" aria-live="polite"></p><p id="rsE" class="note keep" style="color:var(--bad);font-weight:700" aria-live="polite"></p>
