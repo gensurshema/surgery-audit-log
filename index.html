@@ -378,7 +378,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.30';
+const VERSION='4.31';
 
 /* ---------- storage ---------- */
 let S;
@@ -2800,6 +2800,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.31",["<b>Presenter: each month keeps its own units.</b> Looking at another month no longer affects the numbers of the one being presented."]],
  ["4.30",["<b>Presenter: reading sheets no longer starts over.</b> If you open another app, reading pauses and goes on from the same place when you come back."]],
  ["4.29",["<b>Presenter key: once on each phone.</b> The app remembers it. Tap Lock at the end of presenter mode if someone else will use the phone."]],
  ["4.28",["<b>Patient names with each morbidity.</b> Fill the morbidity sheet now lists who had each one, with the grade, so you can copy it to the sheet.","<b>Presenter:</b> morbidities are grouped by type, with the names read from the units’ sheets. The slides still show only numbers and grades."]],

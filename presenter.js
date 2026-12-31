@@ -6,7 +6,7 @@ const $=s=>document.querySelector(s);
 const PK='sal.pres';
 let P=null;try{P=JSON.parse(localStorage.getItem(PK))}catch(e){}
 if(!P)P={month:A.today().slice(0,7),units:{}};
-const saveP=()=>{try{localStorage.setItem(PK,JSON.stringify(P))}catch(e){toast('Phone storage is full: unit files are kept only until you close the app')}};
+const saveP=()=>{const put=()=>localStorage.setItem(PK,JSON.stringify(P));try{try{put()}catch(e){if(!P.oldU)throw e;delete P.oldU;put()}}catch(e){toast('Phone storage is full: unit files are kept only until you close the app')}};
 let tpl=null,tplFile=null,tplInfo=null,lyInfo=null,photos={},result=null,busy='';
 UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
@@ -525,7 +525,10 @@ function openHash(n=0){const h=location.hash;if(!/^#sheet=/.test(h))return;
     manualU=null;if(!edit&&kept()){edit=true;restore()}A.cloud.show('pres');edit?takePack(k):A.cloud.ask(()=>{edit=true;setLock(false);A.render();restore();takePack(k)},`To bring in Unit ${Object.keys(k.units).join(', ')} for ${mLabel(k.month)} from Claude.`)})}
 
 /* ---------- sheets are kept month by month ---------- */
-function setMonth(m){if(m===P.month)return;came=null;P.old={...(P.old||{}),[P.month]:P.manual};P.manual=P.old[m]||{};delete P.old[m];Object.keys(P.old).sort().reverse().slice(3).forEach(k=>delete P.old[k]);
+/* the units loaded from the app hold one month only: each month keeps its own */
+function unitsTo(m){const O={...(P.oldU||{})};Object.entries(P.units).forEach(([u,d])=>{const k=d.month||P.month;O[k]={...(O[k]||{}),[u]:d}});P.units=O[m]||{};delete O[m];Object.keys(O).sort().reverse().slice(2).forEach(k=>delete O[k]);P.oldU=O}
+if(Object.values(P.units).some(d=>d.month&&d.month!==P.month)){unitsTo(P.month);saveP()}
+function setMonth(m){if(m===P.month)return;unitsTo(m);came=null;P.old={...(P.old||{}),[P.month]:P.manual};P.manual=P.old[m]||{};delete P.old[m];Object.keys(P.old).sort().reverse().slice(3).forEach(k=>delete P.old[k]);
   if(tpl||lyInfo){tpl=tplFile=tplInfo=lyInfo=null;lyPrev={};tplUsg=false}UNITS.forEach(u=>photos[u]={dis:[],who:[]});rest='';P.month=m;result=null;aiUndo={};saveP();if(edit)restore();syncP()}
 
 /* ---------- the same sheets on every presenter's phone, through the department's Google copy, locked with each unit's key ---------- */
@@ -895,12 +898,13 @@ function bind(){
   $('#pF').onchange=async e=>{
     let n=0;const bad=[];
     for(const f of e.target.files){try{const d=JSON.parse(await f.text());if(d.kind!=='surgery-audit-month'){bad.push(f.name);continue}
+      if(d.month&&d.month!==P.month){bad.push(`${f.name} (it is for ${mLabel(d.month)})`);continue}
       if(P.units[d.unit]&&P.units[d.unit].exported>d.exported){bad.push(f.name+' (older than the one loaded)');continue}
       P.units[d.unit]=d;n++}catch(err){bad.push(f.name)}}
     saveP();result=null;re();toast(`${n} unit file(s) loaded`+(bad.length?`. Skipped: ${bad.join(', ')}`:''));
   };
   const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{edit=true;setLock(false);re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;A.acOpen.st='1';
-    try{const r=await A.cloud.month(P.month),got=[],empty=[];
+    try{const mon=P.month,r=await A.cloud.month(mon),got=[],empty=[];if(P.month!==mon){busy='';re();return}
       Object.entries(r.units).forEach(([u,d])=>{if(d.patients.length||d.opd.length||d.scopies.length){P.units[u]=d;got.push(u)}else empty.push(u)});
       saveP();result=null;busy='';re();
       dialog(`<p><b>Loaded:</b> ${got.length?got.map(u=>'Unit '+u).join(', '):'none'}.</p>${empty.length?`<p>No entries for ${esc(mLabel(P.month))} yet: ${empty.map(u=>'Unit '+u).join(', ')}.</p>`:''}${r.bad.length?`<p class="warn">${r.bad.map(esc).join('<br>')}</p>`:''}<button id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());
