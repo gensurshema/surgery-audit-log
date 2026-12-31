@@ -181,7 +181,7 @@ legend+*{clear:both}
 .stat b{font-size:30px;font-weight:800;letter-spacing:-.02em}
 .stat span{color:var(--mut);font-weight:600}
 .stat .hl span{color:inherit}
-.sub-item{border-radius:14px;padding:12px}
+.sub-item{border-radius:14px;padding:12px}.mgw{margin:10px 0;line-height:1.45}.mgw ol{margin:4px 0;padding-left:22px}.mgt>summary .mgs{display:block;font-weight:400;font-size:14px;color:var(--mut);margin-top:2px}.mgr{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 #app>.sub-item,#pSl>.sub-item{box-shadow:var(--shadow)}
 table{border-radius:14px;overflow:hidden;border-collapse:separate;border-spacing:0;box-shadow:var(--shadow)}
 th,td{border:0;border-bottom:.5px solid var(--sep);padding:9px 10px}
@@ -369,12 +369,16 @@ const mgMiss=m=>{const g=mgr(mType(m));return (g[0]===2&&!m.cd)||(g[1]===2&&!m.s
 /* the grades of one patient, and the lines of one morbidity, exactly as they go on the slide */
 const mgTxt=(t,x)=>{const g=mgr(t);return x.free||t===MORB[0]?'':[x.cd||g[0]===2?'Clavien Dindo Grade '+(x.cd||'?'):'',x.sh||g[1]===2?'Southampton Grade '+(x.sh||'?'):''].filter(Boolean).join(', ')};
 const mgLines=(t,l,ex)=>{const G=l.map(x=>mgTxt(t,x)).filter(Boolean),h=`${t.toUpperCase()}: ${l.length}`,e=ex?' '+ex:'';return G.length>1?[h+e,...G.map((g,i)=>`${i+1}) ${g}`)]:[`${h}${G.length?` (${G[0]})`:''}${e}`]};
+/* who had each morbidity: for the unit's sheet and the presenter's check. Never on a slide */
+const mgG=x=>[x.cd&&'Clavien Dindo '+x.cd,x.sh&&'Southampton '+x.sh].filter(Boolean).join(', ');
+const mgWho=E=>mgSort(E).map(([t,l])=>{const N=l.map(x=>[x.name||(x.ip?'IP '+x.ip:''),mgG(x)]);
+  return `<div class="mgw"><b>${esc(t)} · ${l.length}</b>${N.some(x=>x[0]||x[1])?`<ol>${N.map(([n,g])=>`<li>${esc(n||'Name not given')}${g?`: ${esc(g)}`:''}</li>`).join('')}</ol>`:'<div>Names not given</div>'}</div>`}).join('');
 const mgSort=E=>E.map((x,i)=>[x,x[0]==='Other'?98:MORB.includes(x[0])?MORB.indexOf(x[0]):50,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
 const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.27';
+const VERSION='4.28';
 
 /* ---------- storage ---------- */
 let S;
@@ -775,7 +779,8 @@ function shPart(k){const h=document.querySelector(`#app h3[data-sec="${k}"]`),bo
   for(let e=h.nextElementSibling;e&&!e.matches('h3,[data-secend]');e=e.nextElementSibling)box.append(e.cloneNode(true));
   box.querySelectorAll('button:not([data-ar]),.noprint,.info').forEach(e=>e.remove());
   if(k==='morb')box.querySelectorAll('table').forEach(e=>e.remove());
-  box.querySelectorAll('[data-ar]').forEach(e=>e.replaceWith(e.textContent.trim()));box.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));return {box,h:shHash(box.textContent.replace(/\s+/g,' ').trim())}}
+  box.querySelectorAll('[data-ar]').forEach(e=>e.replaceWith(e.textContent.trim()));box.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));const h1=shHash(box.textContent.replace(/\s+/g,' ').trim());
+  if(k==='morb'){const E=Object.entries(compute(M).morb);if(E.length)box.insertAdjacentHTML('beforeend',`<h4>Patients</h4>${mgWho(E)}`)}return {box,h:h1}}
 const shDone=k=>{const p=shPart(k);return !!p&&shGet().d[k]===p.h},shCount=()=>SK.filter(shDone).length;
 const shLabel=()=>{const b=$('#shB');if(!b)return;const n=shCount();b.textContent=n===SK.length?'Morbidity sheet: all entered':n?`Continue the morbidity sheet (${n} of ${SK.length})`:'Fill the morbidity sheet'};
 function sheetOpen(at){const i=at===undefined?SK.findIndex(k=>!shDone(k)):at;
@@ -2788,13 +2793,14 @@ function renderNow(){
 
 S=load();
 if(!S){S=blank();try{if(window.top!==window||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')){loadDemo()}}catch(e){loadDemo()}save()}
-window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,back:phoneBack,cloud:{copy:inFrame()&&!!CLAUDE_CHK,known:ccOK,forget:()=>{try{localStorage.removeItem(CC)}catch(e){}},on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,sheets:presSheets,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
+window.AUDIT={sunUnit,sunDuty,sunSay,opdPlan,opdHas,opdMiss,wdOf,fmtW,acOpen,compute,same:{list:samePatients,title:sameTitle,who:sameWho,name:nameSim},gaps,problems,delay,late,mins,UNITS,OT_CLASSES,PACKAGES,SCOPIES,RESOURCES,MORB,CD,SOUTH,mgr,gpF,lyB,lyA,lyFor,settle,mgLines,mgSort,mgWho,mgG,morbKnown,morbNorm,MN,mLabel,esc,toast,dialog,confirmBox,saveFile,fmtD,fmtT,rupee,ym,today,render:()=>render(),VERSION,back:phoneBack,cloud:{copy:inFrame()&&!!CLAUDE_CHK,known:ccOK,forget:()=>{try{localStorage.removeItem(CC)}catch(e){}},on:presOn,ready:()=>!!syncURL(),ask:presAsk,joined:cloudOn,month:cloudMonth,sheets:presSheets,roster:setRoster,api:(b)=>api(b),sync:f=>syncNow(f),state:()=>({C,S,X}),patch:f=>{f(S,C);save();saveC()},show:v=>{view=v;render()}}};
 $('#ver').textContent='v'+VERSION;
 /* ---------- what's new: shown once after each update. Every release adds an entry at the top, in plain words ---------- */
 /* shown to PGs and interns after an update: only what changes their work, in plain words. No renames, fixes or
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.28",["<b>Patient names with each morbidity.</b> Fill the morbidity sheet now lists who had each one, with the grade, so you can copy it to the sheet.","<b>Presenter:</b> morbidities are grouped by type, with the names read from the units’ sheets. The slides still show only numbers and grades."]],
  ["4.27",["<b>Three more morbidities in the list:</b> Anastomotic leak (with Clavien Dindo grade), Central line catheter infection, and Adhesive small bowel obstruction (subacute). Everything already entered stays as it is."]],
  ["4.26",["<b>Sunday OPD follows the department roster only.</b> The option to swap a Sunday with another unit is gone."]],
  ["4.25",["<b>Presenter mode is now five steps.</b> One opens at a time, each shows a tick when done, and Next takes you on.","<b>Reading paper sheets is much shorter.</b> Tap Read sheets with Claude, choose each unit's sheets, and send them all together.","<b>The presenter key is asked far less.</b>","<b>Easier first day.</b> A new phone is shown first how to join its unit."]],
