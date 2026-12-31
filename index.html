@@ -378,7 +378,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.28';
+const VERSION='4.29';
 
 /* ---------- storage ---------- */
 let S;
@@ -2640,7 +2640,7 @@ const TOURS={
   {v:'more',el:'nav button[data-v=more]',t:'Keep your entries safe',b:'Join your unit here with its PIN, or tap the joining link your unit sent you: everyone then logs together and an encrypted copy is kept safe. No account needed. Until you join, entries are only on this phone, so back up every week. This page also has What’s new, Check for updates and this walkthrough.'},
   {v:'ward',t:'You\'re set',b:'Tips: swipe from the left edge to go back, and pull the patient list down to sync. Only the unit\'s master key can delete entries once you have joined. It is for the unit’s PGs, on two phones a month. Want to practise first? More → Load sample patients, and remove them before real use.'}],
  pres:[
-  {v:'pres',t:'Presenter mode',b:'It makes the department presentation from all six units, in last month\'s layout. Five steps, in order. To start, enter the presenter key. It is not your unit\'s master key.'},
+  {v:'pres',t:'Presenter mode',b:'It makes the department presentation from all six units, in last month\'s layout. Five steps, in order. To start, enter the presenter key, once on each phone. It is not your unit\'s master key.'},
   {v:'pres',el:'#st1>summary',t:'1. The units\' numbers',b:'Units that use the app: tap <b>Load all units</b>. Units that gave paper sheets: tap <b>Read sheets with Claude</b>, choose each unit\'s sheets, then Send to the app. Or tap <b>Type in</b> beside a unit. A corrected sheet? Do the same again: you see only what changed.'},
   {v:'pres',el:'#st2>summary',t:'2. Check',b:'What is missing or looks wrong, unit by unit. Copy it and send it to the unit. The OPD calendar and every table, as it will be on the slides, are here too.'},
   {v:'pres',el:'#st3>summary',t:'3. Earlier presentations',b:'Last month\'s final PowerPoint gives the layout. The one from the same month last year gives the numbers in brackets. This phone remembers them.'},
@@ -2800,6 +2800,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.29",["<b>Presenter key: once on each phone.</b> The app remembers it. Tap Lock at the end of presenter mode if someone else will use the phone."]],
  ["4.28",["<b>Patient names with each morbidity.</b> Fill the morbidity sheet now lists who had each one, with the grade, so you can copy it to the sheet.","<b>Presenter:</b> morbidities are grouped by type, with the names read from the units’ sheets. The slides still show only numbers and grades."]],
  ["4.27",["<b>Three more morbidities in the list:</b> Anastomotic leak (with Clavien Dindo grade), Central line catheter infection, and Adhesive small bowel obstruction (subacute). Everything already entered stays as it is."]],
  ["4.26",["<b>Sunday OPD follows the department roster only.</b> The option to swap a Sunday with another unit is gone."]],

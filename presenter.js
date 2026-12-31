@@ -10,13 +10,13 @@ const saveP=()=>{try{localStorage.setItem(PK,JSON.stringify(P))}catch(e){toast('
 let tpl=null,tplFile=null,tplInfo=null,lyInfo=null,photos={},result=null,busy='';
 UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
-/* ---------- view only until the presenter key is entered (each time the app is opened) ---------- */
-let edit=!!(A.cloud.copy&&A.cloud.known()),came=null;
-/* leaving for Claude with editing on: what comes back within 30 minutes is not asked for the key again */
-const WAIT='sal.wait',WAITN=18e5,waiting=()=>{let t=0;try{t=+localStorage.getItem(WAIT)}catch(e){}return A.cloud.on()&&t>Date.now()&&t<=Date.now()+WAITN},noWait=()=>{try{localStorage.removeItem(WAIT)}catch(e){}};
+/* ---------- view only until the presenter key is entered ---------- */
+/* the presenter key is entered once on a phone. Lock asks for it again, and a new key made by the developer ends it on every phone */
+const PKL='sal.pklock',locked=()=>{try{return localStorage.getItem(PKL)==='1'}catch(e){return false}},setLock=v=>{try{v?localStorage.setItem(PKL,'1'):localStorage.removeItem(PKL)}catch(e){}},kept=()=>A.cloud.on()&&!locked();
+let edit=!!(A.cloud.copy&&A.cloud.known())||kept(),came=null,hadKey=false;
 const EDIT='[data-rd],[data-src],#pPc,#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
 const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
-const unlock=then=>A.cloud.ask(()=>{edit=true;result=null;A.render();restore();syncP();toast('Editing is on');then&&then()},WHY);
+const unlock=then=>A.cloud.ask(()=>{edit=true;setLock(false);result=null;A.render();restore();syncP();toast('Editing is on');then&&then()},WHY);
 ['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
   if(edit||!$('#pM')||!e.target.closest)return;
   const l=e.target.closest('label'),t=e.target.closest(EDIT)||(l&&l.querySelector(EDIT));if(!t)return;
@@ -478,7 +478,7 @@ function openHash(n=0){const h=location.hash;if(!/^#sheet=/.test(h))return;
   history.replaceState(null,'',location.pathname+location.search);
   unpack(h).then(async k=>{if(k&&!/~w$/.test(h)&&/Android/.test(navigator.userAgent)&&!window.AndroidBridge&&!inClaude()&&await toApp(k,h))return;
     if(!k){dialog('<p>This link is not complete. In the copy inside Claude, tap <b>Copy instead</b>. Then here: Presenter → Paste from Claude.</p><button id="dx">OK</button>',d=>$('#dx').onclick=()=>d.close());return}
-    manualU=null;if(!edit&&waiting()){edit=true;restore()}A.cloud.show('pres');edit?takePack(k):A.cloud.ask(()=>{edit=true;A.render();restore();takePack(k)},`To bring in Unit ${Object.keys(k.units).join(', ')} for ${mLabel(k.month)} from Claude.`)})}
+    manualU=null;if(!edit&&kept()){edit=true;restore()}A.cloud.show('pres');edit?takePack(k):A.cloud.ask(()=>{edit=true;setLock(false);A.render();restore();takePack(k)},`To bring in Unit ${Object.keys(k.units).join(', ')} for ${mLabel(k.month)} from Claude.`)})}
 
 /* ---------- sheets are kept month by month ---------- */
 function setMonth(m){if(m===P.month)return;came=null;P.old={...(P.old||{}),[P.month]:P.manual};P.manual=P.old[m]||{};delete P.old[m];Object.keys(P.old).sort().reverse().slice(3).forEach(k=>delete P.old[k]);
@@ -563,7 +563,6 @@ function bindAsk(re){const go=(u,f)=>{const m=fixM(P.manual[u]);f(m);m.updated=n
   document.querySelectorAll('[data-nil]').forEach(b=>b.onclick=()=>{const [u,k]=b.dataset.nil.split('|');go(u,m=>k.split('~').forEach(x=>{m.nil[x]='1'}))});
   document.querySelectorAll('[data-qd]').forEach(b=>b.onclick=()=>{const [u,i]=b.dataset.qd.split('|');go(u,m=>{m._q.splice(+i,1);if(!m._q.length)delete m._q})});
   document.querySelectorAll('[data-cpu]').forEach(b=>b.onclick=()=>copyAsk([b.dataset.cpu]));document.querySelectorAll('[data-cpc]').forEach(b=>b.onclick=()=>copyAsk(b.dataset.cpc.split(',')));document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>goStep(b.dataset.st));
-  document.querySelectorAll('[data-rd]').forEach(b=>b.onclick=()=>{try{localStorage.setItem(WAIT,Date.now()+WAITN)}catch(e){}});
   document.querySelectorAll('[data-cpa]').forEach(b=>b.onclick=()=>copyAsk(UNITS))}
 /* ---------- checks ---------- */
 function checks(u){
@@ -766,6 +765,7 @@ const nowStep=n=>A.acOpen.st!==undefined?A.acOpen.st:!n?'1':!tpl?'3':'5';
 function goStep(k){A.acOpen.st=String(k);document.querySelectorAll('[data-acc=st]').forEach(d=>{d.open=d.dataset.k===String(k)});const e=document.getElementById('st'+k);if(e){scrollTo(0,Math.max(0,e.getBoundingClientRect().top+scrollY-64));e.querySelector('summary').focus({preventScroll:true})}}
 function view(){
   document.body.classList.toggle('cc',simple());if(simple())return manualU&&edit?manualView(manualU):simpleView();
+  if(A.cloud.on())hadKey=true;else if(hadKey&&!A.cloud.copy){edit=false;hadKey=false}   // the key was changed: this phone has to enter the new one
   if(manualU&&!edit)manualU=null;
   if(manualU)return manualView(manualU);
   const loaded=UNITS.filter(has);chkSeen=false;
@@ -780,7 +780,7 @@ function view(){
   return `
   ${A.cloud.copy?'<p><button id="rdB">← Read sheets</button></p>':''}<h2>Presenter <button type="button" class="info hp" data-tour="pres" aria-label="How to use presenter mode">?</button></h2>
   <p class="note">Unit files and presentations stay on this phone. Sheets you enter are shared, locked, with your other presenter phones.</p>
-  ${edit?'':`<div class="warn" id="pView"><b>View only.</b> To start, enter the presenter key. It is <b>different from your unit’s master key</b>. Don’t have it? Contact the app developer.<div style="margin-top:8px"><button class="pri" id="pUn">Enter the presenter key</button></div></div>`}
+  ${edit?'':`<div class="warn" id="pView"><b>View only.</b> To start, enter the presenter key, once on each phone. It is <b>different from your unit’s master key</b>. Don’t have it? Contact the app developer.<div style="margin-top:8px"><button class="pri" id="pUn">Enter the presenter key</button></div></div>`}
   <label class="f" style="max-width:260px">Month being presented<input type="month" id="pM" value="${esc(P.month)}"></label>
   <p class="note keep" style="margin:12px 0 4px">Go through the five steps in order. Tap a step to open it.</p>
 
@@ -831,7 +831,7 @@ function view(){
   ${result?`<div class="sub-item sub2" id="pDone"><b>Done.</b> ${result.changed} slides updated.<p><button id="pSave" class="pri">Save presentation</button></p>${result.warn.length?`<ul>${result.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}<button data-cpa="1">Copy what to ask, all units</button>
     <details style="margin-top:10px"><summary>Check it with Claude (optional)</summary><p class="note">The app copies last month's slides exactly, so this is a second look, not a must. Save the presentation, tap the button, paste in a Claude chat, and attach <b>both</b> files: this one and last month's. They contain patients' names in the signed sheets, and go to Claude under your own account.</p><button id="pCk">Copy the prompt</button></details></div>`:''}
   <p class="note keep">Always open the result and look through it before presenting.</p>`,'')}
-  ${edit?'<p style="margin-top:20px"><span class="note keep">Editing is on until you lock it or close the app.</span> <button class="sm" id="pLock">Lock</button></p>':''}`;
+  ${edit?'<p style="margin-top:20px"><span class="note keep">This phone remembers the presenter key. Lock it if someone else will use the phone.</span> <button class="sm" id="pLock">Lock</button></p>':''}`;
 }
 
 function bind(){
@@ -845,7 +845,7 @@ function bind(){
   document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const u=b.dataset.src;P.src={...(P.src||{}),[srcKey(u)]:useSheet(u)?'app':'sheet'};saveP();result=null;re()});
   if($('#rosB'))$('#rosB').onclick=rosterAsk;
   document.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{calD=b.dataset.cd;document.querySelectorAll('[data-cd]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#calT').textContent=b.getAttribute('aria-label')});
-  if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;noWait();if(A.cloud.copy)A.cloud.forget();re();toast('View only')};
+  if($('#pUn'))$('#pUn').onclick=()=>unlock();if($('#pLock'))$('#pLock').onclick=()=>{edit=false;hadKey=false;setLock(true);if(A.cloud.copy)A.cloud.forget();re();toast('View only')};
   document.querySelectorAll('[data-man]').forEach(b=>b.onclick=()=>{manualU=b.dataset.man;re();scrollTo(0,0)});
   $('#pM').onchange=e=>{if(e.target.value){setMonth(e.target.value);re()}};
   $('#pF').onchange=async e=>{
@@ -855,7 +855,7 @@ function bind(){
       P.units[d.unit]=d;n++}catch(err){bad.push(f.name)}}
     saveP();result=null;re();toast(`${n} unit file(s) loaded`+(bad.length?`. Skipped: ${bad.join(', ')}`:''));
   };
-  const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{edit=true;re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;A.acOpen.st='1';
+  const dr=$('#pDr');if(dr)dr.onclick=async()=>{if(!A.cloud.on()){A.cloud.ask(()=>{edit=true;setLock(false);re();const b=$('#pDr');b&&b.click()});return}busy='Loading all units…';dr.disabled=true;dr.textContent=busy;A.acOpen.st='1';
     try{const r=await A.cloud.month(P.month),got=[],empty=[];
       Object.entries(r.units).forEach(([u,d])=>{if(d.patients.length||d.opd.length||d.scopies.length){P.units[u]=d;got.push(u)}else empty.push(u)});
       saveP();result=null;busy='';re();
