@@ -72,7 +72,7 @@ function morbRows(L){const pick=(i,f,l,opts,v)=>`<label class="f">${l}<select da
     ${x.t?`<div class="grid" style="margin-top:8px">${one?'':`<label class="f">Number of patients<input type="number" inputmode="numeric" min="0" data-r="morb.${i}.n" value="${esc(x.n||'')}"></label>`}${g[0]?gp(i,'cd','Clavien-Dindo classification',g[0]===2?'':'(if any)',A.CD,x.cd):''}${g[1]?gp(i,'sh','Southampton score',g[1]===2?'':'(wounds only)',A.SOUTH,x.sh):''}
     <label class="f" style="grid-column:1/-1">Details on the slide (optional)<input data-r="morb.${i}.g" value="${esc(x.g||'')}" placeholder="${x.t==='Intra-op change of plan'?'e.g. (Whipple’s to triple bypass)':'e.g. (Right groin wound)'}"></label></div>`:''}
     <button class="sm dan" style="margin-top:8px" data-rdel="morb.${i}">Remove</button></div>`}).join('')}<button class="sm" data-radd="morb">+ Add morbidity</button>
-  <p class="note keep">Superficial thrombophlebitis needs only the number. For wound infection, dehiscence and seroma, add each patient separately with the grades.</p>`}
+  <p class="note keep">Superficial thrombophlebitis needs only the number. For wound infection, dehiscence, seroma and anastomotic leak, add each patient separately with the grades.</p>`}
 const mTot=L=>String(L.filter(x=>x.t).reduce((a,x)=>a+mN(x),0)).padStart(2,'0');
 function manualView(u){
   const m=P.manual[u]=P.manual[u]||blankM();fixM(m);
@@ -108,7 +108,7 @@ function bindManual(u){
   document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch();if(i.dataset.m==='gw.adm'){const g=document.querySelector('[data-m="opd.gw"]');if(g)g.placeholder=i.value}});
   document.querySelectorAll('[data-pk]').forEach(i=>i.oninput=()=>{m.pkg[i.dataset.pk]=i.value;touch()});
   document.querySelectorAll('[data-r]').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.');m[k][+n][f]=i.value;touch();if(k==='morb')$('#mTot').textContent=mTot(m.morb)});
-  document.querySelectorAll('[data-mt]').forEach(i=>i.onchange=()=>{const x=m.morb[+i.dataset.r.split('.')[1]],was=x.t;x.t=i.value;if(x.t!==was){const g=x.t?A.mgr(x.t):[0,0];if(!g[0])x.cd='';if(!g[1])x.sh='';if(mNeed(x.t))x.n='1';else if(mNeed(was))x.n=''}touch();re()});
+  document.querySelectorAll('[data-mt]').forEach(i=>i.onchange=()=>{const x=m.morb[+i.dataset.r.split('.')[1]],was=x.t;x.t=i.value;if(x.t!==was){const g=x.t?A.mgr(x.t):[0,0],keep=was==='Other'&&x.t!==MORB_T[0];if(!g[0]&&!keep)x.cd='';if(!g[1]&&!keep)x.sh='';if(mNeed(x.t)){if(!(keep&&mN(x)>1))x.n='1'}else if(mNeed(was))x.n=''}touch();re()});
   document.querySelectorAll('[data-radd]').forEach(b=>b.onclick=()=>{m[b.dataset.radd].push({});touch();re()});
   document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{const[k,n]=b.dataset.rdel.split('.');m[k].splice(+n,1);touch();re()});
 }
@@ -215,7 +215,7 @@ Reply with only one JSON object of this shape. Every entry must come from someth
  "gw": {"adm": general ward admissions, "ot": OT cases in the general ward, "srpE": cases eligible for SRP, "srpD": SRP done},
  "opd": {"days": number of OPD days, "pts": total OPD patients, "adm": total admissions on the unit's OPD days, "gw": how many of those were general ward, only if given separately},
  "res": {new resources used; keys exactly from: ${L(RESOURCES)}},
- "morb": [{"t": one of ${L(MORB_T)}, "n": number of patients, "cd": Clavien-Dindo grade, one of ${L(A.CD.slice(1))}, "sh": Southampton grade, one of ${L(A.SOUTH.slice(1))}, "g": short detail for the slide if any, without names}]; for Surgical site infection, Wound dehiscence and Seroma give one entry per patient with n 1; leave "cd" and "sh" out when the sheet does not give them; Superficial thrombophlebitis has no grades,
+ "morb": [{"t": one of ${L(MORB_T)}, "n": number of patients, "cd": Clavien-Dindo grade, one of ${L(A.CD.slice(1))}, "sh": Southampton grade, one of ${L(A.SOUTH.slice(1))}, "g": short detail for the slide if any, without names}]; for Surgical site infection, Wound dehiscence, Seroma and Anastomotic leak give one entry per patient with n 1; leave "cd" and "sh" out when the sheet does not give them; Superficial thrombophlebitis has no grades,
  "pan": [{"nm": patient name as written on that page, "ip": 8-digit IP number, "dx": diagnosis, "a": "Mild" | "Moderate" | "Severe" (revised Atlanta), "ab": antibiotics used and reason}],
  "ca": [{"nm": patient name if written, "dx": carcinoma case, "p": procedure, "y": lymph node yield like "5/24", "s": the standard}],
  "pkg": {general ward cost pages; keys exactly from: ${L(PACKAGES.slice(1))}; each value has one line for every patient on the page, like ["Name - 26685 (ABARK)", "19850", "Name - Pending (reason if written)"], with the name only if it is written. Never drop a patient whose bill is pending. Keep the scheme (ABARK, KHC, ECHS…) and any extra procedures in the brackets},
@@ -294,7 +294,7 @@ async function applyAI(u,j){
   const pick=(list,k)=>list.find(x=>x.toLowerCase()===String(k).toLowerCase().trim());
   const nums=(k,keys)=>{const o=j[k];if(!o||typeof o!=='object')return;Object.entries(o).forEach(([kk,v])=>{const key=pick(keys,kk);if(key&&v!==null&&v!==''&&isFinite(+v)){m[k][key]=String(Math.round(+v));n++}})};
   nums('ot',OT_CLASSES);nums('scopy',SCOPIES);nums('minor',['ip','op']);nums('gw',['adm','ot','srpE','srpD']);nums('opd',['days','pts','adm','gw']);nums('res',RESOURCES);
-  if(Array.isArray(j.morb)&&j.morb.length){m.morb=j.morb.map(x=>({t:pick(MORB_T,x.t||'')||'Other',n:String(Math.round(+x.n)||''),cd:pick(A.CD.slice(1),x.cd||'')||'',sh:pick(A.SOUTH.slice(1),x.sh||'')||'',g:String(x.g||'')+(pick(MORB_T,x.t||'')?'':` ${x.t||''}`)}));n+=m.morb.length}
+  if(Array.isArray(j.morb)&&j.morb.length){m.morb=j.morb.map(x=>({t:pick(MORB_T,x.t||'')||A.morbKnown(x.t)||'Other',n:String(Math.round(+x.n)||''),cd:pick(A.CD.slice(1),x.cd||'')||'',sh:pick(A.SOUTH.slice(1),x.sh||'')||'',g:String(x.g||'')+(pick(MORB_T,x.t||'')||A.morbKnown(x.t)?'':` ${x.t||''}`)}));n+=m.morb.length}
   if(Array.isArray(j.pan)&&j.pan.length){m.pan=j.pan.map(x=>({nm:clean(x.nm).slice(0,60),ip:String(x.ip||'').replace(/\D/g,''),dx:String(x.dx||''),a:pick(['Mild','Moderate','Severe'],x.a||'')||'',ab:String(x.ab||'')}));n+=m.pan.length}
   if(Array.isArray(j.ca)&&j.ca.length){m.ca=j.ca.map(x=>({nm:clean(x.nm).slice(0,60),dx:String(x.dx||''),p:String(x.p||''),y:String(x.y||''),s:String(x.s||'')}));n+=m.ca.length}
   if(j.pkg&&typeof j.pkg==='object')Object.entries(j.pkg).forEach(([k,v])=>{const key=pick(PACKAGES.slice(1),k);const arr=Array.isArray(v)?v:String(v||'').split('\n');if(key&&arr.filter(Boolean).length){m.pkg[key]=arr.map(String).filter(Boolean).join('\n');n++}});
