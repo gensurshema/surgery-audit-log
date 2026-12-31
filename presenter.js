@@ -137,7 +137,7 @@ const CLAUDE_APP='https://claude.ai/artifact/3iKmuuzPb2mhcPEnemFhHg';
 let sampleFn,maxImg=0,aiFiles=[],aiBusy=null,aiMsg='',aiNotes=[],aiUndo={};
 (async()=>{await 0;try{sampleFn=window.claude&&claude.use?await claude.use('sample'):null}catch(e){sampleFn=null}
   if(sampleFn){try{const l=await sampleFn.limits();maxImg=l.images?l.images.maxCount:0}catch(e){maxImg=0}}
-  refreshAI()})();
+  refreshAI();jobBack()})();
 const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|heic)$/i.test(f.name);
 const NAME_COL=/^\s*(patient'?s?\s*)?name\s*$/i;
 async function xlsxText(file){
@@ -361,7 +361,24 @@ function aiBox(u){
   ${aiNotes.length?`<div class="warn"><b>Claude's notes:</b><ul>${aiNotes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
   ${aiUndo[u]?'<button class="sm" id="aiUndo">Undo what Claude filled</button>':''}`;
 }
-async function readFiles(u,files,add,st,ctl){
+/* ---------- reading goes on after the phone was used for something else ----------
+   A phone stops this page while another app is open. Each finished part is kept, so reading picks up at the part it was on.
+   away: how often the page has been out of sight. A gap in the clock counts too, for phones that do not say so */
+let away=0,tick=Date.now();document.addEventListener('visibilitychange',()=>{if(document.hidden)away++;tick=Date.now()});
+setInterval(()=>{const n=Date.now();if(n-tick>8000)away++;tick=n},1000);
+const shown=sig=>new Promise((ok,no)=>{if(sig.aborted)return no({code:'cancelled'});if(!document.hidden)return ok();const off=()=>{document.removeEventListener('visibilitychange',f);sig.removeEventListener('abort',x)},f=()=>{if(!document.hidden){off();ok()}},x=()=>{off();no({code:'cancelled'})};document.addEventListener('visibilitychange',f);sig.addEventListener('abort',x)});
+const ROUND=33e4;   // Claude ends any answer after about five minutes: silent for longer means the connection was lost
+let nudge=null;
+/* one question to Claude. {lost:1}: it was cut off because the page was away */
+async function askOnce(prompt,opts,ctl){const cc=new AbortController(),stop=()=>cc.abort(),was=away,t0=Date.now();let lost=false,iv;ctl.signal.addEventListener('abort',stop);
+  const drop=()=>{lost=true;cc.abort()};
+  try{return {j:await Promise.race([sampleFn.json(prompt,{...opts,signal:cc.signal}),new Promise((_,no)=>{let back=0;cc.signal.addEventListener('abort',()=>setTimeout(()=>no({code:'cancelled'}),300));
+    iv=setInterval(()=>{if(away===was||document.hidden){back=0;return}back=back||Date.now();if(Date.now()-t0>ROUND&&Date.now()-back>15e3)drop();else if(Date.now()-back>15e3&&nudge!==drop){nudge=drop;const e=$('#rdN');if(e)e.hidden=false}},1000)})])}}
+  catch(e){if(ctl.signal.aborted)throw {code:'cancelled'};if(lost||(away!==was&&!/not_granted|rate_limited|image_rejected|images_unavailable|prompt_too_large|invalid_json|refused|session_expired|sampling_disabled/.test(e.code)))return {lost:1};throw e}
+  finally{clearInterval(iv);nudge=null;const e=$('#rdN');if(e)e.hidden=true;ctl.signal.removeEventListener('abort',stop)}}
+/* j keeps the place: the prepared pages, how many parts are done, and what was read so far. j.save writes it on this phone */
+async function readFiles(u,files,add,st,ctl,j={}){const save=j.save||(async()=>{});
+  if(!j.parts){
   st('Preparing the files…');let {text,skipped}=await fileTexts(files);const imgs=maxImg?files.filter(isImg):[];
   for(const f of files.filter(isPdf)){try{const left=PDF_MAX-(maxImg?imgs.length:0);if(left<1){skipped.push(f.name+' (too many pages at once)');continue}
       const x=await pdfRead(f,{pics:!!maxImg,max:left,signal:ctl.signal,step:(i,n)=>st(`Opening ${f.name}: page ${i} of ${n}…`)});
@@ -371,16 +388,21 @@ async function readFiles(u,files,add,st,ctl){
   const per=Math.max(1,Math.min(maxImg||1,Math.max(4,Math.ceil(imgs.length/5))));
   const batches=[];for(let i=0;i<imgs.length;i+=per)batches.push(imgs.slice(i,i+per));if(!batches.length)batches.push([]);
   if(!text&&!imgs.length)throw {code:'nothing',why:skipped.join(', ')};
-  let sofar=null,tries=0;
-  for(let b=0;b<batches.length;b++){
-    st(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)');
-    const opts={signal:ctl.signal,modelTier:'complex',cache:false};if(batches[b].length)opts.images=batches[b];
-    try{sofar=await sampleFn.json(aiPrompt(u,b===0?text:'',batches[b].length,sofar,add),opts);tries=0}
-    catch(e){if(ctl.signal.aborted||/cancelled|not_granted|rate_limited|image_rejected|prompt_too_large/.test(e.code)||++tries>3)throw e;
-      if(tries>1&&batches[b].length>1){const x=batches[b],h=Math.ceil(x.length/2);batches.splice(b,1,x.slice(0,h),x.slice(h))}
-      st('Claude stumbled. Trying again…');await new Promise(r=>setTimeout(r,2500*tries));if(ctl.signal.aborted)throw {code:'cancelled'};b--}
+  Object.assign(j,{parts:batches,text,skipped,b:0,sofar:null,asked:-1});await save(1)}
+  const batches=j.parts;let tries=0,cuts=0;
+  while(j.b<batches.length){const b=j.b,again=j.asked===b;await shown(ctl.signal);
+    st((again?'Carrying on. ':'')+(batches.length>1?`Claude is reading part ${b+1} of ${batches.length}… (this can take a minute or two)`:'Claude is reading the sheets… (this can take a minute or two)'));
+    j.asked=b;await save();
+    /* asked again after an interruption: if the answer did arrive meanwhile, it is used and costs nothing more */
+    const opts={modelTier:'complex',cache:{gcTime:18e5,refresh:!again}};if(batches[b].length)opts.images=batches[b];
+    try{const r=await askOnce(aiPrompt(u,b===0?j.text:'',batches[b].length,j.sofar,add),opts,ctl);
+      if(r.lost){if(++cuts>5)throw {code:'interrupted'};st('Paused. It goes on when you are back here.');await shown(ctl.signal);await new Promise(r=>setTimeout(r,800));continue}
+      j.sofar=r.j;j.b++;j.asked=-1;tries=cuts=0;await save()}
+    catch(e){if(ctl.signal.aborted||/cancelled|not_granted|rate_limited|image_rejected|prompt_too_large|interrupted/.test(e.code)||++tries>3)throw e;
+      j.asked=-1;if(tries>1&&batches[b].length>1){const x=batches[b],h=Math.ceil(x.length/2);batches.splice(b,1,x.slice(0,h),x.slice(h));await save(1)}
+      st('Claude stumbled. Trying again…');await new Promise(r=>setTimeout(r,2500*tries));if(ctl.signal.aborted)throw {code:'cancelled'}}
   }
-  return {sofar,skipped}}
+  return {sofar:j.sofar,skipped:j.skipped}}
 function refreshAI(){if(simple())return reSimple();const b=$('#aiBox');if(b&&manualU){b.innerHTML=aiBox(manualU);bindAI(manualU)}}
 function bindAI(u){
   if(simple())return;
@@ -417,36 +439,58 @@ function simpleView(){
   if(!edit)return `<h2>Read sheets with Claude</h2><p>For the presenter. Enter the presenter key once: this phone remembers it here.</p><button class="pri" id="rdK">Enter the presenter key</button>`;
   const busyU=aiBusy&&aiBusy.u,us=outUs(),fi=(u,m,t,c)=>`<label class="btn ${c}">${t}<input type="file" data-rf="${u}|${m}" multiple class="vh"></label>`;
   return `<h2>Read sheets with Claude</h2>
-  <p class="note keep">Tap a unit and choose its sheets: PDF, photos, Excel, Word or PowerPoint. Reading starts by itself and takes a few minutes. You can add the next unit meanwhile.</p>
+  <p class="note keep">Tap a unit and choose its sheets: PDF, photos, Excel, Word or PowerPoint. Reading starts by itself and takes a few minutes. You can add the next unit meanwhile. If you open another app, reading pauses and goes on from the same place when you come back.</p>
   <label class="f" style="max-width:260px">Month<input type="month" id="rdM" value="${esc(P.month)}" ${aiBusy?'disabled':''}></label>
   ${sampleFn===undefined?'<p class="note keep">Connecting to Claude…</p>':sampleFn?'':'<div class="warn">Claude is not available in this window. Open it in the Claude app, signed in to your own account.</div>'}
   ${us.length&&!aiBusy&&!jobs.length?`<div class="sub-item" id="rdOut"><b>${P.out&&P.out.sent?`Unit ${us.join(', ')}: sent.</b> Not there? Send again.`:`Unit ${us.join(', ')}: ready.</b> The app shows you the changes before using them.`}<div class="row" style="margin-top:8px">${sendBtns(us.join(','))}</div></div>`:''}
   ${UNITS.map(u=>{const on=manOn(u),w=jobs.some(j=>j.u===u),n=on?asks(u).length:0,e=jobSt[u];
     return `<div class="sub-item"><div class="row" style="justify-content:space-between;align-items:center"><span class="grow"><b>Unit ${u}</b>${busyU===u||w||!on?'':` <span class="tag ok">Read</span>${n?` <span class="note keep">${n} to ask</span>`:''}`}</span>
       ${busyU===u?'<button class="sm" id="rdS">Stop</button>':w?`<button class="sm" data-rx="${u}">Remove</button>`:sampleFn?fi(u,'full',on?'New sheets':'Add sheets',on?'':'sendb'):''}</div>
-      ${busyU===u?`<p class="note keep" id="rdP" aria-live="polite">${esc(aiMsg)}</p>`:w?'<p class="note keep">Waiting for its turn</p>':e?`<p class="note keep" ${e.bad?'style="color:var(--bad);font-weight:700"':''}>${esc(e.t)}</p>${e.files?`<button class="sm" data-rt="${u}">Try again</button>`:''}`:''}
+      ${busyU===u?`<p class="note keep" id="rdP" aria-live="polite">${esc(aiMsg)}</p><button class="sm" id="rdN" ${nudge?'':'hidden'}>Not moving? Continue</button>`:w?'<p class="note keep">Waiting for its turn</p>':e?`<p class="note keep" ${e.bad?'style="color:var(--bad);font-weight:700"':''}>${esc(e.t)}</p>${e.job?`<button class="sm" data-rt="${u}">${e.job.b?`Continue from part ${e.job.b+1}`:'Try again'}</button>`:''}`:''}
       ${on&&busyU!==u&&!w?`<details><summary>More</summary><div class="row" style="margin-top:8px"><button class="sm" data-rm="${u}">See or correct the numbers</button>${sampleFn?fi(u,'add','Add extra days only',''):''}</div></details>`:''}</div>`}).join('')}
   <p class="note">Reading uses your own Claude account and counts toward your own usage. The sheets go to Claude (Anthropic) under that account; photos and PDFs are sent as they are.</p>
   <p style="margin-top:20px"><button class="sm" id="rdF">Open the full app here</button> <button class="sm" id="rdL">Lock</button></p>`}
 function reSimple(){if($('#rdM')||$('#rdK'))A.render()}
 function bindSimple(){
-  if($('#rdK')){$('#rdK').onclick=()=>A.cloud.ask(()=>{edit=true;A.render()},'To read the units’ sheets.');return}
-  $('#rdM').onchange=e=>{if(e.target.value){jobSt={};setMonth(e.target.value);A.render()}};
+  if($('#rdK')){$('#rdK').onclick=()=>A.cloud.ask(()=>{edit=true;A.render();jobBack()},'To read the units’ sheets.');return}
+  $('#rdM').onchange=e=>{if(e.target.value){jobSt={};jobClear();setMonth(e.target.value);A.render()}};
   document.querySelectorAll('[data-rf]').forEach(i=>i.onchange=()=>{const [u,m]=i.dataset.rf.split('|');if(i.files.length)jobAdd(u,[...i.files],m)});
-  document.querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>{const u=b.dataset.rt,e=jobSt[u];jobAdd(u,e.files,e.mode)});
-  document.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{jobs=jobs.filter(j=>j.u!==b.dataset.rx);A.render()});
+  document.querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>{const u=b.dataset.rt;jobAdd(u,null,null,jobSt[u].job)});
+  document.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{jobs=jobs.filter(j=>j.u!==b.dataset.rx||!(j.gone=true));jobDrop(b.dataset.rx);A.render()});
   document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{manualU=b.dataset.rm;A.render();scrollTo(0,0)});
+  if($('#rdN'))$('#rdN').onclick=()=>nudge&&nudge();
   if($('#rdS'))$('#rdS').onclick=()=>aiBusy&&aiBusy.abort();
-  $('#rdF').onclick=()=>{full=true;A.render();scrollTo(0,0)};$('#rdL').onclick=()=>{edit=false;A.cloud.forget();A.render()};
+  $('#rdF').onclick=()=>{full=true;A.render();scrollTo(0,0)};$('#rdL').onclick=()=>{if(aiBusy)aiBusy.abort();jobClear();jobSt={};edit=false;A.cloud.forget();A.render()};
   document.querySelectorAll('#rdOut [data-pk1]').forEach(a=>a.addEventListener('click',()=>{P.out={m:P.month,us:outUs(),sent:true};saveP();setTimeout(reSimple,1500)}))}
-function jobAdd(u,files,mode){jobs.push({u,files,mode});delete jobSt[u];A.render();if(!aiBusy)jobRun()}
-async function jobRun(){let wl=null;try{wl=await navigator.wakeLock.request('screen')}catch(e){}
+/* sheets being read are kept on this phone until they are read, for a day at most: u|d the pages, u|p the place */
+let jdP=null,jobsIn=false;
+const jdb=()=>jdP||(jdP=new Promise((ok,no)=>{try{const q=indexedDB.open('sal.jobs',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}}));
+const jdDo=async(mode,fn)=>{const d=await jdb();return new Promise((ok,no)=>{const t=d.transaction('f',mode),q=fn(t.objectStore('f'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})};
+const bytes=L=>Promise.all(L.map(async f=>({name:f.name,type:f.type,data:await f.arrayBuffer()}))),asFile=x=>new File([x.data],x.name,{type:x.type});
+const jobSave=(j,all)=>j.q=(j.q||Promise.resolve()).then(()=>jobWrite(j,all));   // one after the other
+async function jobWrite(j,all){if(j.gone)return;try{
+    const d=all?{files:j.parts?null:await bytes(j.files),parts:j.parts?await Promise.all(j.parts.map(bytes)):null,text:j.text,skipped:j.skipped}:null,p={u:j.u,mode:j.mode,month:j.month,at:j.at,b:j.b,sofar:j.sofar,asked:j.asked,paused:!!j.paused};
+    if(!j.gone)await jdDo('readwrite',s=>{if(d)s.put(d,j.u+'|d');s.put(p,j.u+'|p')})}catch(e){}}
+const jobDrop=async u=>{try{await jdDo('readwrite',s=>{s.delete(u+'|d');s.delete(u+'|p')})}catch(e){}},jobClear=async()=>{jobs.forEach(j=>{j.gone=true});jobs=[];try{await jdDo('readwrite',s=>s.clear())}catch(e){}};
+const jobMake=(u,files,mode)=>{const j={u,files,mode,month:P.month,at:Date.now()};j.save=all=>jobSave(j,all);return j};
+/* opened again: what was still being read goes on by itself */
+async function jobBack(){if(jobsIn||!sampleFn||!simple()||!edit)return;jobsIn=true;
+  try{const L=(await jdDo('readonly',s=>s.getAllKeys())).filter(k=>/\|p$/.test(k));
+    for(const k of L){const u=k.slice(0,-2),p=await jdDo('readonly',s=>s.get(k)),d=await jdDo('readonly',s=>s.get(u+'|d'));
+      if(!d||!p||p.month!==P.month||Date.now()-p.at>864e5){await jobDrop(u);continue}
+      if(jobs.some(j=>j.u===u)||jobSt[u]||(aiBusy&&aiBusy.u===u))continue;
+      const j=jobMake(u,(d.files||[]).map(asFile),p.mode);Object.assign(j,{at:p.at});if(d.parts)Object.assign(j,{parts:d.parts.map(x=>x.map(asFile)),text:d.text,skipped:d.skipped,b:p.b||0,sofar:p.sofar||null,asked:p.asked});
+      if(p.paused)jobSt[u]={t:'Reading stopped before the end.',job:j};else jobs.push(j)}}catch(e){}
+  reSimple();if(jobs.length&&!aiBusy)jobRun()}
+async function jobAdd(u,files,mode,old){const j=old||jobMake(u,files,mode);delete j.paused;delete j.gone;jobs.push(j);delete jobSt[u];A.render();const kept=jobSave(j,1);if(!aiBusy)jobRun();return kept}
+async function jobRun(){let wl=null;const awake=async()=>{if(!document.hidden)try{wl=await navigator.wakeLock.request('screen')}catch(e){}};document.addEventListener('visibilitychange',awake);awake();
   while(jobs.length){const j=jobs.shift(),{u}=j,ctl=aiBusy=new AbortController();ctl.u=u;aiMsg='Preparing the files…';reSimple();
-    try{const {sofar,skipped}=await readFiles(u,j.files,j.mode==='add'&&manOn(u),t=>{aiMsg=t;const e=$('#rdP');if(e)e.textContent=t},ctl);
-      aiMode=j.mode;await applyAI(u,parseLoose(sofar));outAdd(u);if(skipped.length)jobSt[u]={t:'Not read: '+skipped.join(', '),bad:true}}
-    catch(e){jobSt[u]={t:aiErr(e).replace('tap Read with Claude again, or use copy and paste below','tap Try again'),bad:e.code!=='cancelled',files:j.files,mode:j.mode}}
+    try{const {sofar,skipped}=await readFiles(u,j.files,j.mode==='add'&&manOn(u),t=>{aiMsg=t;const e=$('#rdP');if(e)e.textContent=t},ctl,j);
+      j.gone=true;aiMode=j.mode;await applyAI(u,parseLoose(sofar));outAdd(u);await jobDrop(u);if(skipped.length)jobSt[u]={t:'Not read: '+skipped.join(', '),bad:true}}
+    catch(e){j.gone=false;j.paused=true;if(ctl.signal.aborted){j.gone=true;await jobDrop(u)}else await jobSave(j);
+      jobSt[u]={t:e.code==='interrupted'?'Reading was interrupted several times.':e.code==='cancelled'&&!ctl.signal.aborted?'Claude stopped before the end.':aiErr(e).replace('tap Read with Claude again, or use copy and paste below','tap Try again'),bad:!ctl.signal.aborted,job:j}}
     aiBusy=null;aiMode='full';aiMsg=''}
-  reSimple();if(wl)wl.release().catch(()=>{})}
+  document.removeEventListener('visibilitychange',awake);reSimple();if(wl)wl.release().catch(()=>{})}
 
 /* ---------- from the copy inside Claude to the main app: the copy cannot reach the internet, so the numbers travel in a link.
    They sit after the #, which browsers do not send to the website ---------- */
