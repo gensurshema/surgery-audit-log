@@ -277,6 +277,7 @@ details.fold>summary:focus-visible{outline:2px solid var(--ld17);outline-offset:
 .flash{animation:flash 1.4s ease-out}@keyframes flash{0%,60%{box-shadow:0 0 0 4px var(--acc)}100%{box-shadow:0 0 0 4px transparent}}
 #lock{position:fixed;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px;box-sizing:border-box;border:0;border-radius:0;background:var(--card);color:var(--ink);transform:none;overflow:auto}
 #lock .lk{max-width:320px;margin:18vh auto 0}#lock .lk>*{display:block;margin:0 0 14px}#lock input{width:100%;box-sizing:border-box;font-size:20px;background:var(--bg)}#lock #lkE{color:var(--bad);font-weight:600;min-height:20px}#lock .pri{width:100%}
+.cel{all:unset;white-space:nowrap;box-sizing:border-box;cursor:pointer;display:inline-block;min-width:30px;min-height:36px;line-height:24px;padding:5px 4px;text-align:center;border:1px solid var(--line);border-radius:8px;font-weight:600}.cel:focus-visible{outline:2px solid var(--ld17)}.slt.wd .cel{width:100%;min-width:23px;padding:5px 0;display:block}.slt.wd td:not(:first-child),.slt.wd th:not(:first-child){padding-left:1px;padding-right:1px;text-align:center}.slt.wd td.n{min-width:25px}.slt.wd td:last-child{font-weight:600}.ced::after{content:' ✎'}.cel.fx{border:2px solid var(--acc)}.cel.w{background:var(--ld8)}input.cel.celi{width:46px;border:2px solid var(--ld17);font-size:16px;cursor:text;user-select:text;-webkit-user-select:text}.slt.wd input.cel.celi{width:100%;min-width:34px;font-size:16px}.fxl{margin-top:10px;font-size:14px}.fxl .row{align-items:center;margin-top:6px}
 button.txt{all:unset;box-sizing:border-box;cursor:pointer;color:var(--ld17);font-size:14px;font-weight:600;padding:12px 0;min-height:44px}
 button.txt:focus-visible{outline:2px solid var(--ld17);outline-offset:2px;border-radius:4px}
 button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1.5px solid var(--ld17);color:var(--ld17);font:italic 600 13px/1 Georgia,serif;cursor:pointer;vertical-align:middle;position:relative;flex:none}
@@ -379,7 +380,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.32';
+const VERSION='4.33';
 
 /* ---------- storage ---------- */
 let S;
@@ -1603,7 +1604,7 @@ const attn=L=>{L=L.filter(Boolean);if(!L.length)return '';
   return `<div class="warn att"><b class="ath">${L.length} things need attention</b>${L.map(x=>`<details data-acc="att" data-k="${x.k}" ${acOpen.att===x.k?'open':''}><summary>${x.t}</summary><div class="atb">${x.h}</div></details>`).join('')}</div>`};
 addEventListener('toggle',e=>{const d=e.target;if(!d.dataset||!d.dataset.acc)return;
   if(d.open)document.querySelectorAll(`details[data-acc="${d.dataset.acc}"]`).forEach(x=>{if(x!==d)x.open=false});
-  if(d.open&&!TS){const t=d.getBoundingClientRect().top;if(t<56&&t>-innerHeight*20)scrollBy(0,t-64)}   // the one above folded away: keep the tapped heading in sight
+  if(d.open&&!TS&&!acOpen.hold){const t=d.getBoundingClientRect().top;if(t<56&&t>-innerHeight*20)scrollBy(0,t-64)}   // the one above folded away: keep the tapped heading in sight
   if(d.dataset.k){const a=d.dataset.acc;if(d.open)acOpen[a]=d.dataset.k;else if(acOpen[a]===d.dataset.k)acOpen[a]=''}},true);
 function bnRow(){
   if(joined()&&!C.token&&!S.demo)return {k:'join',t:`This phone has to join Unit ${esc(C.unit)} again.`,h:`${esc(C.err||'')} Your entries are safe here but are not being shared.<div class="row atr"><button class="pri sm" id="ndgGo">Enter the PIN</button></div>`};
@@ -2643,7 +2644,7 @@ const TOURS={
  pres:[
   {v:'pres',t:'Presenter mode',b:'It makes the department presentation from all six units, in last month\'s layout. Five steps, in order. To start, enter the presenter key, once on each phone. It is not your unit\'s master key.'},
   {v:'pres',el:'#st1>summary',t:'1. The units\' numbers',b:'Units that use the app: tap <b>Load all units</b>. Units that gave paper sheets: tap <b>Read sheets with Claude</b>, choose each unit\'s sheets, then Send to the app. Or tap <b>Type in</b> beside a unit. A corrected sheet? Do the same again: you see only what changed.'},
-  {v:'pres',el:'#st2>summary',t:'2. Check',b:'What is missing or looks wrong, unit by unit. Copy it and send it to the unit. The OPD calendar and every table, as it will be on the slides, are here too.'},
+  {v:'pres',el:'#st2>summary',t:'2. Check',b:'What is missing or looks wrong, unit by unit. Copy it and send it to the unit. The OPD calendar and every table, as it will be on the slides, are here too: tap a number, or ✎ beside a unit, to change it for the presentation.'},
   {v:'pres',el:'#st3>summary',t:'3. Earlier presentations',b:'Last month\'s final PowerPoint gives the layout. The one from the same month last year gives the numbers in brackets. This phone remembers them.'},
   {v:'pres',el:'#st4>summary',t:'4. Signed sheets',b:'Photos or PDFs of each unit\'s signed Discharge and WHO sheets. They are turned the right way up; tap one to turn it yourself.'},
   {v:'pres',el:'#st5>summary',t:'5. Make it',b:'Tap Make, read what it says, then <b>Save presentation</b>. You can make a draft before every unit is in, and make it again any time. Look through every slide before presenting.'}]};
@@ -2719,7 +2720,7 @@ function render(){setTitles();
 }
 function goBack(){
   if(editing){const b=$('#back');if(b)b.click();else{editing=null;render()}return}
-  const b=view==='bills'?$('#bBack'):view==='dups'?$('#dBack'):view==='trace'?$('#tcB'):null;
+  const b=view==='bills'?$('#bBack'):view==='dups'?$('#dBack'):view==='trace'?$('#tcB'):view==='pres'?$('#mBack'):null;
   if(b)b.click();else if(PARENT[view]){view=PARENT[view];render()}
 }
 /* the phone's own Back, asked by the Android app: undoes one thing and says true. False: nothing left to go back to, the app may close */
@@ -2801,6 +2802,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.33",["<b>Presenter: change the numbers right in the tables.</b> In step 2, tap a number, or ✎ beside a unit. Only the presentation changes; the units’ own entries stay as they are."]],
  ["4.32",["<b>Post-op bile leak</b> is now in the morbidity list, with its Clavien Dindo grade."]],
  ["4.31",["<b>Presenter: each month keeps its own units.</b> Looking at another month no longer affects the numbers of the one being presented."]],
  ["4.30",["<b>Presenter: reading sheets no longer starts over.</b> If you open another app, reading pauses and goes on from the same place when you come back."]],

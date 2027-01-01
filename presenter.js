@@ -14,7 +14,7 @@ UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 /* the presenter key is entered once on a phone. Lock asks for it again, and a new key made by the developer ends it on every phone */
 const PKL='sal.pklock',locked=()=>{try{return localStorage.getItem(PKL)==='1'}catch(e){return false}},setLock=v=>{try{v?localStorage.setItem(PKL,'1'):localStorage.removeItem(PKL)}catch(e){}},kept=()=>A.cloud.on()&&!locked();
 let edit=!!(A.cloud.copy&&A.cloud.known())||kept(),came=null,hadKey=false;
-const EDIT='[data-rd],[data-src],#pPc,#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
+const EDIT='[data-rd],[data-src],[data-ce],[data-se],[data-fu],#pPc,#pF,#pT,#pY,[data-ph],[data-man],[data-rmu],[data-ns],[data-oa],[data-ox],[data-oi],#rosB';
 const WHY='Presenter mode is view only. To load, type, add or remove anything, enter the presenter key.';
 const unlock=then=>A.cloud.ask(()=>{edit=true;setLock(false);result=null;A.render();restore();syncP();toast('Editing is on');then&&then()},WHY);
 ['click','drop','change'].forEach(ev=>document.addEventListener(ev,e=>{
@@ -31,7 +31,7 @@ let manualU=null;const openSecs=new Set(['Morbidity']);
 const manOn=u=>!!P.manual[u]&&!blank(P.manual[u]);
 const srcKey=u=>P.month+'|'+u,useSheet=u=>manOn(u)&&!(P.units[u]&&(P.src||{})[srcKey(u)]==='app');
 const AU=u=>useSheet(u)?undefined:P.units[u];   // the app entries, if they are what counts
-const RU0=u=>AU(u)?compute(P.month,AU(u)):manOn(u)?manualR(P.manual[u]):null;
+const RU0=u=>AU(u)?fixR(u,compute(P.month,AU(u))):manOn(u)?manualR(P.manual[u]):null;
 /* standard lymph node numbers: the presenter's choice changes the slide only, never the unit's entry */
 const lnKey=(u,p)=>[P.month,u,p.dx,p.caP,p.caS].map(x=>String(x||'').trim()).join('|');
 const RU=u=>{const r=RU0(u);if(r&&r.ca&&r.ca.length&&P.lnStd)r.ca=r.ca.map(p=>{const v=P.lnStd[lnKey(u,p)],m=v&&lyFor(p.dx,p.caP,p.caS);return m&&!m.ok?{...p,caS:m.n}:p});return r};
@@ -63,11 +63,11 @@ function manualR(m){
   r.pan=(m.pan||[]).filter(x=>x.ip||x.dx).map(x=>({nm:x.nm,ip:x.ip,panT:x.dx,dx:x.dx,panA:x.a,panAb:x.ab}));
   r.ca=(m.ca||[]).filter(x=>x.dx||x.p).map(x=>({nm:x.nm,dx:x.dx,caP:x.p,caY:x.y,caS:x.s}));
   A.PACKAGES.slice(1).forEach(k=>{r.pkg[k]=String(m.pkg[k]||'').split('\n').map(l=>l.trim()).filter(l=>l&&!/^(nil|none|0|-+)\.?$/i.test(l)).map(l=>{
-    l=l.replace(/^\(?\d{1,2}[).]\s+/,'');const nm=(l.match(/^(?!bill|rs\b)([^\d(]{2,60}?)\s*[-–:]+\s*(?=(rs\.?\s*)?\d|pending|await)/i)||[])[0];if(nm)l=l.slice(nm.length);const amt=(l.match(/^[^(]*?(\d[\d,]{2,})/)||[])[1],pend=!amt&&/pending|await/i.test(l),note=(l.match(/\((.*)\)/)||[])[1]||l.replace(/^[^(]*?\d[\d,]{2,}/,'').replace(/\b(bill )?(is )?pending\b/i,'').replace(/^[\s\-–:.]+/,'').trim();
+    l=l.replace(/^\(?\d{1,2}[).]\s+/,'');const nm=(l.match(/^(?!bill|rs\b)([^\d(]{2,60}?)\s*[-–:]+\s*(?=(rs\.?\s*)?\d|pending|await|\?)/i)||[])[0];if(nm)l=l.slice(nm.length);const amt=(l.match(/^[^(]*?(\d[\d,]{2,})/)||[])[1],pend=!amt&&/pending|await/i.test(l),note=(l.match(/\((.*)\)/)||[])[1]||l.replace(/^[^(]*?\d[\d,]{2,}/,'').replace(/\b(bill )?(is )?pending\b/i,'').replace(/^[\s\-–:.?]+/,'').trim();
     return {p:{bill:amt?amt.replace(/,/g,''):'',billN:note||'',pend,nm:nm?nm.replace(/[\s\-–:]+$/,''):''}}})});
   return r;
 }
-function morbRows(L){const pick=(i,f,l,opts,v)=>`<label class="f">${l}<select data-r="morb.${i}.${f}" ${f==='t'?'data-mt':''}>${opts.map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select></label>`,gp=(i,f,l,q,opts,v)=>`<div style="grid-column:1/-1">${A.gpF(f,l,q,pick(i,f,'',opts,v).replace(/^<label class="f">|<\/label>$/g,''),v)}</div>`;
+function morbRows(L){const pick=(i,f,l,opts,v)=>`<label class="f">${l}<select data-r="morb.${i}.${f}" ${f==='t'?'data-mt':''}>${(v&&!opts.includes(v)?[v,...opts]:opts).map(o=>`<option value="${esc(o)}" ${o===(v||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select></label>`,gp=(i,f,l,q,opts,v)=>`<div style="grid-column:1/-1">${A.gpF(f,l,q,pick(i,f,'',opts,v).replace(/^<label class="f">|<\/label>$/g,''),v)}</div>`;
   const row=(x,i,k,many)=>{const g=A.mgr(x.t),one=mNeed(x.t)&&mN(x)<2;return `<div class="${k?'mgr':''}">${many?`<b>${one?'Patient':'Entry'} ${k+1}</b>`:''}
     <div class="grid" style="margin-top:8px">${one?`<label class="f" style="grid-column:1/-1">Patient name (not on the slide)<input data-r="morb.${i}.nm" value="${esc(x.nm||'')}" placeholder="e.g. Ravi K"></label>`:`<label class="f" style="grid-column:1/-1">Number of patients<input type="number" inputmode="numeric" min="0" data-r="morb.${i}.n" value="${esc(x.n||'')}"></label>
     <label class="f" style="grid-column:1/-1">Patient names, one per line (not on the slide)<textarea data-r="morb.${i}.nm" rows="${Math.min(8,Math.max(2,mNm(x).length))}" placeholder="e.g. Ravi K, left arm">${esc(x.nm||'')}</textarea></label>`}${g[0]||x.cd?gp(i,'cd','Clavien-Dindo classification',g[0]===2?'':'(if any)',A.CD,x.cd):''}${g[1]||x.sh?gp(i,'sh','Southampton score',g[1]===2?'':'(wounds only)',A.SOUTH,x.sh):''}
@@ -87,17 +87,21 @@ const mCt=(L,t)=>L.filter(x=>x.t===t).reduce((a,x)=>a+mN(x),0);
 const mSum=(L,t)=>{const g=A.mgr(t),l=L.filter(x=>x.t===t),any=l.some(x=>mNm(x).length||x.cd||x.sh),miss=l.filter(x=>mN(x)&&!/clav|south|grade/i.test(x.g||'')&&((g[0]===2&&!x.cd)||(g[1]===2&&!x.sh))).length;
   return (any?esc(l.map(x=>[mNm(x).join('; '),[x.cd&&'CD '+x.cd,x.sh&&'Southampton '+x.sh].filter(Boolean).join(', ')].filter(Boolean).join(': ')).filter(Boolean).join(' · ')):'')+(miss?`${any?'<br>':''}<span class="tag w">${miss} without a grade</span>`:'')};
 const mTot=L=>String(L.filter(x=>x.t).reduce((a,x)=>a+mN(x),0)).padStart(2,'0');
+const rowsF=(m,key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="sub-item mgi"><b>Patient ${i+1}</b><div class="grid" style="margin-top:8px">${fields.map(([f,l,o,wide])=>`<label class="f mf"${wide?' style="grid-column:1/-1"':''}><span>${l}</span>${Array.isArray(o)?`<select data-r="${key}.${i}.${f}">${(x[f]&&!o.includes(x[f])?[x[f],...o]:o).map(o=>`<option value="${esc(o)}" ${o===(x[f]||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select>`:`<input data-r="${key}.${i}.${f}" placeholder="${esc(o)}" value="${esc(x[f]||'')}">`}</label>`).join('')}</div><button class="sm dan" style="margin-top:8px" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add patient</button>`;
+const SECF={mo:m=>morbRows(m.morb||[]),
+  pa:m=>rowsF(m,'pan',[['nm','Patient name (optional, shown on the slide)','e.g. Ravi K',1],['ip','IP number','8 digits'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['dx','Diagnosis','e.g. Acute pancreatitis',1],['ab','Antibiotics used and why (blank = Nil)','e.g. Piptaz 4.5 g (fever)',1]]),
+  ln:m=>rowsF(m,'ca',[['nm','Patient name (optional, shown on the slide)','e.g. Ravi K',1],['dx','Case: the cancer and its site','e.g. Carcinoma left breast',1],['p','Procedure','e.g. Left MRM',1],['y','LN yield (positive/total)','e.g. 5/24'],['s','Standard yield'+A.lyB(),'e.g. 12']]),
+  co:m=>`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b>, or <b>Name - 26685</b>. The name is only for you and the unit; the slide shows the amount. Bill not ready: <b>Pending</b>. No patients: <b>Nil</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="${esc({'Other GI surgery':'e.g. 39515 (Ileostomy closure)','Revised surgery package list':'e.g. 18000 (Right open inguinal hernioplasty)'}[k]||'none')}">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`};
 function manualView(u){
   const m=P.manual[u]=P.manual[u]||blankM();fixM(m);
   const num=(path,label,ph)=>{const [a,b]=path.split('.');return `<label class="f mf"><span>${esc(label)}</span><input type="number" inputmode="numeric" min="0" data-m="${esc(path)}" placeholder="${esc(ph||'')}" value="${esc(m[a][b]==null?'':m[a][b])}"></label>`};
   const sec=(t,inner)=>`<details class="sub-item" data-sec="${t}" ${openSecs.has(t)?'open':''}><summary><b>${t}</b></summary><div style="margin-top:8px">${inner}</div></details>`;
-  const rows=(key,fields)=>`${(m[key]||[]).map((x,i)=>`<div class="sub-item mgi"><b>Patient ${i+1}</b><div class="grid" style="margin-top:8px">${fields.map(([f,l,o,wide])=>`<label class="f mf"${wide?' style="grid-column:1/-1"':''}><span>${l}</span>${Array.isArray(o)?`<select data-r="${key}.${i}.${f}">${o.map(o=>`<option value="${esc(o)}" ${o===(x[f]||'')?'selected':''}>${esc(o||'—')}</option>`).join('')}</select>`:`<input data-r="${key}.${i}.${f}" placeholder="${esc(o)}" value="${esc(x[f]||'')}">`}</label>`).join('')}</div><button class="sm dan" style="margin-top:8px" data-rdel="${key}.${i}">Remove</button></div>`).join('')}<button class="sm" data-radd="${key}">+ Add patient</button>`;
   return `<div class="row"><button id="mBack">← ${simple()?'Sheets':'Presenter'}</button><h2 class="grow" style="margin:0">Unit ${u} · enter manually</h2></div>
   <p class="note">For a unit that gave sheets instead of an app file. Let Claude fill it, or type the counts. Type 0 for none: a section left blank shows “?” on the slide until you mark it nil. Saves as you type. When a corrected sheet comes, add it here again: you see what changed, and what you typed by hand is kept.</p>
   ${(m._c||[]).length?`<div class="warn" id="mCl"><b>Changed on two phones at once.</b> This phone’s number was kept:<ul>${m._c.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="sm" id="mClX">Checked</button></div>`:''}
   ${simple()?'':`<div class="sub-item" id="aiBox">${aiBox(u)}</div>`}
   ${blank(m)?'':(L=>L.length?`<details class="sub-item" id="mAsk" data-sec="To ask the unit" ${openSecs.has('To ask the unit')?'open':''}><summary><b>To ask Unit ${u}</b> · ${L.length}</summary>${askList(u,L)}</details>`:'')(asks(u))}
-  ${sec('Morbidity',morbRows(m.morb||[]),true)}
+  ${sec('Morbidity',SECF.mo(m))}
   ${sec('Endoscopies',`<div class="grid">${SCOPIES.map(k=>num('scopy.'+k,k)).join('')}</div>`)}
   ${sec('OT cases by classification',`<div class="grid">${OT_CLASSES.map(k=>num('ot.'+k,k)).join('')}</div>`)}
   ${sec('Minor cases, general ward &amp; OPD',`<h4 class="mh">Minor cases slide</h4><div class="grid">${num('minor.ip','IP patients')}${num('minor.op','OPD patients')}</div>
@@ -105,9 +109,9 @@ function manualView(u){
     <h4 class="mh">OPD slide</h4><div class="grid">${num('opd.days','Number of OPDs')}${num('opd.pts','OPD patients')}${num('opd.adm','Admissions')}${num('opd.gw','General ward admissions',m.gw.adm)}</div>
     <p class="note keep">Count the unit’s Sunday duty in the number of OPDs. General ward admissions follows General ward cases: type it only if the sheet gives a different number.</p>`)}
   ${sec('New resources',`<div class="grid">${RESOURCES.map(k=>num('res.'+k,k)).join('')}</div>`)}
-  ${sec('Pancreatitis',rows('pan',[['nm','Patient name (optional, shown on the slide)','e.g. Ravi K',1],['ip','IP number','8 digits'],['a','Revised Atlanta',['','Mild','Moderate','Severe']],['dx','Diagnosis','e.g. Acute pancreatitis',1],['ab','Antibiotics used and why (blank = Nil)','e.g. Piptaz 4.5 g (fever)',1]]))}
-  ${sec('Lymph node yield',rows('ca',[['nm','Patient name (optional, shown on the slide)','e.g. Ravi K',1],['dx','Case: the cancer and its site','e.g. Carcinoma left breast',1],['p','Procedure','e.g. Left MRM',1],['y','LN yield (positive/total)','e.g. 5/24'],['s','Standard yield'+A.lyB(),'e.g. 12']]))}
-  ${sec('Cost slides (general ward)',`<p class="note keep">One patient per line: amount, then a note in brackets if needed, e.g. <b>26685 (ABARK)</b>, or <b>Name - 26685</b>. The name is only for you and the unit; the slide shows the amount. Bill not ready: <b>Pending</b>. No patients: <b>Nil</b></p>${A.PACKAGES.slice(1).map(k=>`<label class="f">${esc(k)}<textarea data-pk="${esc(k)}" rows="2" placeholder="${esc({'Other GI surgery':'e.g. 39515 (Ileostomy closure)','Revised surgery package list':'e.g. 18000 (Right open inguinal hernioplasty)'}[k]||'none')}">${esc(m.pkg[k]||'')}</textarea></label>`).join('')}`)}
+  ${sec('Pancreatitis',SECF.pa(m))}
+  ${sec('Lymph node yield',SECF.ln(m))}
+  ${sec('Cost slides (general ward)',SECF.co(m))}
   ${inClaude()?`<div class="sub-item"><b>Finished here?</b> The app cannot see what is entered inside Claude until you send it.<div class="row" style="margin-top:8px">${sendBtns(u)}</div></div>`:''}
   <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button><button class="dan" id="mDel">Delete manual data for Unit ${u}</button></div>`;
 }
@@ -118,6 +122,8 @@ function bindManual(u){
   document.querySelectorAll('[data-sec]').forEach(d=>d.ontoggle=()=>{d.open?openSecs.add(d.dataset.sec):openSecs.delete(d.dataset.sec)});
   $('#mBack').onclick=$('#mDone').onclick=()=>{if(blank(m)&&!((P.sy||{})[srcKey(u)]))delete P.manual[u];saveP();syncP();manualU=null;aiFiles=[];aiMsg='';aiNotes=[];re()};
   $('#mDel').onclick=()=>A.confirmBox(`Delete everything entered manually for Unit ${u}?`,()=>{delete P.manual[u];delete aiUndo[u];saveP();result=null;syncP();manualU=null;re()});
+  bindFields(m,touch,re)}
+function bindFields(m,touch,re){
   document.querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const[a,b]=i.dataset.m.split('.');m[a][b]=i.value;touch();if(i.dataset.m==='gw.adm'){const g=document.querySelector('[data-m="opd.gw"]');if(g)g.placeholder=i.value}});
   document.querySelectorAll('[data-pk]').forEach(i=>i.oninput=()=>{m.pkg[i.dataset.pk]=i.value;touch()});
   document.querySelectorAll('[data-r]:not([data-mt])').forEach(i=>i.oninput=i.onchange=()=>{const[k,n,f]=i.dataset.r.split('.'),x=m[k][+n];x[f]=i.value;
@@ -132,6 +138,62 @@ function bindManual(u){
   document.querySelectorAll('[data-radd]').forEach(b=>b.onclick=()=>{m[b.dataset.radd].push({});touch();re()});
   document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{const[k,n]=b.dataset.rdel.split('.');m[k].splice(+n,1);touch();re()});
 }
+/* ---------- the presenter changes a table directly ----------
+   A unit entered from sheets: its own form is changed. A unit that uses the app: the change is kept apart, in P.fix, and never
+   touches the unit's entries. w is what the unit had then, so that a later change by the unit is noticed */
+const LISTS={mo:'morb',pa:'pan',ln:'ca',co:'pkg'},NUMS={en:'scopy',ot:'ot',mi:'minor',gw:'gw',op:'opd',rs:'res'},RN={'gw.adm':'gwAdm','gw.ot':'gwOt','gw.srpE':'srpE','gw.srpD':'srpD','opd.days':'opdDays','opd.pts':'opdPts','opd.adm':'adm','opd.gw':'gwOpd'};
+function fixOf(u){return (P.fix||{})[P.month+'|'+u]||{}}
+const cut=p=>[p.slice(0,p.indexOf('.')),p.slice(p.indexOf('.')+1)];
+const getN=(r,p)=>{const [a,b]=cut(p);return RN[p]?r[RN[p]]:a==='scopy'?r.scopy[b].total:r[a][b]};
+function setN(r,p,v){const [a,b]=cut(p);if(RN[p])r[RN[p]]=v;else if(a==='scopy')r.scopy[b]={...r.scopy[b],total:v};else{if(a==='ot')r.otTotal+=v-r.ot[b];r[a][b]=v}}
+function fixR(u,r){const f=fixOf(u);Object.entries(f.n||{}).forEach(([p,x])=>setN(r,p,x.v));
+  Object.values(LISTS).filter(k=>f[k]).forEach(k=>{const m=manualR({...blankM(),[k]:f[k].v});r[k==='pkg'?'pkg':k]=m[k];if(k==='morb'){r.morbNote=m.morbNote;r.mOdd=m.mOdd}});return r}
+/* a unit's own patients, written the way the form has them */
+function listOf(u,k){const r=compute(P.month,AU(u)),T=v=>String(v||'').replace(/\s*\n\s*/g,' ').trim();
+  if(k==='morb')return A.mgSort(Object.entries(slideMorb(u,r.morb))).flatMap(([t,l])=>{const nm=x=>T(x.name||(x.ip?'IP '+x.ip:''))+(t==='Other'&&T(x.note)?': '+T(x.note):'');
+    return A.mgr(t).some(Boolean)?l.map(x=>({t,n:'1',cd:x.cd||'',sh:x.sh||'',nm:nm(x)})):[{t,n:String(l.length),nm:l.map(nm).filter(Boolean).join('\n')}]});
+  if(k==='pan')return r.pan.map(p=>({ip:p.ip||'',dx:T(p.panT||p.dx),a:p.panA||'',ab:p.panAb||''}));
+  if(k==='ca')return r.ca.map(p=>({dx:T(p.dx),p:T(p.caP),y:T(p.caY),s:T(p.caS)}));
+  const o={};Object.entries(r.pkg).forEach(([q,l])=>{if(l.length)o[q]=l.map(({p})=>{const nm=T(p.name).replace(/[\d()?:–-]+/g,' ').replace(/\s+/g,' ').trim();return `${nm.length>2&&nm.length<60&&!/^(bill|rs\b|nil|none)/i.test(nm)?nm+' - ':''}${T(p.bill)||'?'}${T(p.billN)?` (${T(p.billN)})`:''}`}).join('\n')});return o}
+const sig=v=>JSON.stringify(v,(k,x)=>x===''?undefined:x);   // an empty box is the same as no box
+function saveFix(u,f){const k=P.month+'|'+u,F={...(P.fix||{})};if(f.n&&!Object.keys(f.n).length)delete f.n;if(Object.keys(f).length)F[k]=f;else delete F[k];
+  const M=[...new Set(Object.keys(F).map(x=>x.slice(0,7)))].sort().reverse().slice(0,3);Object.keys(F).forEach(x=>{if(!M.includes(x.slice(0,7)))delete F[x]});P.fix=F;result=null;saveP()}
+function putCell(u,p,v){
+  if(AU(u)){const f={...fixOf(u)},w=getN(compute(P.month,AU(u)),p);f.n={...(f.n||{})};if(v===''||+v===w)delete f.n[p];else f.n[p]={v:+v,w};saveFix(u,f);return}
+  const was=manOn(u),m=P.manual[u]=fixM(P.manual[u]||blankM());setK(m,p,v);m.updated=new Date().toISOString();if(blank(m)&&!((P.sy||{})[srcKey(u)]))delete P.manual[u];result=null;saveP();syncSoon();
+  if(!was&&manOn(u))toast(`Unit ${u} was not in yet: kept as typed in by you`)}
+/* what was changed in one table, each with a way back */
+function fixList(k,only){const L=UNITS.filter(u=>AU(u)).flatMap(u=>{const f=fixOf(u),lk=LISTS[k];
+    if(lk)return f[lk]?[{u,id:lk,t:lk==='pkg'?'bills changed':'list changed',late:sig(listOf(u,lk))!==f[lk].w&&'The unit has changed its own list since.'}]:[];
+    let r=null;return Object.entries(f.n||{}).filter(([p])=>only?p===only:cut(p)[0]===NUMS[k]).map(([p,x])=>{r=r||compute(P.month,AU(u));const now=getN(r,p);return {u,id:p,t:`${kName(p).replace(/^OT: /,'')}: <b>${x.v}</b>, the unit has ${now}`,late:now!==x.w&&`It was ${x.w} when you changed it.`}})});
+  return L.length?`<div class="fxl"><b>Changed by you, for the presentation only</b>${L.map(x=>`<div class="row"><span class="grow">Unit ${x.u}: ${x.t}${x.late?` <span class="tag w">${x.late}</span>`:''}</span><button class="sm" data-fu="${esc(x.u+'|'+x.id)}">Undo</button></div>`).join('')}</div>`:''}
+const fixN=k=>UNITS.filter(u=>AU(u)).reduce((a,u)=>{const f=fixOf(u);return a+(LISTS[k]?(f[LISTS[k]]?1:0):Object.keys(f.n||{}).filter(p=>cut(p)[0]===NUMS[k]).length)},0);
+const cel=(q,v,w)=>{const [u,p]=[q.slice(0,q.indexOf('|')),q.slice(q.indexOf('|')+1)];return `<button type="button" class="cel ${AU(u)&&(fixOf(u).n||{})[p]?'fx':''} ${w?'w':''}" data-ce="${esc(q)}" data-v="${v}" aria-label="Unit ${u}, ${esc(kName(p))}: ${v==='?'?'not given':v}. Change">${v}</button>`};
+/* one unit's list, opened from its table */
+let secE=null,stT=0;
+const still=()=>{A.acOpen.hold=true;clearTimeout(stT);stT=setTimeout(()=>{A.acOpen.hold=false},300)};   // drawn again with the same parts open: the page does not move
+function secOpen(u,k){const key=LISTS[k];if(AU(u)){const own=listOf(u,key),f=fixOf(u)[key];secE={u,k,key,w:sig(own),m:{...blankM(),[key]:JSON.parse(JSON.stringify(f?f.v:own))}}}else{P.manual[u]=fixM(P.manual[u]||blankM());secE={u,k,key}}
+  secE.y=scrollY;A.acOpen.mg='';A.render();scrollTo(0,0)}
+function secView(){const {u,k,key}=secE,m=secE.m||fixM(P.manual[u]=P.manual[u]||blankM()),t=k==='co'?'Cost slides':SECN[k],nil=!secE.m&&(k==='co'?costG().filter(g=>g.ks.every(q=>!String(m.pkg[q]||'').trim()&&!m.nil[q])).map(g=>g.k):SECB[k](m)&&!m.nil[k]?[k]:[]);
+  return `<div class="row"><button id="mBack">← Tables</button><h2 class="grow" style="margin:0">Unit ${u} · ${t}</h2></div>
+  <p class="note keep">${secE.m?`Changes only the presentation. Unit ${u}’s own entries stay as they are.`:'Saves as you type.'}</p>
+  ${SECF[k](m)}
+  ${nil&&nil.length?`<p><button class="sm" data-nil="${esc(u+'|'+nil.join('~'))}">${k==='co'?'Mark the empty ones as nil':'None: mark as nil'}</button></p>`:''}
+  <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button>${secE.m&&fixOf(u)[key]?`<button data-fu="${u}|${key}">Undo my changes</button>`:''}</div>`}
+function bindSec(){const {u,key,w}=secE,app=secE.m,m=app||P.manual[u],re=()=>A.render();bindAsk(re);
+  const touch=()=>{if(!app){m.updated=new Date().toISOString();saveP();result=null;syncSoon();return}
+    const f={...fixOf(u)},v=JSON.parse(JSON.stringify(m[key]));if(key==='pkg')Object.keys(v).forEach(q=>{if(!String(v[q]).trim())delete v[q]});if(sig(v)===w)delete f[key];else f[key]={v,w};saveFix(u,f)};
+  bindFields(m,touch,re);$('#mBack').onclick=$('#mDone').onclick=()=>{const y=secE.y;secE=null;if(!app&&blank(m)&&!((P.sy||{})[srcKey(u)]))delete P.manual[u];saveP();if(!app)syncP();still();re();scrollTo(0,y)}}
+function bindTables(re){let t=0,dirty=false;
+  const keepX=()=>{const X=[...document.querySelectorAll('#pSl .scroll,#pOpd .scroll')].map(e=>e.scrollLeft),y=scrollY;still();re();document.querySelectorAll('#pSl .scroll,#pOpd .scroll').forEach((e,i)=>{e.scrollLeft=X[i]||0});scrollTo(0,y)};
+  document.querySelectorAll('[data-fu]').forEach(b=>b.onclick=()=>{const q=b.dataset.fu,u=q.slice(0,q.indexOf('|')),id=q.slice(q.indexOf('|')+1),f={...fixOf(u)};if(id.includes('.')){f.n={...f.n};delete f.n[id]}else delete f[id];saveFix(u,f);toast('Undone');if(secE){const y=secE.y,k=secE.k;secE=null;secOpen(u,k);secE.y=y}else keepX()});
+  document.querySelectorAll('[data-se]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [u,k]=b.dataset.se.split('|');secOpen(u,k)});
+  /* a tapped number becomes a box. The page is drawn again only when no box is open, so going from one number to the next just works */
+  document.querySelectorAll('[data-ce]').forEach(b=>b.onclick=()=>{const q=b.dataset.ce,old=b.dataset.v==='?'?'':b.dataset.v,i=document.createElement('input');let done=false;
+    Object.assign(i,{type:'text',inputMode:'numeric',maxLength:5,className:'cel celi',value:old,enterKeyHint:'done'});i.setAttribute('aria-label',b.getAttribute('aria-label'));clearTimeout(t);b.replaceWith(i);i.focus();i.select();
+    const end=ok=>{if(done)return;done=true;const v=i.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');if(ok&&v!==old){putCell(q.slice(0,q.indexOf('|')),q.slice(q.indexOf('|')+1),v);b.textContent=v||'…';b.dataset.v=v||'?';dirty=true}
+      i.replaceWith(b);clearTimeout(t);if(dirty)t=setTimeout(()=>{if($('#pSl')&&!document.querySelector('.celi,dialog[open]'))keepX()},350)};
+    i.onblur=()=>end(true);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.stopPropagation();end(false)}}})}
 /* ---------- read a unit's sheets with Claude ---------- */
 const CLAUDE_APP='https://claude.ai/artifact/3iKmuuzPb2mhcPEnemFhHg';
 let sampleFn,maxImg=0,aiFiles=[],aiBusy=null,aiMsg='',aiNotes=[],aiUndo={};
@@ -557,7 +619,7 @@ async function syncRun(){const mon=P.month;P.sy=P.sy||{};let G;
       S=P.sy[k]={rev:j.rev,was:now};saveP();break}}
   Object.keys(P.sy).filter(k=>k.slice(0,7)<prevMonth(prevMonth(mon))).forEach(k=>delete P.sy[k]);saveP();
   if(ch){result=null;const a=document.activeElement;if($('#pM')&&!document.querySelector('dialog[open]')&&!(a&&a.closest&&a.closest('#app')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))A.render()}
-  function set(u,x){const m=P.manual[u];if(!x){if(m&&manualU!==u)delete P.manual[u];else if(m){Object.keys(m).forEach(k=>delete m[k]);fixM(m)}return}
+  function set(u,x){const m=P.manual[u];if(!x){if(m&&manualU!==u&&!(secE&&secE.u===u))delete P.manual[u];else if(m){Object.keys(m).forEach(k=>delete m[k]);fixM(m)}return}
     if(m){Object.keys(m).forEach(k=>delete m[k]);Object.assign(m,JSON.parse(JSON.stringify(x)));fixM(m)}else P.manual[u]=fixM(JSON.parse(JSON.stringify(x)))}}
 /* two phones changed the same unit: each number changed on one phone is taken. Changed on both: this phone's stays, and it says so */
 function merge(was,mine,theirs){const B=was?flat(was):{},L=flat(mine),R=flat(theirs),m=JSON.parse(JSON.stringify(theirs)),c=[];fixM(m);
@@ -614,7 +676,7 @@ function bindAsk(re){const go=(u,f)=>{const m=fixM(P.manual[u]);f(m);m.updated=n
 /* ---------- checks ---------- */
 function checks(u){
   const D=AU(u);if(!D)return manOn(u)?{r:manualR(P.manual[u]),L:[['info','Entered by the presenter from the unit\'s sheets'],...asks(u)]}:null;
-  const m=P.month,im=d=>ym(d)===m,r=compute(m,D),L=[];
+  const m=P.month,im=d=>ym(d)===m,r=fixR(u,compute(m,D)),L=[];
   const who=p=>`${p.name||'?'} (${p.ip||'no IP'})`;
   if(D.month!==m)L.push(['bad',`This file is for ${mLabel(D.month)}, not ${mLabel(m)}`]);
   if(!D.signedBy)L.push(['warn','Not signed off by a PG']);
@@ -644,8 +706,9 @@ const over=()=>P.month<ym(A.today());   // the month is finished
 function opdRow(u){const D=AU(u),M=manOn(u)&&P.manual[u],pl=A.opdPlan(u,P.month),L=[],W=l=>l.map(A.fmtW).join(', ');
   if(D){const E=(D.opd||[]).filter(x=>ym(x.date)===P.month&&!x.off),has=E.filter(A.opdHas),du=A.sunDuty({...D,unit:u},P.month),sun=du.act,miss=A.opdMiss({...D,unit:u},P.month);
     const odd=has.filter(x=>A.wdOf(x.date)!==0&&!pl.fixed.includes(x.date)).map(x=>x.date),dup=[...new Set(has.filter((x,i)=>has.findIndex(y=>y.date===x.date)!==i).map(x=>x.date))];
-    if(miss.length)L.push(`OPD: no number for ${W(miss)}`);if(odd.length)L.push(`OPD: ${W(odd)} entered, but the unit's day is ${pl.wd}`);if(dup.length)L.push(`OPD: ${W(dup)} entered twice`);if(sun.length>1)L.push(`OPD: more than one Sunday duty (${W(sun)})`);const gone=!!pl.sun&&!du.days.includes(pl.sun);
-    return {u,pl,sun,sw:du.sw,gone,days:has.length,past:has.filter(x=>over()||x.date<A.today()).length,pts:has.reduce((a,x)=>a+(+x.n||0),0),L}}
+    if(miss.length)L.push(`OPD: no number for ${W(miss)}`);if(odd.length)L.push(`OPD: ${W(odd)} entered, but the unit's day is ${pl.wd}`);if(dup.length)L.push(`OPD: ${W(dup)} entered twice`);if(sun.length>1)L.push(`OPD: more than one Sunday duty (${W(sun)})`);const gone=!!pl.sun&&!du.days.includes(pl.sun),fx=fixOf(u).n||{},fd=fx['opd.days'],fp=fx['opd.pts'];
+    if(fd){L.length=0;const want=pl.fixed.length+(pl.sun?1:0);if(over()&&fd.v!==want)L.push(`OPD: ${fd.v} days typed by you, but the month has ${want} for this unit`)}
+    return {u,pl,sun,sw:du.sw,gone,days:fd?fd.v:has.length,past:fd?fd.v:has.filter(x=>over()||x.date<A.today()).length,pts:fp?fp.v:has.reduce((a,x)=>a+(+x.n||0),0),L}}
   if(M){const n=nv(M.opd.days),on=pl.sun,want=pl.fixed.length+(on?1:0);
     if(over()&&n!==want)L.push(`OPD: ${n} days typed, but ${pl.fixed.length} ${pl.wd}s${on?` and ${A.fmtW(on)}`:', with no Sunday,'} make ${want}`);
     return {u,pl,sun:on?[on]:[],hand:true,gone:false,days:n,past:n,pts:nv(M.opd.pts),L}}
@@ -701,7 +764,8 @@ function opdBox(){const t=opdTally(),bad=t.L.length;if(t.none.length===6)return 
     ${opdCal(t)}
     <p><button class="txt" id="rosB">Change the Sunday roster</button></p>
     <div class="scroll"><table class="slt"><thead><tr><th>Unit</th><th>OPD day</th><th class="n">In month</th><th>Sunday</th><th class="n">Entered</th></tr></thead><tbody>
-    ${t.T.map(x=>`<tr><td><b>${x.u}</b></td><td>${x.pl.wd}</td><td class="n">${x.pl.fixed.length}</td><td>${x.sun.length?x.sun.map(d=>A.fmtW(d).slice(4)).join(', '):x.days===null||(x.pl.sun&&!x.gone)?(x.pl.sun?A.fmtW(x.pl.sun).slice(4):'–'):'–'}</td><td class="n">${x.days===null?'?':x.L.length?`<span class="tag w">${x.days}</span>`:x.days}</td></tr>`).join('')}</tbody></table></div>
+    ${t.T.map(x=>`<tr><td><b>${x.u}</b></td><td>${x.pl.wd}</td><td class="n">${x.pl.fixed.length}</td><td>${x.sun.length?x.sun.map(d=>A.fmtW(d).slice(4)).join(', '):x.days===null||(x.pl.sun&&!x.gone)?(x.pl.sun?A.fmtW(x.pl.sun).slice(4):'–'):'–'}</td><td class="n">${cel(x.u+'|opd.days',x.days===null?'?':x.days,x.L.length)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note keep">Tap a number under Entered to change it.</p>${fixList('op','opd.days')}
     </details>`}
 /* one row open at a time: the one last opened, else the first that needs attention */
 let chkSeen=false;
@@ -718,25 +782,27 @@ function slideTables(){const R={};UNITS.forEach(u=>R[u]=RU(u));const has1=UNITS.
   const pv=(n,k)=>tpl||lyInfo?`${n} (${lyOf(k)})`:n,cols=(L,p,f)=>L.map(([k,lab])=>[lab,...UNITS.map(u=>okS(R[u],p==='c'?'ot':'en')?pv(f(R[u],k),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|${u}`):'?'),pv(tot(r=>f(r,k)),`${p}|${k==='T'?'T':p==='c'?norm(k):k}|T`)]);
   const rows=(fs,k)=>[...UNITS.map(u=>[u,...fs.map(f=>val(u,f,k))]),['Total',...fs.map(tot)]],num=n=>n===1?'1':String(n),uh=['Unit'];
   const inc=usgIn()&&(usgN().length||tplUsg),RS=RESOURCES.filter(k=>k!==USG||inc),pn=(r,ks)=>ks.reduce((a,k)=>a+(r.pkg[k]||[]).length,0);
+  const by=L=>(r,c)=>UNITS[r]&&L[c-1]&&UNITS[r]+'|'+L[c-1];
   const T=[{k:'mo',t:'Morbidity',n:tot(morbN),head:['Unit','Morbidities','Total'],rows:UNITS.map(u=>[u,okS(R[u],'mo')?morbLines(u,R[u]).filter(Boolean).join('\n')||'NIL':'?',val(u,morbN,'mo')])},
-    {k:'en',t:'Endoscopies',n:tot(r=>SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0)),head:['',...UNITS,'Total'],rows:cols([...SCOPIES.map(s=>[s,s]),['T','Total']],'e',(r,k)=>k==='T'?SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0):r.scopy[k].total)},
-    {k:'ot',t:'OT cases by classification',n:tot(r=>r.otTotal-r.otUnclassified),head:['',...UNITS,'Total'],rows:cols([...OT_CLASSES.map(c=>[c,c]),['T','Total']],'c',(r,k)=>k==='T'?r.otTotal-r.otUnclassified:r.ot[k])},
-    {k:'mi',t:'Minor cases',n:tot(r=>r.minor.ip+r.minor.op),head:[...uh,'IP patients','OPD patients','Total'],rows:rows([r=>r.minor.ip,r=>r.minor.op,r=>r.minor.ip+r.minor.op],'mi')},
-    {k:'gw',t:'General ward cases',n:tot(r=>r.gwAdm),head:[...uh,'General ward cases','OT cases','Eligible for SRP','SRP done'],rows:rows([r=>r.gwAdm,r=>r.gwOt,r=>r.srpE,r=>r.srpD],'gw')},
-    {k:'op',t:'OPD and admissions',n:tot(r=>r.opdPts),head:[...uh,'OPD days','OPD patients','Admissions','General ward admissions'],rows:rows([r=>r.opdDays,r=>r.opdPts,r=>r.adm,r=>r.gwOpd],'op')},
+    {k:'en',t:'Endoscopies',n:tot(r=>SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0)),head:['',...UNITS,'Total'],rows:cols([...SCOPIES.map(s=>[s,s]),['T','Total']],'e',(r,k)=>k==='T'?SCOPIES.reduce((a,s)=>a+r.scopy[s].total,0):r.scopy[k].total),p:(r,c)=>SCOPIES[r]&&c>0&&c<7&&UNITS[c-1]+'|scopy.'+SCOPIES[r]},
+    {k:'ot',t:'OT cases by classification',n:tot(r=>r.otTotal-r.otUnclassified),head:['',...UNITS,'Total'],rows:cols([...OT_CLASSES.map(c=>[c,c]),['T','Total']],'c',(r,k)=>k==='T'?r.otTotal-r.otUnclassified:r.ot[k]),p:(r,c)=>OT_CLASSES[r]&&c>0&&c<7&&UNITS[c-1]+'|ot.'+OT_CLASSES[r]},
+    {k:'mi',t:'Minor cases',n:tot(r=>r.minor.ip+r.minor.op),head:[...uh,'IP patients','OPD patients','Total'],rows:rows([r=>r.minor.ip,r=>r.minor.op,r=>r.minor.ip+r.minor.op],'mi'),p:by(['minor.ip','minor.op'])},
+    {k:'gw',t:'General ward cases',n:tot(r=>r.gwAdm),head:[...uh,'General ward cases','OT cases','Eligible for SRP','SRP done'],rows:rows([r=>r.gwAdm,r=>r.gwOt,r=>r.srpE,r=>r.srpD],'gw'),p:by(['gw.adm','gw.ot','gw.srpE','gw.srpD'])},
+    {k:'op',t:'OPD and admissions',n:tot(r=>r.opdPts),head:[...uh,'OPD days','OPD patients','Admissions','General ward admissions'],rows:rows([r=>r.opdDays,r=>r.opdPts,r=>r.adm,r=>r.gwOpd],'op'),p:by(['opd.days','opd.pts','opd.adm','opd.gw'])},
     {k:'pa',t:'Antibiotics in acute pancreatitis',n:tot(r=>r.pan.length),head:['Unit','Case','Revised Atlanta','Antibiotics'],rows:UNITS.map(u=>{const p=okS(R[u],'pa')&&R[u].pan;return [u,...(!p?['?','?','?']:!p.length?['Nil','Nil','Nil']:[numbered(p.map(panCase)),numbered(p.map(x=>x.panA||'-')),numbered(p.map(x=>x.panAb||'Nil'))])]})},
     {k:'ln',t:'Lymph node yield',n:tot(r=>r.ca.length),head:['Unit','Case','Procedure','LN yield','Standard'],rows:UNITS.map(u=>{const c=okS(R[u],'ln')&&R[u].ca;return [u,...['dx','caP','caY','caS'].map(k=>!c?'?':!c.length?'Nil':k==='dx'&&!lnCases(c)?c.length:numbered(k==='dx'?lnCases(c):c.map(x=>x[k]||'-')))]})},
-    {k:'rs',t:'New resources',n:tot(r=>RS.reduce((a,k)=>a+r.res[k],0)),head:[...uh,...RS,'Total'],rows:rows([...RS.map(k=>r=>r.res[k]),r=>RS.reduce((a,k)=>a+r.res[k],0)],'rs')}];
+    {k:'rs',t:'New resources',n:tot(r=>RS.reduce((a,k)=>a+r.res[k],0)),head:[...uh,...RS,'Total'],rows:rows([...RS.map(k=>r=>r.res[k]),r=>RS.reduce((a,k)=>a+r.res[k],0)],'rs'),p:by(RS.map(k=>'res.'+k))}];
   const cost=PKMAP.map(([,ks])=>({t:ks[0].replace(/ –.*/,''),n:tot(r=>pn(r,ks)),head:['Unit','Patients',...(ks.length===2?['Unilateral','Bilateral']:['Cost'])],rows:UNITS.map(u=>{if(!okS(R[u],ks[0]))return [u,'?',...ks.map(()=>'?')];const l=ks.map(k=>R[u].pkg[k]||[]);return [u,pn(R[u],ks)||'Nil',...l.map(costLines)]})}));
   T.splice(8,0,{k:'co',t:'Cost slides',n:cost.reduce((a,x)=>a+x.n,0),sub:cost});return T}
 /* the patients behind the morbidity slides, unit by unit */
 function morbNames(){const L=UNITS.map(u=>[u,RU(u)]).filter(([u,r])=>r&&Object.values(r.morb).flat().some(x=>x.name));
   return L.length?`<h4 class="mh">Patient names (not on the slides)</h4>${L.map(([u,r])=>`<details class="sub-item" data-acc="mn" data-k="${u}" ${A.acOpen.mn===u?'open':''}><summary><b>Unit ${u}</b> · ${Object.values(r.morb).flat().length}</summary>${A.mgWho(Object.entries(slideMorb(u,r.morb)))}</details>`).join('')}`:''}
 let tplUsg=false;
-function slidesBox(){const tb=x=>`<div class="scroll"><table class="slt ${x.head.length===8&&!x.head[0]?'wd':''}"><thead><tr>${x.head.map((h,i)=>`<th class="${x.rows.every(r=>/^\d+( \((\d+|\?)\))?$|^\?$/.test(String(r[i])))?'n':''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${r.map(c=>`<td class="${/^\d+( \((\d+|\?)\))?$|^\?$/.test(String(c))?'n':''}">${esc(x.head.length>7?String(c).replace(' (','\n('):String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function slidesBox(){const tb=x=>`<div class="scroll"><table class="slt ${x.head.length===8&&!x.head[0]?'wd':''}"><thead><tr>${x.head.map((h,i)=>`<th class="${x.rows.every(r=>/^\d+( \((\d+|\?)\))?$|^\?$/.test(String(r[i])))?'n':''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.rows.map((r,ri)=>`<tr ${LISTS[x.k]?`class="arw" data-se="${r[0]}|${x.k}"`:''}>${r.map((c,ci)=>{const q=x.p&&x.p(ri,ci),s=x.head.length>7?String(c).replace(' (','\n('):String(c),h=q&&/^(\d+|\?)([\s\S]*)$/.exec(s);return `<td class="${/^\d+( \((\d+|\?)\))?$|^\?$/.test(String(c))?'n':''}">${h?cel(q,h[1])+(h[2].trim()?' '+esc(h[2].trim()):''):LISTS[x.k]&&!ci?`<button type="button" class="cel ced" aria-label="Change Unit ${r[0]}">${r[0]}</button>`:esc(s)}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
   const issue={op:opdTally().L.length};
-  return `<div id="pSl">${slideTables().map(x=>`<details class="sub-item" data-acc="sl" data-k="${x.k}" ${A.acOpen.sl===x.k?'open':''}><summary><b>${x.t}</b> · ${x.n}${issue[x.k]?' <span class="tag w">OPD days to check</span>':''}</summary>
-    ${x.sub?(x.sub.filter(c=>c.n).map(c=>`<h4>${esc(c.t)} · ${c.n}</h4>${tb({...c,rows:c.rows.filter(r=>r[1]!=='Nil')})}`).join('')||'<p>Nil</p>')+(x.sub.some(c=>!c.n)?`<p class="note keep"><b>None in any unit so far:</b> ${x.sub.filter(c=>!c.n).map(c=>esc(c.t)).join(', ')}</p>`:''):tb(x)}
+  return `<div id="pSl">${slideTables().map(x=>`<details class="sub-item" data-acc="sl" data-k="${x.k}" ${A.acOpen.sl===x.k?'open':''}><summary><b>${x.t}</b> · ${x.n}${issue[x.k]?' <span class="tag w">OPD days to check</span>':''}${fixN(x.k)?` <span class="tag">${fixN(x.k)} changed by you</span>`:''}</summary>
+    ${x.sub?(x.sub.filter(c=>c.n).map(c=>`<h4>${esc(c.t)} · ${c.n}</h4>${tb({...c,k:'co',rows:c.rows.filter(r=>r[1]!=='Nil')})}`).join('')||'<p>Nil</p>')+(x.sub.some(c=>!c.n)?`<p class="note keep"><b>None in any unit so far:</b> ${x.sub.filter(c=>!c.n).map(c=>esc(c.t)).join(', ')}</p>`:'')+`<p class="note keep">Change the bills of a unit:</p><div class="row">${UNITS.map(u=>`<button class="sm" data-se="${u}|co">${u} ✎</button>`).join('')}</div>`:tb(x)}
+    ${fixList(x.k)}
     ${x.k==='mo'?morbNames():''}
     ${x.k==='rs'&&usgN().length&&(P.usg||{})[P.month]===undefined?'<p class="note keep">You will be asked whether to include Intra op USG before the presentation is made.</p>':''}</details>`).join('')}</div>`}
 
@@ -814,6 +880,7 @@ function view(){
   document.body.classList.toggle('cc',simple());if(simple())return manualU&&edit?manualView(manualU):simpleView();
   if(A.cloud.on())hadKey=true;else if(hadKey&&!A.cloud.copy){edit=false;hadKey=false}   // the key was changed: this phone has to enter the new one
   if(manualU&&!edit)manualU=null;
+  if(secE&&(!edit||!UNITS.includes(secE.u)))secE=null;if(secE)return secView();
   if(manualU)return manualView(manualU);
   const loaded=UNITS.filter(has);chkSeen=false;
   const C={};loaded.forEach(u=>C[u]=checks(u));
@@ -854,7 +921,7 @@ function view(){
   <div class="scroll"><table><thead><tr><th></th>${loaded.map(u=>`<th class="n">${u}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
   ${[['Morbidities',morbN],['OT cases',r=>r.otTotal],['Scopies',scN],['Minor cases',r=>r.minor.ip+r.minor.op],['Admissions on OPD days',r=>r.adm],['Discharges',r=>r.dis.length]].map(([l,f])=>`<tr><td>${l}</td>${loaded.map(u=>`<td class="n">${f(C[u].r)}</td>`).join('')}<td class="n"><b>${sum(f)}</b></td></tr>`).join('')}
   </tbody></table></div>
-  <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it.${lyInfo?` ${esc(mLabel(lastYear(P.month)))} is in brackets.`:` Load the ${esc(mLabel(lastYear(P.month)))} presentation in step 3 to see its numbers in brackets.`}</p>
+  <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it. <b>Tap a number, or ✎ beside a unit, to change it.</b>${lyInfo?` ${esc(mLabel(lastYear(P.month)))} is in brackets.`:` Load the ${esc(mLabel(lastYear(P.month)))} presentation in step 3 to see its numbers in brackets.`}</p>
   ${slidesBox()}</details>`:'<p>First add at least one unit in step 1.</p>',loaded.length?'last month’s presentation':'')}
 
   ${step(3,'Add two earlier presentations',tpl?`${esc(mLabel(prevMonth(P.month)))} added${lyInfo?'':' · last year’s not added'}`:`${esc(mLabel(prevMonth(P.month)))} is needed`,!!(tpl&&lyInfo),`
@@ -884,6 +951,7 @@ function view(){
 function bind(){
   bindSend();
   if(edit)restore();if(Date.now()-syAt>45000&&!syOn)syncP();
+  if(secE&&!simple()){bindSec();bindTables(()=>A.render());return}
   if(manualU){bindManual(manualU);bindAI(manualU);return}
   if(simple()){bindSimple();return}
   if($('#rdB'))$('#rdB').onclick=()=>{full=false;re();scrollTo(0,0)};
@@ -916,6 +984,7 @@ function bind(){
   document.querySelectorAll('[data-ns]').forEach(b=>b.onclick=()=>{P.notSame=[...(P.notSame||[]),b.dataset.ns];saveP();re();toast('Hidden')});
   if($('#pSameC'))$('#pSameC').onclick=async()=>{const t=`Audit ${mLabel(P.month)}: please check these\n`+pairs().map((x,i)=>`${i+1}. ${pairLine(x)}`).join('\n');try{await navigator.clipboard.writeText(t);toast('Copied – paste it in WhatsApp')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
   bindAsk(re);
+  bindTables(re);
   $('#pT').onchange=e=>{const f=e.target.files[0];if(f)loadT(f)};
   $('#pY').onchange=e=>{const f=e.target.files[0];if(f)loadY(f)};
   document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');picsOf(i.files).then(L=>{photos[u][k]=L;keep(u+'|'+k,L);result=null;re()})});
