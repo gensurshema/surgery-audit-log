@@ -356,13 +356,14 @@ const SCOPIES=['UGI scopy','Colonoscopy','Sigmoidoscopy'];
 const morbNorm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const MORB_AKA=(()=>{const o={ssi:'Surgical site infection',pe:'Pulmonary embolism'},A=(t,...l)=>l.forEach(x=>o[x]=t);
   A('Anastomotic leak','anastomosis leak','anastomotic leakage','anastamotic leak','anastomatic leak');
+  A('Post-op bile leak','bile leak','biliary leak','postoperative bile leak','post operative bile leak','post op biliary leak','postop bile leak','bile leakage');
   A('Central line catheter infection','central line infection','central venous catheter infection','central line associated blood stream infection','central line associated bloodstream infection','clabsi','crbsi');
   A('Adhesive small bowel obstruction (subacute)','subacute adhesive small bowel obstruction','adhesive subacute small bowel obstruction');return o})();
 /* a typed name that is already in the list: use the list's own */
 const morbKnown=t=>{const n=morbNorm(t),o=MORB_AKA[n];return o||MORB.find(x=>x!=='Other'&&morbNorm(x)===n)||''};
-const MORB=['Superficial thrombophlebitis','Surgical site infection','Wound dehiscence','Seroma','Anastomotic leak','Central line catheter infection','Adhesive small bowel obstruction (subacute)','Pulmonary embolism','Intra-op change of plan','Re-exploration','Readmission','Death','Other'];
+const MORB=['Superficial thrombophlebitis','Surgical site infection','Wound dehiscence','Seroma','Anastomotic leak','Post-op bile leak','Central line catheter infection','Adhesive small bowel obstruction (subacute)','Pulmonary embolism','Intra-op change of plan','Re-exploration','Readmission','Death','Other'];
 /* which classifications a morbidity has, as in the department's presentations: 2 = needed, 1 = if given, 0 = just a number */
-const MGR={'Surgical site infection':[2,2],'Wound dehiscence':[2,2],'Seroma':[2,0],'Anastomotic leak':[2,0],'Re-exploration':[1,0],'Other':[1,1]},mgr=t=>MGR[t]||(MORB.includes(t)?[0,0]:MGR.Other);
+const MGR={'Surgical site infection':[2,2],'Wound dehiscence':[2,2],'Seroma':[2,0],'Anastomotic leak':[2,0],'Post-op bile leak':[2,0],'Re-exploration':[1,0],'Other':[1,1]},mgr=t=>MGR[t]||(MORB.includes(t)?[0,0]:MGR.Other);
 /* an entry saved as Other before its name was in the list counts under that name; the entry itself is not touched */
 const mType=x=>x.type==='Other'&&morbKnown(x.note)||x.type;
 const mgMiss=m=>{const g=mgr(mType(m));return (g[0]===2&&!m.cd)||(g[1]===2&&!m.sh)};
@@ -378,7 +379,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.31';
+const VERSION='4.32';
 
 /* ---------- storage ---------- */
 let S;
@@ -2800,6 +2801,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.32",["<b>Post-op bile leak</b> is now in the morbidity list, with its Clavien Dindo grade."]],
  ["4.31",["<b>Presenter: each month keeps its own units.</b> Looking at another month no longer affects the numbers of the one being presented."]],
  ["4.30",["<b>Presenter: reading sheets no longer starts over.</b> If you open another app, reading pauses and goes on from the same place when you come back."]],
  ["4.29",["<b>Presenter key: once on each phone.</b> The app remembers it. Tap Lock at the end of presenter mode if someone else will use the phone."]],
