@@ -158,42 +158,61 @@ function listOf(u,k){const r=compute(P.month,AU(u)),T=v=>String(v||'').replace(/
 const sig=v=>JSON.stringify(v,(k,x)=>x===''?undefined:x);   // an empty box is the same as no box
 function saveFix(u,f){const k=P.month+'|'+u,F={...(P.fix||{})};if(f.n&&!Object.keys(f.n).length)delete f.n;if(Object.keys(f).length)F[k]=f;else delete F[k];
   const M=[...new Set(Object.keys(F).map(x=>x.slice(0,7)))].sort().reverse().slice(0,3);Object.keys(F).forEach(x=>{if(!M.includes(x.slice(0,7)))delete F[x]});P.fix=F;result=null;saveP()}
+/* the same for a unit typed in from sheets: what each box held before, box by box. Offered only while the box still holds what was typed here,
+   so a corrected sheet or another phone is never overwritten */
+const undK=u=>P.month+'|'+u;
+function undLog(u,b){const a=flat(P.manual[u]||{}),F={...(P.und||{})},e={...(F[undK(u)]||{})};
+  new Set([...Object.keys(a),...Object.keys(b)]).forEach(k=>{const v=a[k]||'',w=b[k]||'';if(v===w)return;const o=e[k]&&e[k].v===w?e[k].w:w;delete e[k];if(o!==v)e[k]={v,w:o}});
+  if(Object.keys(e).length)F[undK(u)]=e;else delete F[undK(u)];
+  const M=[...new Set(Object.keys(F).map(x=>x.slice(0,7)))].sort().reverse().slice(0,3);Object.keys(F).forEach(x=>{if(!M.includes(x.slice(0,7)))delete F[x]});P.und=F;if(secE&&secE.u===u)secE.b=a}
+const nilOf=k=>k==='co'?costG().map(g=>'nil.'+g.k):['nil.'+k];
+function undOf(u,k){if(AU(u))return [];const e=(P.und||{})[undK(u)];if(!e)return [];const a=flat(P.manual[u]||{}),N=nilOf(k),K=LISTS[k]||NUMS[k];
+  return Object.entries(e).filter(([p,x])=>(a[p]||'')===x.v&&(p===K||p.startsWith(K+'.')||N.includes(p)))}
+function undo(u,k,id){const m=P.manual[u]=fixM(P.manual[u]||blankM()),e={...P.und[undK(u)]};undOf(u,k).filter(([p])=>LISTS[k]||p===id).forEach(([p,x])=>{setK(m,p,x.w);delete e[p]});
+  P.und={...P.und,[undK(u)]:e};if(!Object.keys(e).length)delete P.und[undK(u)];m.updated=new Date().toISOString();if(blank(m)&&!((P.sy||{})[srcKey(u)])&&!secE)delete P.manual[u];result=null;saveP();syncSoon()}
 function putCell(u,p,v){
   if(AU(u)){const f={...fixOf(u)},w=getN(compute(P.month,AU(u)),p);f.n={...(f.n||{})};if(v===''||+v===w)delete f.n[p];else f.n[p]={v:+v,w};saveFix(u,f);return}
-  const was=manOn(u),m=P.manual[u]=fixM(P.manual[u]||blankM());setK(m,p,v);m.updated=new Date().toISOString();if(blank(m)&&!((P.sy||{})[srcKey(u)]))delete P.manual[u];result=null;saveP();syncSoon();
+  const was=manOn(u),m=P.manual[u]=fixM(P.manual[u]||blankM()),b0=flat(m);setK(m,p,v);undLog(u,b0);m.updated=new Date().toISOString();if(blank(m)&&!((P.sy||{})[srcKey(u)]))delete P.manual[u];result=null;saveP();syncSoon();
   if(!was&&manOn(u))toast(`Unit ${u} was not in yet: kept as typed in by you`)}
 /* what was changed in one table, each with a way back */
-function fixList(k,only){const L=UNITS.filter(u=>AU(u)).flatMap(u=>{const f=fixOf(u),lk=LISTS[k];
+function fixList(k,only){const L=UNITS.flatMap(u=>{
+    if(!AU(u)){const l=undOf(u,k).filter(([p])=>!only||p===only);return LISTS[k]?l.length?[{u,k,man:1,id:LISTS[k],t:k==='co'?'bills changed':'list changed'}]:[]:l.reverse().map(([p,x])=>({u,k,man:1,id:p,t:p.startsWith('nil.')?'marked as nil':`${kName(p).replace(/^OT: /,'')}: <b>${esc(x.v||'blank')}</b>, it was ${esc(x.w||'blank')}`}))}
+    const f=fixOf(u),lk=LISTS[k];
     if(lk)return f[lk]?[{u,id:lk,t:lk==='pkg'?'bills changed':'list changed',late:sig(listOf(u,lk))!==f[lk].w&&'The unit has changed its own list since.'}]:[];
     let r=null;return Object.entries(f.n||{}).filter(([p])=>only?p===only:cut(p)[0]===NUMS[k]).map(([p,x])=>{r=r||compute(P.month,AU(u));const now=getN(r,p);return {u,id:p,t:`${kName(p).replace(/^OT: /,'')}: <b>${x.v}</b>, the unit has ${now}`,late:now!==x.w&&`It was ${x.w} when you changed it.`}})});
-  return L.length?`<div class="fxl"><b>Changed by you, for the presentation only</b>${L.map(x=>`<div class="row"><span class="grow">Unit ${x.u}: ${x.t}${x.late?` <span class="tag w">${x.late}</span>`:''}</span><button class="sm" data-fu="${esc(x.u+'|'+x.id)}">Undo</button></div>`).join('')}</div>`:''}
-const fixN=k=>UNITS.filter(u=>AU(u)).reduce((a,u)=>{const f=fixOf(u);return a+(LISTS[k]?(f[LISTS[k]]?1:0):Object.keys(f.n||{}).filter(p=>cut(p)[0]===NUMS[k]).length)},0);
-const cel=(q,v,w)=>{const [u,p]=[q.slice(0,q.indexOf('|')),q.slice(q.indexOf('|')+1)];return `<button type="button" class="cel ${AU(u)&&(fixOf(u).n||{})[p]?'fx':''} ${w?'w':''}" data-ce="${esc(q)}" data-v="${v}" aria-label="Unit ${u}, ${esc(kName(p))}: ${v==='?'?'not given':v}. Change">${v}</button>`};
+  const row=x=>`<div class="row"><span class="grow">Unit ${x.u}: ${x.t}${x.late?` <span class="tag w">${x.late}</span>`:''}</span><button class="sm" data-fu="${esc(x.u+'|'+x.id)}" data-fk="${k}" aria-label="Undo, Unit ${x.u}">Undo</button></div>`;
+  return L.length?`<div class="fxl"><b>Changed by you${L.every(x=>!x.man)?', for the presentation only':''}</b>${L.slice(0,4).map(row).join('')}${L.length>4?`<details class="more"><summary>${L.length-4} more</summary>${L.slice(4).map(row).join('')}</details>`:''}</div>`:''}
+const fixN=k=>UNITS.reduce((a,u)=>{if(!AU(u)){const n=undOf(u,k).length;return a+(LISTS[k]?+!!n:n)}const f=fixOf(u);return a+(LISTS[k]?(f[LISTS[k]]?1:0):Object.keys(f.n||{}).filter(p=>cut(p)[0]===NUMS[k]).length)},0);
+const undIs=(u,p)=>{const x=((P.und||{})[undK(u)]||{})[p];return !!(x&&x.w&&x.v===(flat(P.manual[u]||{})[p]||''))};   // typed into an empty box: not marked
+const cel=(q,v,w)=>{const [u,p]=[q.slice(0,q.indexOf('|')),q.slice(q.indexOf('|')+1)];return `<button type="button" class="cel ${(AU(u)?(fixOf(u).n||{})[p]:undIs(u,p))?'fx':''} ${w?'w':''}" data-ce="${esc(q)}" data-v="${v}" aria-label="Unit ${u}, ${esc(kName(p))}: ${v==='?'?'not given':v}. Change">${v}</button>`};
 /* one unit's list, opened from its table */
 let secE=null,stT=0;
 const still=()=>{A.acOpen.hold=true;clearTimeout(stT);stT=setTimeout(()=>{A.acOpen.hold=false},300)};   // drawn again with the same parts open: the page does not move
-function secOpen(u,k){const key=LISTS[k];if(AU(u)){const own=listOf(u,key),f=fixOf(u)[key];secE={u,k,key,w:sig(own),m:{...blankM(),[key]:JSON.parse(JSON.stringify(f?f.v:own))}}}else{P.manual[u]=fixM(P.manual[u]||blankM());secE={u,k,key}}
+function secOpen(u,k){const key=LISTS[k];if(AU(u)){const own=listOf(u,key),f=fixOf(u)[key];secE={u,k,key,w:sig(own),m:{...blankM(),[key]:JSON.parse(JSON.stringify(f?f.v:own))}}}else{P.manual[u]=fixM(P.manual[u]||blankM());secE={u,k,key,b:flat(P.manual[u])}}
   secE.y=scrollY;A.acOpen.mg='';A.render();scrollTo(0,0)}
 function secView(){const {u,k,key}=secE,m=secE.m||fixM(P.manual[u]=P.manual[u]||blankM()),t=k==='co'?'Cost slides':SECN[k],nil=!secE.m&&(k==='co'?costG().filter(g=>g.ks.every(q=>!String(m.pkg[q]||'').trim()&&!m.nil[q])).map(g=>g.k):SECB[k](m)&&!m.nil[k]?[k]:[]);
   return `<div class="row"><button id="mBack">← Tables</button><h2 class="grow" style="margin:0">Unit ${u} · ${t}</h2></div>
-  <p class="note keep">${secE.m?`Changes only the presentation. Unit ${u}’s own entries stay as they are.`:'Saves as you type.'}</p>
+  <p class="note keep">${secE.m?`Changes only the presentation. Unit ${u}’s own entries stay as they are.`:'Saves as you type. Undo is below the table.'}</p>
   ${SECF[k](m)}
   ${nil&&nil.length?`<p><button class="sm" data-nil="${esc(u+'|'+nil.join('~'))}">${k==='co'?'Mark the empty ones as nil':'None: mark as nil'}</button></p>`:''}
-  <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button>${secE.m&&fixOf(u)[key]?`<button data-fu="${u}|${key}">Undo my changes</button>`:''}</div>`}
+  <div class="row" style="margin:14px 0"><button class="pri" id="mDone">Done</button>${(secE.m?fixOf(u)[key]:undOf(u,k).length)?`<button data-fu="${u}|${key}" data-fk="${k}">Undo my changes</button>`:''}</div>`}
 function bindSec(){const {u,key,w}=secE,app=secE.m,m=app||P.manual[u],re=()=>A.render();bindAsk(re);
-  const touch=()=>{if(!app){m.updated=new Date().toISOString();saveP();result=null;syncSoon();return}
+  const touch=()=>{if(!app){undLog(u,secE.b);m.updated=new Date().toISOString();saveP();result=null;syncSoon();return}
     const f={...fixOf(u)},v=JSON.parse(JSON.stringify(m[key]));if(key==='pkg')Object.keys(v).forEach(q=>{if(!String(v[q]).trim())delete v[q]});if(sig(v)===w)delete f[key];else f[key]={v,w};saveFix(u,f)};
   bindFields(m,touch,re);$('#mBack').onclick=$('#mDone').onclick=()=>{const y=secE.y;secE=null;if(!app&&blank(m)&&!((P.sy||{})[srcKey(u)]))delete P.manual[u];saveP();if(!app)syncP();still();re();scrollTo(0,y)}}
+/* which box is being typed in, above it in large letters: a tap on the neighbour shows at once */
+function celTip(i,q){const o=$('#celT');if(o)o.remove();const e=document.createElement('div');e.id='celT';e.q=q;e.setAttribute('aria-hidden','true');e.textContent=`Unit ${q.slice(0,q.indexOf('|'))} · ${kName(q.slice(q.indexOf('|')+1)).replace(/^OT: /,'')}`;document.body.appendChild(e);
+  const r=i.getBoundingClientRect(),w=e.offsetWidth,h=e.offsetHeight,W=document.documentElement.clientWidth;e.style.left=Math.max(8,Math.min(W-w-8,r.left+r.width/2-w/2))+'px';e.style.top=r.top+scrollY-h-6+'px'}
 function bindTables(re){let t=0,dirty=false;
-  const keepX=()=>{const X=[...document.querySelectorAll('#pSl .scroll,#pOpd .scroll')].map(e=>e.scrollLeft),y=scrollY;still();re();document.querySelectorAll('#pSl .scroll,#pOpd .scroll').forEach((e,i)=>{e.scrollLeft=X[i]||0});scrollTo(0,y)};
-  document.querySelectorAll('[data-fu]').forEach(b=>b.onclick=()=>{const q=b.dataset.fu,u=q.slice(0,q.indexOf('|')),id=q.slice(q.indexOf('|')+1),f={...fixOf(u)};if(id.includes('.')){f.n={...f.n};delete f.n[id]}else delete f[id];saveFix(u,f);toast('Undone');if(secE){const y=secE.y,k=secE.k;secE=null;secOpen(u,k);secE.y=y}else keepX()});
+  const keepX=()=>{const ct=$('#celT');if(ct)ct.remove();const X=[...document.querySelectorAll('#pSl .scroll,#pOpd .scroll')].map(e=>e.scrollLeft),y=scrollY;still();re();document.querySelectorAll('#pSl .scroll,#pOpd .scroll').forEach((e,i)=>{e.scrollLeft=X[i]||0});scrollTo(0,y)};
+  document.querySelectorAll('[data-fu]').forEach(b=>b.onclick=()=>{const q=b.dataset.fu,u=q.slice(0,q.indexOf('|')),id=q.slice(q.indexOf('|')+1),f={...fixOf(u)};if(!AU(u))undo(u,b.dataset.fk,id);else if(id.includes('.')){f.n={...f.n};delete f.n[id]}else delete f[id];if(AU(u))saveFix(u,f);toast('Undone');if(secE){const y=secE.y,k=secE.k;secE=null;secOpen(u,k);secE.y=y}else keepX()});
   document.querySelectorAll('[data-se]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [u,k]=b.dataset.se.split('|');secOpen(u,k)});
   /* a tapped number becomes a box. The page is drawn again only when no box is open, so going from one number to the next just works */
-  document.querySelectorAll('[data-ce]').forEach(b=>b.onclick=()=>{const q=b.dataset.ce,old=b.dataset.v==='?'?'':b.dataset.v,i=document.createElement('input');let done=false;
-    Object.assign(i,{type:'text',inputMode:'numeric',maxLength:5,className:'cel celi',value:old,enterKeyHint:'done'});i.setAttribute('aria-label',b.getAttribute('aria-label'));clearTimeout(t);b.replaceWith(i);i.focus();i.select();
+  document.querySelectorAll('[data-ce]').forEach(b=>{b.parentElement.onclick=e=>{if(e.target===b.parentElement&&b.isConnected)b.click()};b.onclick=()=>{const q=b.dataset.ce,old=b.dataset.v==='?'?'':b.dataset.v,i=document.createElement('input');let done=false;
+    Object.assign(i,{type:'text',inputMode:'numeric',maxLength:5,className:'cel celi',value:old,enterKeyHint:'done'});i.setAttribute('aria-label',b.getAttribute('aria-label'));clearTimeout(t);b.replaceWith(i);i.focus();i.select();celTip(i,q);
     const end=ok=>{if(done)return;done=true;const v=i.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');if(ok&&v!==old){putCell(q.slice(0,q.indexOf('|')),q.slice(q.indexOf('|')+1),v);b.textContent=v||'…';b.dataset.v=v||'?';dirty=true}
-      i.replaceWith(b);clearTimeout(t);if(dirty)t=setTimeout(()=>{if($('#pSl')&&!document.querySelector('.celi,dialog[open]'))keepX()},350)};
-    i.onblur=()=>end(true);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.stopPropagation();end(false)}}})}
+      i.replaceWith(b);const e=$('#celT');if(e&&e.q===q)e.remove();clearTimeout(t);if(dirty)t=setTimeout(()=>{if($('#pSl')&&!document.querySelector('.celi,dialog[open]'))keepX()},350)};
+    i.onblur=()=>end(true);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.stopPropagation();end(false)}}}})}
 /* ---------- read a unit's sheets with Claude ---------- */
 const CLAUDE_APP='https://claude.ai/artifact/3iKmuuzPb2mhcPEnemFhHg';
 let sampleFn,maxImg=0,aiFiles=[],aiBusy=null,aiMsg='',aiNotes=[],aiUndo={};
@@ -620,7 +639,7 @@ async function syncRun(){const mon=P.month;P.sy=P.sy||{};let G;
   Object.keys(P.sy).filter(k=>k.slice(0,7)<prevMonth(prevMonth(mon))).forEach(k=>delete P.sy[k]);saveP();
   if(ch){result=null;const a=document.activeElement;if($('#pM')&&!document.querySelector('dialog[open]')&&!(a&&a.closest&&a.closest('#app')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))A.render()}
   function set(u,x){const m=P.manual[u];if(!x){if(m&&manualU!==u&&!(secE&&secE.u===u))delete P.manual[u];else if(m){Object.keys(m).forEach(k=>delete m[k]);fixM(m)}return}
-    if(m){Object.keys(m).forEach(k=>delete m[k]);Object.assign(m,JSON.parse(JSON.stringify(x)));fixM(m)}else P.manual[u]=fixM(JSON.parse(JSON.stringify(x)))}}
+    if(m){Object.keys(m).forEach(k=>delete m[k]);Object.assign(m,JSON.parse(JSON.stringify(x)));fixM(m)}else P.manual[u]=fixM(JSON.parse(JSON.stringify(x)));if(secE&&secE.u===u)secE.b=flat(P.manual[u])}}
 /* two phones changed the same unit: each number changed on one phone is taken. Changed on both: this phone's stays, and it says so */
 function merge(was,mine,theirs){const B=was?flat(was):{},L=flat(mine),R=flat(theirs),m=JSON.parse(JSON.stringify(theirs)),c=[];fixM(m);
   new Set([...Object.keys(L),...Object.keys(R),...Object.keys(B)]).forEach(k=>{if(same(L[k],R[k])||same(L[k],B[k]))return;
@@ -668,7 +687,7 @@ function askList(u,L){const nil=L.filter(x=>x[2]&&x[2].nil).length,b=(a,v,t)=>ed
   return `<ul>${L.map(([l,t,x])=>`<li>${l==='warn'?'':`<b style="color:var(--${l==='bad'?'bad':'mut'})">${lvlTag[l]}:</b> `}${esc(t)}${x&&x.nil?b('data-nil',x.nil,x.n>1?'All nil':'Nil'):x&&x.q!==undefined?b('data-qd',x.q,'Answered'):''}</li>`).join('')}</ul>
     ${nil?`<p class="note keep">Missing parts show “?” on the slides until you fill them or mark them nil.</p>`:''}
     <button class="sm" data-cpu="${u}">Copy list to send to Unit ${u}</button>`}
-function bindAsk(re){const go=(u,f)=>{const m=fixM(P.manual[u]);f(m);m.updated=new Date().toISOString();saveP();result=null;syncP();re()};
+function bindAsk(re){const go=(u,f)=>{const m=fixM(P.manual[u]),b0=flat(m);f(m);undLog(u,b0);m.updated=new Date().toISOString();saveP();result=null;syncP();re()};
   document.querySelectorAll('[data-nil]').forEach(b=>b.onclick=()=>{const [u,k]=b.dataset.nil.split('|');go(u,m=>k.split('~').forEach(x=>{m.nil[x]='1'}))});
   document.querySelectorAll('[data-qd]').forEach(b=>b.onclick=()=>{const [u,i]=b.dataset.qd.split('|');go(u,m=>{m._q.splice(+i,1);if(!m._q.length)delete m._q})});
   document.querySelectorAll('[data-cpu]').forEach(b=>b.onclick=()=>copyAsk([b.dataset.cpu]));document.querySelectorAll('[data-cpc]').forEach(b=>b.onclick=()=>copyAsk(b.dataset.cpc.split(',')));document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>goStep(b.dataset.st));
@@ -910,19 +929,19 @@ function view(){
   <details class="more"><summary>Other ways to add</summary><label class="f">Files sent by units that have not joined with a PIN<input type="file" id="pF" multiple accept=".json,application/json"></label>${inClaude()?'':'<p><button id="pPc">Paste from Claude</button></p>'}</details>`,loaded.length?'check what is missing':'')}
 
   ${step(2,'Check',!loaded.length?'After step 1':todo?`${todo} to check or ask`:'Nothing to ask',!!loaded.length&&!todo,loaded.length?`
-  <p class="note keep">Send each unit its questions. When they answer, correct the numbers in step 1.</p>
+  <p class="note keep">Send each unit its questions. When they answer, correct the tables here.</p>
   <p><button data-cpa="1">Copy what to ask, all units</button></p>
-  ${opdBox()}
-  ${sameBox()}
-  ${othBox()}
-  ${loaded.map(u=>`<details class="sub-item" data-acc="chk" data-k="u${u}" ${chkOpen('u'+u,false)}><summary><b>Unit ${u}</b> · ${nIssues(u)?nIssues(u)+' item(s) to check':'no problems found'}</summary>
-    ${askList(u,C[u].L)}</details>`).join('')}
-  <details class="sub-item sub2" data-acc="chk" data-k="all" ${chkOpen('all',false)}><summary><b>See every table and total</b></summary>
+  <details class="sub-item sub2" data-acc="chk" data-k="all" ${chkOpen('all',false)}><summary><b>See or change the tables</b></summary>
   <div class="scroll"><table><thead><tr><th></th>${loaded.map(u=>`<th class="n">${u}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
   ${[['Morbidities',morbN],['OT cases',r=>r.otTotal],['Scopies',scN],['Minor cases',r=>r.minor.ip+r.minor.op],['Admissions on OPD days',r=>r.adm],['Discharges',r=>r.dis.length]].map(([l,f])=>`<tr><td>${l}</td>${loaded.map(u=>`<td class="n">${f(C[u].r)}</td>`).join('')}<td class="n"><b>${sum(f)}</b></td></tr>`).join('')}
   </tbody></table></div>
   <p class="note keep"><b>Every table as it will be on the slides.</b> Tap one to open it. <b>Tap a number, or ✎ beside a unit, to change it.</b>${lyInfo?` ${esc(mLabel(lastYear(P.month)))} is in brackets.`:` Load the ${esc(mLabel(lastYear(P.month)))} presentation in step 3 to see its numbers in brackets.`}</p>
-  ${slidesBox()}</details>`:'<p>First add at least one unit in step 1.</p>',loaded.length?'last month’s presentation':'')}
+  ${slidesBox()}</details>
+  ${opdBox()}
+  ${sameBox()}
+  ${othBox()}
+  ${loaded.map(u=>`<details class="sub-item" data-acc="chk" data-k="u${u}" ${chkOpen('u'+u,false)}><summary><b>Unit ${u}</b> · ${nIssues(u)?nIssues(u)+' item(s) to check':'no problems found'}</summary>
+    ${askList(u,C[u].L)}</details>`).join('')}`:'<p>First add at least one unit in step 1.</p>',loaded.length?'last month’s presentation':'')}
 
   ${step(3,'Add two earlier presentations',tpl?`${esc(mLabel(prevMonth(P.month)))} added${lyInfo?'':' · last year’s not added'}`:`${esc(mLabel(prevMonth(P.month)))} is needed`,!!(tpl&&lyInfo),`
   <h4>1. Last month: ${esc(mLabel(prevMonth(P.month)))}</h4><p class="note keep">Needed. The new one is made in exactly its layout.</p>

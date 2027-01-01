@@ -277,7 +277,7 @@ details.fold>summary:focus-visible{outline:2px solid var(--ld17);outline-offset:
 .flash{animation:flash 1.4s ease-out}@keyframes flash{0%,60%{box-shadow:0 0 0 4px var(--acc)}100%{box-shadow:0 0 0 4px transparent}}
 #lock{position:fixed;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px;box-sizing:border-box;border:0;border-radius:0;background:var(--card);color:var(--ink);transform:none;overflow:auto}
 #lock .lk{max-width:320px;margin:18vh auto 0}#lock .lk>*{display:block;margin:0 0 14px}#lock input{width:100%;box-sizing:border-box;font-size:20px;background:var(--bg)}#lock #lkE{color:var(--bad);font-weight:600;min-height:20px}#lock .pri{width:100%}
-.cel{all:unset;white-space:nowrap;box-sizing:border-box;cursor:pointer;display:inline-block;min-width:30px;min-height:36px;line-height:24px;padding:5px 4px;text-align:center;border:1px solid var(--line);border-radius:8px;font-weight:600}.cel:focus-visible{outline:2px solid var(--ld17)}.slt.wd .cel{width:100%;min-width:23px;padding:5px 0;display:block}.slt.wd td:not(:first-child),.slt.wd th:not(:first-child){padding-left:1px;padding-right:1px;text-align:center}.slt.wd td.n{min-width:25px}.slt.wd td:last-child{font-weight:600}.ced::after{content:' ✎'}.cel.fx{border:2px solid var(--acc)}.cel.w{background:var(--ld8)}input.cel.celi{width:46px;border:2px solid var(--ld17);font-size:16px;cursor:text;user-select:text;-webkit-user-select:text}.slt.wd input.cel.celi{width:100%;min-width:34px;font-size:16px}.fxl{margin-top:10px;font-size:14px}.fxl .row{align-items:center;margin-top:6px}
+.cel{all:unset;white-space:nowrap;box-sizing:border-box;cursor:pointer;display:inline-block;min-width:30px;min-height:36px;line-height:24px;padding:5px 4px;text-align:center;border:1px solid var(--line);border-radius:8px;font-weight:600}.cel:focus-visible{outline:2px solid var(--ld17)}.slt.wd .cel{width:100%;min-width:23px;padding:5px 0;display:block}.slt.wd td:not(:first-child),.slt.wd th:not(:first-child){padding-left:1px;padding-right:1px;text-align:center}.slt.wd td.n{min-width:25px}.slt.wd td:last-child{font-weight:600}.ced::after{content:' ✎'}.cel.fx{border:2px solid var(--acc)}.cel.w{background:var(--ld8)}input.cel.celi{width:46px;border:2px solid var(--ld17);font-size:16px;cursor:text;user-select:text;-webkit-user-select:text}.slt.wd input.cel.celi{width:100%;min-width:34px;font-size:16px}#celT{position:absolute;z-index:30;pointer-events:none;max-width:calc(100vw - 16px);box-sizing:border-box;padding:8px 14px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:19px;font-weight:700;line-height:1.25;box-shadow:0 4px 16px rgba(0,0,0,.25)}.fxl{margin-top:10px;font-size:14px}.fxl .row{align-items:center;margin-top:6px}
 button.txt{all:unset;box-sizing:border-box;cursor:pointer;color:var(--ld17);font-size:14px;font-weight:600;padding:12px 0;min-height:44px}
 button.txt:focus-visible{outline:2px solid var(--ld17);outline-offset:2px;border-radius:4px}
 button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1.5px solid var(--ld17);color:var(--ld17);font:italic 600 13px/1 Georgia,serif;cursor:pointer;vertical-align:middle;position:relative;flex:none}
@@ -380,7 +380,7 @@ const CD=['','I','II','IIIa','IIIb','IVa','IVb','V'];
 const SOUTH=['','I','IA','IB','IC','II','IIA','IIB','IIC','IID','IIIA','IIIB','IIIC','IIID','IVA','IVB','V'];
 const ATLANTA=['','Mild','Moderate','Severe'];
 const KEY='sal.v1';
-const VERSION='4.33';
+const VERSION='4.34';
 
 /* ---------- storage ---------- */
 let S;
@@ -2802,6 +2802,7 @@ $('#ver').textContent='v'+VERSION;
    anything technical. A version with nothing for them gets an empty list, and then no popup appears
    after it. Written as plain data (double quotes): an older version still open reads this list to offer the update. */
 const NEWS=[
+ ["4.34",["<b>Presenter: the tables are now near the top of step 2.</b> The unit and row show in large letters while you type, and Undo works for every unit."]],
  ["4.33",["<b>Presenter: change the numbers right in the tables.</b> In step 2, tap a number, or ✎ beside a unit. Only the presentation changes; the units’ own entries stay as they are."]],
  ["4.32",["<b>Post-op bile leak</b> is now in the morbidity list, with its Clavien Dindo grade."]],
  ["4.31",["<b>Presenter: each month keeps its own units.</b> Looking at another month no longer affects the numbers of the one being presented."]],
