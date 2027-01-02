@@ -7,7 +7,7 @@ const PK='sal.pres';
 let P=null;try{P=JSON.parse(localStorage.getItem(PK))}catch(e){}
 if(!P)P={month:A.today().slice(0,7),units:{}};
 const saveP=()=>{const put=()=>localStorage.setItem(PK,JSON.stringify(P));try{try{put()}catch(e){if(!P.oldU)throw e;delete P.oldU;put()}}catch(e){toast('Phone storage is full: unit files are kept only until you close the app')}};
-let tpl=null,tplFile=null,tplInfo=null,lyInfo=null,photos={},result=null,busy='';
+let tpl=null,tplFile=null,tplInfo=null,lyInfo=null,photos={},result=null,busy='',oops='';
 UNITS.forEach(u=>photos[u]={dis:[],who:[]});
 
 /* ---------- view only until the presenter key is entered ---------- */
@@ -610,7 +610,7 @@ function openHash(n=0){const h=location.hash;if(!/^#sheet=/.test(h))return;
 function unitsTo(m){const O={...(P.oldU||{})};Object.entries(P.units).forEach(([u,d])=>{const k=d.month||P.month;O[k]={...(O[k]||{}),[u]:d}});P.units=O[m]||{};delete O[m];Object.keys(O).sort().reverse().slice(2).forEach(k=>delete O[k]);P.oldU=O}
 if(Object.values(P.units).some(d=>d.month&&d.month!==P.month)){unitsTo(P.month);saveP()}
 function setMonth(m){if(m===P.month)return;unitsTo(m);came=null;P.old={...(P.old||{}),[P.month]:P.manual};P.manual=P.old[m]||{};delete P.old[m];Object.keys(P.old).sort().reverse().slice(3).forEach(k=>delete P.old[k]);
-  if(tpl||lyInfo){tpl=tplFile=tplInfo=lyInfo=null;lyPrev={};tplUsg=false}UNITS.forEach(u=>photos[u]={dis:[],who:[]});rest='';P.month=m;result=null;aiUndo={};saveP();if(edit)restore();syncP()}
+  if(tpl||lyInfo){tpl=tplFile=tplInfo=lyInfo=null;lyPrev={};tplUsg=false}UNITS.forEach(u=>photos[u]={dis:[],who:[]});rest='';P.month=m;result=null;oops='';aiUndo={};saveP();if(edit)restore();syncP()}
 
 /* ---------- the same sheets on every presenter's phone, through the department's Google copy, locked with each unit's key ---------- */
 let syT=0,syOn=null,syAt=0,syOld=false,syErr='';
@@ -961,6 +961,7 @@ function view(){
   ${loaded.length<6&&loaded.length?`<p class="note keep"><b>You can make a draft now.</b> ${loaded.length} of 6 units have data; the others show “?”. Make it again whenever something changes.</p>`:''}
   ${ready?'':`<div id="pNeed"><b>First:</b><div class="row" style="margin-top:8px">${loaded.length?'':'<button data-st="1">Add a unit (step 1)</button>'}${tpl?'':'<button data-st="3">Add last month’s presentation (step 3)</button>'}</div></div>`}
   <p><button class="${result?'':'pri'}" id="pGo" ${tpl&&loaded.length&&!busy?'':'disabled'}>${busy?esc(busy):`Make ${loaded.length<6?'a draft of the ':'the '}${esc(mon)} presentation${result?' again':''}`}</button></p>
+  ${oops&&!result&&!busy?`<div class="warn" id="pErr"><b>The presentation could not be made.</b> Nothing you entered is lost. ${esc(oops)}</div>`:''}
   ${result?`<div class="sub-item sub2" id="pDone"><b>Done.</b> ${result.changed} slides updated.<p><button id="pSave" class="pri">Save presentation</button></p>${result.warn.length?`<ul>${result.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}<button data-cpa="1">Copy what to ask, all units</button>
     <details style="margin-top:10px"><summary>Check it with Claude (optional)</summary><p class="note">The app copies last month's slides exactly, so this is a second look, not a must. Save the presentation, tap the button, paste in a Claude chat, and attach <b>both</b> files: this one and last month's. They contain patients' names in the signed sheets, and go to Claude under your own account.</p><button id="pCk">Copy the prompt</button></details></div>`:''}
   <p class="note keep">Always open the result and look through it before presenting.</p>`,'')}
@@ -1009,22 +1010,24 @@ function bind(){
   document.querySelectorAll('[data-ph]').forEach(i=>i.onchange=()=>{const[u,k]=i.dataset.ph.split('|');picsOf(i.files).then(L=>{photos[u][k]=L;keep(u+'|'+k,L);result=null;re()})});
   document.querySelectorAll('[data-tn]').forEach(b=>b.onclick=async()=>{const[u,k,i]=b.dataset.tn.split('|'),L=photos[u][k],f=L[+i];if(!f||b.disabled)return;b.disabled=true;L[+i]=await turnPhoto(f,1);keep(u+'|'+k,L);result=null;re()});
   if($('#pCk'))$('#pCk').onclick=async()=>{const t=checkPrompt();try{await navigator.clipboard.writeText(t);toast('Copied – paste it in a Claude chat')}catch(e){dialog(`<textarea style="min-height:220px">${esc(t)}</textarea><button id="dx">Close</button>`,d=>$('#dx').onclick=()=>d.close())}};
-  const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';re();
-    try{result=await build()}catch(err){console.error(err);toast('Something went wrong: '+err.message);result=null}
-    busy='';re();const d=$('#pDone');if(d)scrollTo(0,Math.max(0,d.getBoundingClientRect().top+scrollY-120))});
+  const go=$('#pGo');if(go)go.onclick=()=>askFirst(async()=>{busy='Working…';oops='';re();
+    try{result=await build()}catch(err){console.error(err);result=null;oops=/NotReadable/.test(err.name)?'The phone no longer lets the app read last month’s file. Choose it again in step 3.':'Send a screenshot of this to the app developer: '+(err.message||err)+' (v'+A.VERSION+')'}
+    busy='';re();const d=$('#pDone')||$('#pErr');if(d)scrollTo(0,Math.max(0,d.getBoundingClientRect().top+scrollY-120))});
   const sv=$('#pSave');if(sv)sv.onclick=()=>saveFile(`${UNITS.every(has)?'':'DRAFT_'}${MN[+P.month.slice(5)-1]}_${P.month.slice(0,4)}_audit_and_morbidity.pptx`,result.blob);
 }
 
+/* a chosen file is copied at once: later the phone may refuse to open it again (cloud files, or after the app was in the background) */
+const held=async f=>new File([await f.arrayBuffer()],f.name,{type:f.type});
 /* the two earlier presentations */
 async function loadT(f,old){const re=()=>A.render();busy='Reading presentation…';re();
-    try{tpl=await JSZip.loadAsync(f);tplFile=f;const deck=await openDeck(tpl);
+    try{f=await held(f);tpl=await JSZip.loadAsync(f);tplFile=f;oops='';const deck=await openDeck(tpl);
       const title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'';
       const pm=prevMonth(P.month),want=MN[+pm.slice(5)-1].toUpperCase();
       tplUsg=deck.slides.some(sl=>An(sl.doc,'tbl').some(t=>rowsOf(t)[0].some(c=>isUsg(textOf(c)))));tplInfo={name:f.name,slides:deck.slides.length,title,warn:title.includes(want)?'':`The title slide doesn't mention ${want}. This should be last month's final presentation.`};
     }catch(err){tpl=null;tplInfo=null;tplUsg=false;toast('Could not open that presentation')}
     busy='';result=null;re();if(!old&&tpl)keep('pT',[f])}
 async function loadY(f,old){const re=()=>A.render();busy='Reading presentation…';re();
-    try{const deck=await openDeck(await JSZip.loadAsync(f)),title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'',ly=lastYear(P.month),want=MN[+ly.slice(5)-1].toUpperCase()+' '+ly.slice(0,4),o=readPrev(deck);
+    try{f=await held(f);const deck=await openDeck(await JSZip.loadAsync(f)),title=deck.slides[0]?norm(textOf(deck.slides[0].doc)):'',ly=lastYear(P.month),want=MN[+ly.slice(5)-1].toUpperCase()+' '+ly.slice(0,4),o=readPrev(deck);
       if(!Object.keys(o).length)throw new Error('no tables');
       lyPrev=o;lyInfo={month:P.month,name:f.name,sums:addUp(deck),title,warn:title.includes(want.split(' ')[0])&&title.includes(ly.slice(0,4))?'':`The title slide doesn't say ${want}. The numbers in brackets are copied from this file, so check that it is the right one.`};
     }catch(err){lyPrev={};lyInfo=null;toast('Could not read the endoscopy and OT tables in that presentation')}
@@ -1272,8 +1275,8 @@ async function build(){
       const g=G[u];const ph=photos[u][k];
       if(!g){if(ph.length)warn.push(`Couldn't find the Unit ${u} ${label} section, so its photos were not added.`);continue}
       const news=[];
-      if(ph.length)for(const f of ph)news.push(await cloneWithPhoto(zip,deck,g.pics.find(hasPic)||anyPic||g.title,f,++maxN));
-      else{none.push(u);news.push(noSheet(deck,g.title,++maxN))}   // last month's sheets never stay in
+      for(const f of ph)try{news.push(await cloneWithPhoto(zip,deck,g.pics.find(hasPic)||anyPic||g.title,f,++maxN))}catch(e){console.warn(e);warn.push(`Unit ${u} ${label}: one page could not be opened and is not in the presentation. Add it again in step 4.`)}
+      if(!news.length){if(!ph.length)none.push(u);news.push(noSheet(deck,g.title,++maxN))}   // last month's sheets never stay in
       g.pics.forEach(sl=>{order=order.filter(x=>x!==sl);removed.push(sl)});
       const at=order.indexOf(g.title)+1;order.splice(at,0,...news);
     }
@@ -1364,7 +1367,7 @@ const thumbs=new WeakMap(),thumb=f=>{if(!thumbs.has(f))thumbs.set(f,URL.createOb
 /* signed sheets: photos as they are, PDFs page by page. Anything else is refused by name */
 const PH_ACC=window.AndroidBridge?'':'accept="image/*,application/pdf,.pdf"';   // the Android app shows only photos when a list is given
 async function picsOf(files){const out=[],bad=[];
-  for(const f of files){if(isImg(f)){out.push(f);continue}
+  for(const f of files){if(isImg(f)){try{const h=await held(f);(await createImageBitmap(h)).close();out.push(h)}catch(e){bad.push(f.name+' (this phone cannot open it: send a screenshot of it instead)')}continue}
     if(!isPdf(f)){bad.push(f.name+' (only photos and PDFs)');continue}
     try{toast('Opening '+f.name+'…');const x=await pdfRead(f,{text:false,max:10});out.push(...x.imgs);if(x.pages>10)bad.push(f.name+' from page 11')}catch(e){bad.push(`${f.name} (${e.message})`)}}
   if(bad.length)dialog(`<p><b>Not added:</b> ${esc(bad.join(', '))}</p><button class="pri" id="dx">OK</button>`,d=>$('#dx').onclick=()=>d.close());return upright(out)}
